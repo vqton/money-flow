@@ -59,6 +59,15 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 
+## Docs Map
+
+- [docs/BASELINE.md](docs/BASELINE.md) — Current repository baseline (`2026-12-07`), branch/tag inventory, corpus status
+- [docs/adr/INDEX.md](docs/adr/INDEX.md) — Architecture Decision Records (`ADR-0001..0009`)
+- [docs/architecture/STRUCTURE.md](docs/architecture/STRUCTURE.md) & [POC-PLAN.md](docs/architecture/POC-PLAN.md) — Target workspace, 13-module BRD mapping, `POC-00..19`
+- [docs/specs/README.md](docs/specs/README.md) — Spec framework, [BACKLOG.md](docs/specs/BACKLOG.md), [BRD-READINESS.md](docs/specs/BRD-READINESS.md), [TRACEABILITY.csv](docs/specs/TRACEABILITY.csv), [SPEC-GL-001.md](docs/specs/SPEC-GL-001.md)
+- [docs/OWNER_DECISIONS.md](docs/OWNER_DECISIONS.md) — Open owner decisions `#1–#8`
+- [docs/ROADMAP.md](docs/ROADMAP.md) — Backward-scheduled phases (`P0–P9`) & spec gates to `01/07/2027`
+
 ## Key References
 
 - [AGENTS.md](AGENTS.md) — Source of truth for architecture boundaries and financial safety rules
