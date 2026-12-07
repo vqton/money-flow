@@ -1,0 +1,4 @@
+# Conservative Cargo settings for 8 GB RAM / 4-core Windows development.
+# Prevents memory exhaustion and pagefile thrashing when IDE + AI agent run.
+[build]
+jobs = 2

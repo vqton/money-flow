@@ -4,20 +4,17 @@
 `money-flow` is an audit-grade double-entry accounting engine written in Rust (2024 edition) compliant with Vietnamese statutory accounting standards (Circular 99/2025/TT-BTC, Circular 91/2026/TT-BTC, Law 88/2015/QH13).  
 **Prime Directive**: Monetary amounts must strictly be `rust_decimal::Decimal` (never float); closed accounting periods are immutable; posted records are never physically deleted.
 
-## 2. Verified Commands
+## 2. Verified Commands & Build Performance Rules
 Run all cargo commands against the root `Cargo.toml`:
 ```powershell
-# Run all tests across the workspace
-cargo test --workspace
-
-# Unit tests only (domain + app)
+# Fast inner-loop during active edits (targeted crate only)
+cargo check -p domain -p app
 cargo test -p domain -p app
 
-# Clippy linter with zero warnings tolerance
-cargo clippy --workspace --all-targets -- -D warnings
-
-# Code formatting check
+# Final verification gate (run once at task completion, never concurrently)
 cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
 
 # Production optimized binary build
 cargo build --release --workspace
@@ -25,6 +22,11 @@ cargo build --release --workspace
 # Run server binary on 127.0.0.1:3000
 cargo run -p server
 ```
+
+**Build Performance Rules (8 GB RAM / 4-Core Windows):**
+* **Never run concurrent Cargo builds:** Execute `cargo` commands sequentially in one shell call so `target/` lock contention never occurs.
+* **Target first, workspace last:** During iterative edits, run `cargo check -p <crate>` and `cargo test -p <crate>`; reserve `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` for the final completion gate.
+* **Avoid redundant passes:** Do not run `cargo check` right before `cargo clippy` (`clippy` already runs full type-checking), and never run `cargo clean` routinely.
 
 ## 3. Target Architecture Boundaries
 > **Note:** This describes the **target hybrid workspace** ([ADR-0009](docs/adr/0009-hybrid-architecture.md), [ADR-0010](docs/adr/0010-workspace-layering-and-crate-boundaries.md), [STRUCTURE.md](docs/architecture/STRUCTURE.md)); domain modules are not implemented yet (clean restart from `docs/brd/`).
