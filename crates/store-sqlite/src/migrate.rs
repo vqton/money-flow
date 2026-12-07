@@ -17,18 +17,32 @@ pub struct Migration {
 }
 
 /// Embedded migrations for `registry.db`.
-pub const REGISTRY_MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "0001_init",
-    sql: include_str!("../../../migrations/registry/0001_init.sql"),
-}];
+pub const REGISTRY_MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "0001_init",
+        sql: include_str!("../../../migrations/registry/0001_init.sql"),
+    },
+    Migration {
+        version: 2,
+        name: "0002_companies",
+        sql: include_str!("../../../migrations/registry/0002_companies.sql"),
+    },
+];
 
 /// Embedded migrations for per-client `{company_id}.db`.
-pub const CLIENT_MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "0001_init",
-    sql: include_str!("../../../migrations/client/0001_init.sql"),
-}];
+pub const CLIENT_MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "0001_init",
+        sql: include_str!("../../../migrations/client/0001_init.sql"),
+    },
+    Migration {
+        version: 2,
+        name: "0002_schema_metadata",
+        sql: include_str!("../../../migrations/client/0002_schema_metadata.sql"),
+    },
+];
 
 /// Computes lowercase hex SHA-256 checksum for `sql`.
 #[must_use]

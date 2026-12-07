@@ -1,6 +1,6 @@
 # `SPEC-FND-004`: Backup, Encrypted Archives & `restore_epoch`
 
-**Status:** `Draft` | **Module:** `FND` (`store-sqlite` / `apps/tools` / `api`) | **Phase:** `P1` | **Spec Due:** `29/12/2026`
+**Status:** `Approved` | **Module:** `FND` (`store-sqlite` / `apps/tools` / `api`) | **Phase:** `P1` | **Spec Due:** `29/12/2026`
 
 > Every section `1–9` is mandatory (`N/A — <reason>` allowed when genuinely inapplicable).
 

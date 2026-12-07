@@ -1,6 +1,6 @@
 # `SPEC-FND-003`: Immutable Audit Log
 
-**Status:** `Draft` | **Module:** `FND` (`domain` / `app` / `store-sqlite`) | **Phase:** `P1` | **Spec Due:** `29/12/2026`
+**Status:** `Approved` | **Module:** `FND` (`domain` / `app` / `store-sqlite`) | **Phase:** `P1` | **Spec Due:** `29/12/2026`
 
 > Every section `1–9` is mandatory (`N/A — <reason>` allowed when genuinely inapplicable).
 

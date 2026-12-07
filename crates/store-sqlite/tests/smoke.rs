@@ -35,7 +35,7 @@ fn migration_runner_is_idempotent_and_detects_checksum_mismatch() {
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM schema_version", [], |r| r.get(0))
         .expect("count");
-    assert_eq!(count, 1);
+    assert_eq!(count, CLIENT_MIGRATIONS.len() as i64);
 
     let tampered = [Migration {
         version: 1,

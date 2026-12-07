@@ -2,6 +2,7 @@
 
 pub mod connection;
 pub mod migrate;
+pub mod pool;
 pub mod registry;
 pub mod writer;
 
@@ -30,4 +31,12 @@ pub enum StoreError {
     /// Writer actor channel closed unexpectedly.
     #[error("writer actor channel closed")]
     WriterClosed,
+
+    /// Network share / UNC paths are forbidden for SQLite databases (`AGENTS.md` §4.9).
+    #[error("network share / UNC paths are forbidden for SQLite databases")]
+    NetworkPathForbidden,
+
+    /// Invalid tenant company UUID.
+    #[error("invalid company_id '{0}'")]
+    InvalidCompanyId(String),
 }

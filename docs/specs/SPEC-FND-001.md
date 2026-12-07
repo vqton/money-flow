@@ -1,6 +1,6 @@
 # `SPEC-FND-001`: Registry & Client DB Lifecycle
 
-**Status:** `Draft` | **Module:** `FND` (`store-sqlite` / `app`) | **Phase:** `P1` | **Spec Due:** `29/12/2026`
+**Status:** `Approved` | **Module:** `FND` (`store-sqlite` / `app`) | **Phase:** `P1` | **Spec Due:** `29/12/2026`
 
 > Every section `1–9` is mandatory (`N/A — <reason>` allowed when genuinely inapplicable).
 
