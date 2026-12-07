@@ -106,3 +106,12 @@ Other audit corrections (e.g. TT 93/2026 mischaracterization in `16-audit-report
 - **Conflict:** Root placeholder `Cargo.toml` triggered `unused dependency` warnings for `rust_decimal` and `uuid` during `cargo test`; `AGENTS.md` dependency references needed verification against `backend/Cargo.toml`.
 - **Decision:** Remove unused `rust_decimal` and `uuid` from root `Cargo.toml` while it remains a temporary placeholder (per D5). Verified `backend/Cargo.toml` contains `axum 0.8`, `rusqlite 0.43`, `thiserror 2.0.21`, `tracing 0.1`, `proptest 1.6`, `rust_decimal 1.43`, `jsonwebtoken 9.3.0`, `ring 0.17`, matching `AGENTS.md`.
 - **Affected Files:** `Cargo.toml`, `docs/decisions.md`.
+
+---
+
+## D10 — Group F: Defer missing legal texts and escalate 4 owner business decisions
+
+- **Date:** `2026-12-07`
+- **Conflict:** Base `TT 48/2019/TT-BTC`, `Luật BHYT`, implementing Decree for `Luật TNCN 109/2025`, `VPHC` penalty decrees, and text-layer `NQ 353/NQ-CP` (`06/11/2026`) are missing; 4 business scope decisions remain open.
+- **Decision:** Mark missing legal texts as `Deferred — cần đính kèm` in `docs/brd/open-items.md` without fabricating content from memory; escalate the 4 business decisions to the owner (Vincent) in `docs/CONFLICT_RESOLUTION.md`.
+- **Affected Files:** `docs/brd/open-items.md`, `docs/CONFLICT_RESOLUTION.md`, `docs/decisions.md`.

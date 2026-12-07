@@ -1,0 +1,39 @@
+# Conflict Resolution Log (`chore/resolve-conflicts`)
+
+**Date:** `2026-12-07`  
+**Branch:** `chore/resolve-conflicts` (from `HEAD` `bd7c642`; safety backup branch `backup/pre-resolve-2026-12-07`)  
+**External Backups Created:** `..\money-flow-status-before.txt`, `..\money-flow-backup-1-plan\`, git stash `pre-resolve snapshot`
+
+---
+
+## 1. Resolution Matrix
+
+| # | Xung đột | Quyết định | Commit | Trạng thái |
+|---|---|---|---|---|
+| **A1** | `backend/` (56 files), `docs/plan/` (7 files), và 5 root docs (`APP_CONTEXT.md`, `DEV_STATUS.md`, `DEV_STATUS.new.md`, `PREREQUISITES.md`, `PROJECT.md`) bị xóa chưa commit (`D`) trong working tree | Restore toàn bộ 68 file từ `HEAD` (`bd7c642`); giữ root `Cargo.toml` + `src/main.rs` làm placeholder tạm thời đến khi `backend/` biên dịch sạch (D5) | `eaf85e8` | **Resolved** |
+| **A2** | `backend/` sau khi restore không biên dịch được (`cargo test --manifest-path backend/Cargo.toml`: 12 lỗi `backend (lib)`; `clippy`: 50 lỗi `backend (lib test)`, exit `101`; `fmt --check`: exit `1`) | Không sửa logic ứng dụng trong đợt giải quyết xung đột; ghi nhận lỗi thực tế (thiếu `handlers::attachment`, `approve_voucher`, `insert_voucher_tx`, `save_voucher`, `InvalidAttachmentSize`, `InvalidDate`, `AttachmentNotFound`, `PeriodClosed` struct mismatch) | `eaf85e8` | **Deferred** |
+| **B1** | `AGENTS.md:6-24` ghi 42 test pass nhưng thực tế `backend/` lỗi biên dịch | Cập nhật `AGENTS.md:6-24` phản ánh đúng trạng thái `HEAD` (`Deferred - compile error`) (D6) | `a3c6743` | **Resolved** |
+| **B2** | `docs/brd/STATUS.md:21` ghi `none attached -> not found` mâu thuẫn với `16-audit-report.md` (đã đối chiếu **42 văn bản chính thức**) | Cập nhật `STATUS.md:21` thành **42 verified** (35 PDF có text layer + 7 HTML `phapluat.gov.vn`) trên tổng 53 file trong `Official_text/` và liệt kê các văn bản còn thiếu (D6) | `a3c6743` | **Resolved** |
+| **B3** | Thư mục untracked `1/plan/` trùng 7 file với `docs/plan/` | Kiểm tra SHA-256 (7/7 giống nhau 100%), giữ bản `docs/plan/` và xóa `1/` sau khi đã backup ra `..\money-flow-backup-1-plan\` (D6) | `a3c6743` | **Resolved** |
+| **B4** | Tên `docs/discovery/DEVELOPMENT_GUIDELINES.md` lệch với `DEVELOPER_GUIDELINES.md` ở root | Giữ `DEVELOPER_GUIDELINES.md`, đổi tên file discovery thành `docs/discovery/DEVELOPER_GUIDELINES.md` và cập nhật tham chiếu (D6) | `a3c6743` | **Resolved** |
+| **B5** | `README.md` chỉ có `# money-flow` | Viết `README.md` đầy đủ (mục đích, kiến trúc 5 lớp, cấu trúc thư mục, lệnh build/test, liên kết BRD & `AGENTS.md`) (D6) | `a3c6743` | **Resolved** |
+| **C1** | `CODE_QUALITY_STANDARD.md:25` yêu cầu `docs/adr/` nhưng thư mục không tồn tại | Tạo `docs/adr/` (`0001-record-architecture-decisions.md`, `0002-brd-id-scheme-and-audit-handling.md` cho D0–D4) và biến `docs/decisions.md` thành chỉ mục (D7) | `e122646` | **Resolved** |
+| **C2** | `DEVELOPER_GUIDELINES.md:41,44-53` yêu cầu `#[audit_trail]` và README cho từng migration/module | Bỏ `#[audit_trail]`, chuẩn hóa thành `audit_logs` trong cùng transaction `BEGIN..COMMIT`; hạ README per-migration/module xuống khuyến nghị cho module mới (D7) | `e122646` | **Resolved** |
+| **C3** | `AGENTS.md:107` tham chiếu `backend/migrations/20261119000000_init.sql` (không tồn tại) vs. `backend/src/db/migrations/` | Cập nhật `AGENTS.md:107` trỏ đúng vào `backend/src/db/schema.rs:init_schema()` và `backend/src/db/migrations/` (D7) | `e122646` | **Resolved** |
+| **C4** | Trùng lặp chuẩn governance giữa `AGENTS.md`, `GEMINI.md`, `CODE_QUALITY_STANDARD.md`, `DEVELOPER_GUIDELINES.md`, `TESTING_STRATEGY.md` | Đặt `AGENTS.md` làm nguồn sự thật duy nhất; rút gọn `GEMINI.md` chỉ giữ tham chiếu tới `AGENTS.md` (D7) | `e122646` | **Resolved** |
+| **D1** | `.env.example:5` có `JWT_SECRET` nhưng `AGENTS.md` ghi API lịch sử tin `created_by`/`actor` từ client | Tạo [ADR-0003](adr/0003-server-derived-identity.md) bắt buộc định danh lấy từ server (`auth.rs`), thêm `P0-07` vào `docs/plan/TASKS.md`, đánh dấu API hiện tại **NOT FOR PRODUCTION USE** trong `AGENTS.md` và `.env.example` (D8) | `72201fa` | **Resolved** *(code enforcement P0-07 Deferred)* |
+| **E1** | Cảnh báo unused dependency `rust_decimal`, `uuid` ở root `Cargo.toml` | Xóa `rust_decimal` và `uuid` khỏi root `Cargo.toml` trong khi giữ placeholder (D9; lưu ý `serde` vẫn còn 1 cảnh báo unused trên placeholder) | `584b3a2` | **Resolved** |
+| **E2** | Kiểm tra `backend/Cargo.toml` so với `AGENTS.md` | Xác nhận `backend/Cargo.toml` có đủ `axum 0.8`, `rusqlite 0.43`, `thiserror 2.0.21`, `tracing 0.1`, `proptest 1.6`, `rust_decimal 1.43` (D9) | `584b3a2` | **Resolved** |
+| **F1** | Thiếu bản gốc `TT 48/2019/TT-BTC`, `Luật BHYT`, NĐ hướng dẫn `Luật TNCN 109/2025`, các NĐ xử phạt `VPHC`, bản text-layer `NQ 353/NQ-CP` (`06/11/2026`) | Ghi nhận "cần đính kèm" trong `docs/brd/open-items.md`, không tự bịa nội dung từ trí nhớ (D10) | *(Group F)* | **Deferred** |
+| **F2** | 4 quyết định kinh doanh mở (đại lý thuế, ngưỡng SoD, ngoại tệ Phase 1/2, danh sách pilot cutover `01/07/2027`) | Liệt kê phương án, hệ quả và hạn chót cho chủ sở hữu (Vincent) quyết định bên dưới (D10) | *(Group F)* | **Deferred** |
+
+---
+
+## 2. Cần chủ sở hữu quyết định (Vincent)
+
+| # | Quyết định cần chốt | Các phương án | Hệ quả | Hạn chót đề xuất |
+|---|---|---|---|---|
+| **1** | **Chức năng Đại lý thuế** (`docs/brd/open-items.md` §2.2) | **A:** Công ty dịch vụ kế toán ký trực tiếp tờ khai thay khách hàng.<br>**B:** Chỉ lập dự thảo/XML để *Client Director* tự ký nộp. | Quyết định luồng chữ ký số (`USB Token/HSM`), chứng chỉ đại lý thuế trên `PRACTICE` và trách nhiệm pháp lý. | Trước Phase 2 (`01/03/2027`) |
+| **2** | **Ngưỡng phê duyệt trọng yếu (SoD)** (`docs/brd/open-items.md` §2.3) | **A:** Mọi chứng từ *Post* hoặc *Void* đều qua *Chief Accountant*.<br>**B:** *Client-facing Accountant* tự *Post* dưới ngưỡng (ví dụ `50M VND`), trên ngưỡng bắt buộc *Chief Accountant*. | Ảnh hưởng trực tiếp đến rule `Maker != Checker` trong `auth.rs` / `handlers/voucher.rs` và tốc độ nhập liệu (~10 clients/nhân viên). | Trước Phase 1 fix (`15/01/2027`) |
+| **3** | **Đồng tiền hạch toán ngoại tệ ở Phase 1** (`docs/brd/03-module-gl.md` §12) | **A:** Phase 1 chỉ hỗ trợ đồng tiền hạch toán `VND` (giao dịch ngoại tệ quy đổi VND).<br>**B:** Hỗ trợ ngay đồng tiền hạch toán là ngoại tệ (`TT 99/2025 Đ4–5`). | Giảm phức tạp quy đổi BCTC (`B 01-DN`) ở Phase 1 hoặc phải thiết kế *functional currency* ngay từ đầu. | Trước Phase 1 fix (`15/01/2027`) |
+| **4** | **Danh sách 3–5 khách hàng Pilot cho Cutover `01/07/2027`** (`docs/brd/15-module-mig.md` §8) | Chọn 3–5 *client companies* đại diện cả **TT 99/2025** & **TT 133/2016**, cả *Trading* & *Services*. | Cần thiết để chạy *Parallel Run* 1–2 tháng trước ngày `01/07/2027`. | Trước `01/05/2027` |
