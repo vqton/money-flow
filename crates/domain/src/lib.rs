@@ -1,5 +1,6 @@
 //! Pure accounting domain crate (zero I/O, zero clock, zero async).
 
+pub mod auth;
 pub mod error;
 pub mod ids;
 pub mod money;
