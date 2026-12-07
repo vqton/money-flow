@@ -41,7 +41,7 @@
 
 - **Testing Pyramid (`TESTING_STRATEGY.md:9-11`):** 70% unit, 25% integration, 5% E2E; `proptest` required for financial arithmetic (`AGENTS.md:96`, `TESTING_STRATEGY.md:20-23`); 100% coverage target for `LedgerEntry` and `Balance` (`DEVELOPER_GUIDELINES.md:34, 37`).
 - **Documentation:** `///` doc comments on all public items (`AGENTS.md:87`, `CODE_QUALITY_STANDARD.md:24`); business-critical functions use the `# VAS Rationale / Arguments / Returns / Panics/Errors` template (`DEVELOPER_GUIDELINES.md:14-27`).
-- **Note on Guideline Conflicts (`CONFLICT`):** `CODE_QUALITY_STANDARD.md:25` requires `docs/adr/` (absent on disk), and `DEVELOPER_GUIDELINES.md:44-53` requires per-migration `README.md` + per-module `README.md` + `#[audit_trail]`, whereas `AGENTS.md:107` references programmatic `database.rs:init_schema()`.
+- **Note on Resolved Governance (`2026-12-07`):** `docs/adr/` now exists (`0001`, `0002`, `0003`); `#[audit_trail]` was retired in favor of atomic `audit_logs` inserts in `BEGIN..COMMIT`; per-migration/per-module `README.md` is recommended for new modules only; `AGENTS.md` is the single source of truth.
 
 ---
 

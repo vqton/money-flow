@@ -1,9 +1,9 @@
-# Decisions — BRD ID Scheme & Audit Handling
+# Decisions Index — `money-flow`
 
-**Approved by:** Vincent
-**Date:** 30/11/2026
-**Scope:** These decisions supersede the **D-14 prefix list** only where they conflict. (The D-14 document is not present in this repository; recorded here as an external reference.)
-**Status:** No audit finding is closed by this record.
+> Formal Architecture Decision Records live in [docs/adr/](adr/). `D0`–`D4` have been migrated to [ADR-0002](adr/0002-brd-id-scheme-and-audit-handling.md).
+
+**Approved by:** Vincent  
+**Date:** 30/11/2026 (Updated `2026-12-07`)
 
 ---
 
@@ -79,3 +79,12 @@ Other audit corrections (e.g. TT 93/2026 mischaracterization in `16-audit-report
 - **Conflict:** `AGENTS.md:6-24` claimed 42 passing tests while `backend/` fails to compile; `docs/brd/STATUS.md:21` stated `none attached -> not found` instead of `42 verified`; untracked `1/plan/` duplicated `docs/plan/` (7/7 byte-identical); `docs/discovery/DEVELOPMENT_GUIDELINES.md` diverged in name from `DEVELOPER_GUIDELINES.md`; `README.md` was a 1-line stub.
 - **Decision:** Update `AGENTS.md:6-24` with observed `HEAD` compile/fmt/clippy results; update `docs/brd/STATUS.md:21` to `42 verified` and list remaining missing texts; remove `1/` after SHA-256 verification and external backup; rename `docs/discovery/DEVELOPMENT_GUIDELINES.md` to `docs/discovery/DEVELOPER_GUIDELINES.md`; write full `README.md`.
 - **Affected Files:** `AGENTS.md`, `docs/brd/STATUS.md`, `docs/discovery/APPLICATION_CONTEXT.md`, `docs/discovery/DEVELOPER_GUIDELINES.md`, `README.md`, `1/plan/` (removed).
+
+---
+
+## D7 — Group C: Unify governance standards, create `docs/adr/`, retire `#[audit_trail]`
+
+- **Date:** `2026-12-07`
+- **Conflict:** `CODE_QUALITY_STANDARD.md:25` required `docs/adr/` (missing); `DEVELOPER_GUIDELINES.md:41,44-53` required `#[audit_trail]` (non-existent) and per-migration/per-module `README.md`; `AGENTS.md:107` referenced obsolete `backend/migrations/20261119000000_init.sql`; `GEMINI.md` duplicated `AGENTS.md`.
+- **Decision:** Create `docs/adr/0001-record-architecture-decisions.md` and `docs/adr/0002-brd-id-scheme-and-audit-handling.md` (migrating D0–D4); replace `#[audit_trail]` with atomic `audit_logs` inserts in `BEGIN..COMMIT`; downgrade per-migration/per-module `README.md` to recommended for new modules only; update `AGENTS.md:107` to reference `backend/src/db/schema.rs` & `backend/src/db/migrations/`; simplify `GEMINI.md` to reference `AGENTS.md`.
+- **Affected Files:** `docs/adr/0001-*.md`, `docs/adr/0002-*.md`, `docs/decisions.md`, `DEVELOPER_GUIDELINES.md`, `AGENTS.md`, `GEMINI.md`, `docs/discovery/DEVELOPER_GUIDELINES.md`.

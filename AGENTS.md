@@ -102,7 +102,7 @@ This project follows SOLID (Martin, *Agile Software Development* 2002; *Clean Ar
 3. **CHECK**: Run tests and clippy. Verify no regressions.
 
 ## 9. Do-Not-Touch / Caution List
-* `backend/migrations/20261119000000_init.sql`: Abandoned PostgreSQL draft. The live system uses programmatic SQLite initialization in `database.rs:init_schema()`. Do not base new schema work on this file.
+* **Live Schema & Migrations (`backend/src/db/schema.rs` & `backend/src/db/migrations/`):** The live system uses programmatic SQLite initialization in `schema.rs:init_schema()` plus SQL migrations in `backend/src/db/migrations/`. (The earlier PostgreSQL draft `20261119000000_init.sql` is obsolete and not present on disk.)
 * `_verify/`: Untracked scratch validation workspace. Do not import or touch.
 * `target/` & `backend/target/`: Compiler output directories.
 * `.env*`: Local configuration files (never commit).

@@ -36,21 +36,16 @@ This document outlines the development standards for the project, ensuring safet
   - **Property-based Tests**: Use `proptest` for all financial arithmetic to ensure robustness across ranges.
 - **Coverage**: CI will fail if coverage for `LedgerEntry` and `Balance` is below 100%.
 
-## R3. Financial Safety
-- **No Floating Point**: Absolutely no `f32` or `f64` for financial values. Use `rust_decimal` for all currency calculations.
-- **Audit Trail**: Every function that modifies a `LedgerEntry` or `Balance` must be marked with the `#[audit_trail]` attribute (or comment-based tracking if an attribute isn't applicable) to ensure traceability.
+## R3. Financial Safety & Auditability
+- **No Floating Point**: Absolutely no `f32` or `f64` for financial values. Use `rust_decimal` for all currency calculations (stored as `TEXT` in SQLite).
+- **Atomic Audit Trail**: Every state mutation (`CREATE_VOUCHER`, `VOID_VOUCHER`, `PERIOD_CLOSE`, `PERIOD_REOPEN`, `BACKUP`) must execute an atomic insert into `audit_logs` inside the same `BEGIN..COMMIT` database transaction (`AGENTS.md` §4.4).
 
-## R4. Documentation Standards
-- **SQL Migrations**:
-  - All migrations must be documented in the `migrations/` folder.
-  - Each migration file must have a corresponding `README.md` explaining:
-    - What the migration does (UP/DOWN actions).
-    - Impact on ACID compliance.
-- **Accountability**:
-  - Every crate/module must include a `README.md` detailing:
-    - **What**: Functionality provided.
-    - **Why**: Rationale for existence.
-    - **Side Effects**: Any dependencies or external impacts.
+## R4. Documentation Standards (Recommended for New Modules/Migrations)
+- **SQL Migrations (Recommended for new migrations)**:
+  - Document new SQL migrations in `backend/src/db/migrations/` (noting UP/DOWN behavior and ACID impact). Retrofitting existing files is not required.
+- **Module Accountability (Recommended for new modules)**:
+  - Include a brief module doc or `README.md` for new modules explaining purpose and side effects.
+- **Single Source of Truth**: Mandatory invariants (500-line/file limit, no `unwrap()`/`expect()`, `clippy -D warnings`, 70/25/5 testing pyramid, `proptest`) are governed by [AGENTS.md](AGENTS.md) and [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
 
 ## R5. Code Review Checklist
 All PRs must be verified against this 5-point checklist:
