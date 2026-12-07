@@ -115,3 +115,13 @@ Other audit corrections (e.g. TT 93/2026 mischaracterization in `16-audit-report
 - **Conflict:** Base `TT 48/2019/TT-BTC`, `Luật BHYT`, implementing Decree for `Luật TNCN 109/2025`, `VPHC` penalty decrees, and text-layer `NQ 353/NQ-CP` (`06/11/2026`) are missing; 4 business scope decisions remain open.
 - **Decision:** Mark missing legal texts as `Deferred — cần đính kèm` in `docs/brd/open-items.md` without fabricating content from memory; escalate the 4 business decisions to the owner (Vincent) in `docs/CONFLICT_RESOLUTION.md`.
 - **Affected Files:** `docs/brd/open-items.md`, `docs/CONFLICT_RESOLUTION.md`, `docs/decisions.md`.
+
+---
+
+## D11 — Clean Restart from BRD; Archive & Remove Legacy `bd7c642` (`ADR-0004`)
+
+- **Date:** `2026-12-07`
+- **Approved by:** Vincent
+- **Conflict:** Uncommitted deletion of `backend/` and legacy planning/status docs at `HEAD` (`bd7c642`) was intentional — the project is rebuilding from scratch directly from `docs/brd/`.
+- **Decision:** Tag `bd7c642` as `legacy/backend-bd7c642`, remove `backend/`, `docs/plan/`, and the 5 legacy root docs (`ff400ac`), clean all stale references (`c459473`), establish root `Cargo.toml` + 5-layer `src/` skeleton (`658bf36`), and create `docs/ROADMAP.md` (`P0-07` first). Close `A2` as **Won't Fix**.
+- **Affected Files:** `docs/adr/0004-clean-restart.md`, `AGENTS.md`, `README.md`, `GEMINI.md`, `.env.example`, `DEVELOPER_GUIDELINES.md`, `docs/ROADMAP.md`, `Cargo.toml`, `src/**`, `docs/discovery/**`, `docs/CONFLICT_RESOLUTION.md`.
