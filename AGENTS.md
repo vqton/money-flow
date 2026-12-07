@@ -102,10 +102,12 @@ This project follows SOLID (Martin, *Agile Software Development* 2002; *Clean Ar
 * Every new or modified HTTP route requires an integration test case in `tests/api_tests.rs`.
 * Always execute the full test suite (`cargo test`) before declaring work complete.
 
-## 8. Change Protocol
-1. **THINK**: Read relevant files, check existing invariants, and state a minimal plan.
-2. **DO**: Make the smallest targeted change that solves the issue. Do not refactor unrelated modules. Do not add external dependencies without explicit technical justification.
-3. **CHECK**: Run tests and clippy. Verify no regressions.
+## 8. Change Protocol (Karpathy Guidelines Principle)
+Follow [karpathy-guidelines](.agents/skills/karpathy-guidelines/SKILL.md) as a core engineering principle:
+1. **Think Before Coding:** Surface assumptions and ambiguities before editing; state a minimal plan and simpler alternatives if warranted.
+2. **Simplicity First:** Write the minimum code that solves the problem; no speculative abstractions or unrequested features.
+3. **Surgical Changes:** Touch only what the task requires. Do not refactor unrelated modules, formatting, or comments; clean up only your own unused imports/variables/files. Do not add external dependencies without explicit technical justification.
+4. **Goal-Driven Execution:** Define verifiable success criteria (failing test -> passing test) and run `cargo test` + `cargo clippy --all-targets -- -D warnings` to verify no regressions.
 
 ## 9. Do-Not-Touch / Caution List
 * **Schema & Migrations (`src/db/`):** Target SQLite schema initialization and SQL migrations live in `src/db/`.
