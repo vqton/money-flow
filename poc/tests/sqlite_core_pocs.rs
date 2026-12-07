@@ -131,9 +131,8 @@ fn poc_04_online_backup_under_active_writes() {
         "VACUUM INTO '{}'",
         backup_path.to_string_lossy().replace('\'', "''")
     );
-    let backup_src =
-        store_sqlite::connection::open_connection(&db_path, &SqliteConfig::default())
-            .expect("open backup src");
+    let backup_src = store_sqlite::connection::open_connection(&db_path, &SqliteConfig::default())
+        .expect("open backup src");
     backup_src
         .execute_batch(&backup_sql)
         .expect("VACUUM INTO backup");
@@ -296,9 +295,8 @@ fn poc_19_wal_checkpoint_reclaims_wal() {
     drop(read_tx);
     drop(reader);
 
-    let ckpt_conn =
-        store_sqlite::connection::open_connection(&db_path, &SqliteConfig::default())
-            .expect("open ckpt");
+    let ckpt_conn = store_sqlite::connection::open_connection(&db_path, &SqliteConfig::default())
+        .expect("open ckpt");
     let (busy, log_frames, checkpointed): (i64, i64, i64) = ckpt_conn
         .query_row("PRAGMA wal_checkpoint(TRUNCATE);", [], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))

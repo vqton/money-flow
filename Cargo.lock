@@ -581,6 +581,7 @@ name = "poc"
 version = "0.1.0"
 dependencies = [
  "rusqlite",
+ "sha2",
  "store-sqlite",
  "tempfile",
  "tokio",
