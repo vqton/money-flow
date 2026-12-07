@@ -1,5 +1,8 @@
 //! General Ledger (`GL`) pure domain types and double-entry invariants (`SPEC-GL-001`).
 
+pub mod account;
+pub mod period;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{AccountingError, Money};
