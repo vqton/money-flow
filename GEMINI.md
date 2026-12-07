@@ -5,6 +5,7 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
 - Toolchain binaries reside in `D:\rust\cargo\bin`.
 - Use `read_file` with explicit `StartLine`/`EndLine` ranges for targeted inspection, and `codegraph_explore` (passing `projectPath: "d:/money-flow"`) when `.codegraph/` is present (run `codegraph sync` after adding/moving files).
 - Workspace skills live in `.agents/skills/` (including `caveman`, `caveman-commit`, `caveman-compress`, `karpathy-guidelines`, and `rust-*` — follow `karpathy-guidelines` as a core coding principle).
+- **Communication:** Always keep **caveman** (`full`) mode active in chat using [caveman](.agents/skills/caveman/SKILL.md) (write normal prose inside code/docs/specs).
 - **Execution Loop (`Principle → Skill`):** Follow `THINK → DO → CHECK → DISTILL` on every task:
   1. **THINK:** Inspect state/files, apply `karpathy-guidelines` + SOLID, and load matching skills in `.agents/skills/` (`rust-*`, `caveman-commit`, etc.) before editing.
   2. **DO:** Make the smallest surgical change conforming to loaded skill rules.
