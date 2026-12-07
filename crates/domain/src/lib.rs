@@ -1,0 +1,9 @@
+//! Pure accounting domain crate (zero I/O, zero clock, zero async).
+
+pub mod error;
+pub mod ids;
+pub mod money;
+
+pub use error::AccountingError;
+pub use ids::{CompanyId, UserId, VoucherId};
+pub use money::Money;

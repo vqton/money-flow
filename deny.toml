@@ -1,0 +1,12 @@
+# cargo-deny configuration enforcing workspace layering (ADR-0010).
+# Pure crates (`domain`, `app`) must never pull I/O, web, async, or SQL crates.
+# Run: cargo deny check bans
+
+[bans]
+multiple-versions = "allow"
+wildcards = "allow"
+deny = [
+    { name = "sqlx", reason = "ADR-0009 mandates rusqlite, not sqlx" },
+    # Note: domain and app layering bans for axum/rusqlite/tokio are enforced
+    # via the workspace metadata layering test in crates/testkit / tests/.
+]
