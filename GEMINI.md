@@ -5,9 +5,10 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
 - Toolchain binaries reside in `D:\rust\cargo\bin`.
 - Use `read_file` with explicit `StartLine`/`EndLine` ranges for targeted inspection, and `codegraph_explore` (passing `projectPath: "d:/money-flow"`) when `.codegraph/` is present (run `codegraph sync` after adding/moving files).
 - Workspace skills live in `.agents/skills/` (including `caveman`, `caveman-commit`, `caveman-compress`, `karpathy-guidelines`, and `rust-*` — follow `karpathy-guidelines` as a core coding principle).
-- **Communication:** Always keep **caveman** (`full`) mode active in chat using [caveman](.agents/skills/caveman/SKILL.md) (write normal prose inside code/docs/specs).
-- **Execution Loop (`Principle → Skill`):** Follow `THINK → DO → CHECK → DISTILL` on every task:
-  1. **THINK:** Inspect state/files, apply `karpathy-guidelines` + SOLID, and load matching skills in `.agents/skills/` (`rust-*`, `caveman-commit`, etc.) before editing.
-  2. **DO:** Make the smallest surgical change conforming to loaded skill rules.
-  3. **CHECK:** Run targeted checks (`cargo check -p <crate>`, `cargo test -p <crate>`) first, then final sequential gate (`cargo fmt --check`, `cargo test`, `cargo clippy --workspace --all-targets -- -D warnings`).
-  4. **DISTILL:** Report only directly observed outputs/paths, update specs/docs when contracts change, and capture reusable lessons via `/learn`.
+- **Communication:** Always keep **caveman** (`full`) mode active in chat using [caveman](.agents/skills/caveman/SKILL.md), and always format commit messages using [caveman-commit](.agents/skills/caveman-commit/SKILL.md) (write normal prose inside code/docs/specs).
+- **Execution Loop (`Principle → Skill`):** Follow `PLAN → THINK → DO → CHECK → DISTILL` and **TDD (`Red → Green → Refactor`)** on every task:
+  1. **PLAN:** State ordered steps and scope (backend API first, `frontend/` later).
+  2. **THINK:** Inspect state/files, apply `karpathy-guidelines` + SOLID, and load matching skills in `.agents/skills/` (`rust-*`, `caveman-commit`, etc.) before editing.
+  3. **DO:** Write failing test(s) first (**Red**), then make the smallest surgical change to pass (**Green**), then refactor.
+  4. **CHECK:** Run targeted checks (`cargo check -p <crate>`, `cargo test -p <crate>`) first, then final sequential gate (`cargo fmt --check`, `cargo test`, `cargo clippy --workspace --all-targets -- -D warnings`).
+  5. **DISTILL:** Report only directly observed outputs/paths, update specs/docs when contracts change, and capture reusable lessons via `/learn`.
