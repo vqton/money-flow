@@ -33,6 +33,11 @@ pub const REGISTRY_MIGRATIONS: &[Migration] = &[
         name: "0003_auth_rbac",
         sql: include_str!("../../../migrations/registry/0003_auth_rbac.sql"),
     },
+    Migration {
+        version: 4,
+        name: "0004_audit_logs",
+        sql: include_str!("../../../migrations/registry/0004_audit_logs.sql"),
+    },
 ];
 
 /// Embedded migrations for per-client `{company_id}.db`.
@@ -46,6 +51,11 @@ pub const CLIENT_MIGRATIONS: &[Migration] = &[
         version: 2,
         name: "0002_schema_metadata",
         sql: include_str!("../../../migrations/client/0002_schema_metadata.sql"),
+    },
+    Migration {
+        version: 3,
+        name: "0003_audit_logs",
+        sql: include_str!("../../../migrations/client/0003_audit_logs.sql"),
     },
 ];
 
