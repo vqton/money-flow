@@ -4,4 +4,9 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
 - Execute `cargo` commands from the repository root (`cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`).
 - Toolchain binaries reside in `D:\rust\cargo\bin`.
 - Use `read_file` with explicit `StartLine`/`EndLine` ranges for targeted inspection, and `codegraph_explore` (passing `projectPath: "d:/money-flow"`) when `.codegraph/` is present (run `codegraph sync` after adding/moving files).
-- Workspace skills live in `.agents/skills/` (including `caveman`, `caveman-commit`, `caveman-compress`, and `karpathy-guidelines` — follow `karpathy-guidelines` as a core coding principle).
+- Workspace skills live in `.agents/skills/` (including `caveman`, `caveman-commit`, `caveman-compress`, `karpathy-guidelines`, and `rust-*` — follow `karpathy-guidelines` as a core coding principle).
+- **Execution Loop (`Principle → Skill`):** Follow `THINK → DO → CHECK → DISTILL` on every task:
+  1. **THINK:** Inspect state/files, apply `karpathy-guidelines` + SOLID, and load matching skills in `.agents/skills/` (`rust-*`, `caveman-commit`, etc.) before editing.
+  2. **DO:** Make the smallest surgical change conforming to loaded skill rules.
+  3. **CHECK:** Run targeted checks (`cargo check -p <crate>`, `cargo test -p <crate>`) first, then final sequential gate (`cargo fmt --check`, `cargo test`, `cargo clippy --workspace --all-targets -- -D warnings`).
+  4. **DISTILL:** Report only directly observed outputs/paths, update specs/docs when contracts change, and capture reusable lessons via `/learn`.

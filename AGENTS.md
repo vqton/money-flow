@@ -75,7 +75,7 @@ This project follows SOLID (Martin, *Agile Software Development* 2002; *Clean Ar
 4. **Audit Trail**: Every state mutation (`CREATE_VOUCHER`, `VOID_VOUCHER`, `PERIOD_CLOSE`, `PERIOD_REOPEN`, `BACKUP`) must execute an atomic insert into `audit_logs` inside the same database transaction.
 5. **Period Lock Integrity**: Any attempt to post or void transactions within a closed period (`accounting_periods.is_closed == 1`) must fail with `422 Unprocessable Entity` (`PERIOD_CLOSED` / `CANNOT_VOID_IN_CLOSED_PERIOD`). Never weaken or bypass period lock checks.
 6. **DB-per-Client & Defense-in-Depth (`ADR-0005`):** Each client company uses an isolated SQLite file, AND every business table retains a `company_id` column as a second isolation layer.
-7. **Single Writer & `BEGIN IMMEDIATE`:** Only one writer thread/actor may write to a given client DB; all write transactions must use `BEGIN IMMEDIATE`.
+7. **Single Writer & `BEGIN IMMEDIATE`:** Only one writer thread/actor may write to a given client DB; all write transactions must use `BEGIN IMMEDIATE`. Never execute `VACUUM INTO` or `PRAGMA wal_checkpoint(TRUNCATE)` inside an active `BEGIN IMMEDIATE` transaction — run them on a dedicated non-transactional connection.
 8. **Server-Assigned Time & Gapless Voucher Numbers:** Audit timestamps and official voucher sequence numbers are assigned exclusively by the server inside the posting transaction; device clocks are never trusted.
 9. **No DB File Sync & No Network Shares:** Offline sync uses idempotent command Outbox/Inbox (UUID-keyed), never SQLite file sync or last-write-wins. Placing SQLite DBs on network shares (SMB/NFS) is strictly prohibited.
 
@@ -99,12 +99,12 @@ This project follows SOLID (Martin, *Agile Software Development* 2002; *Clean Ar
 * Every new or modified HTTP route requires an integration test case in `tests/api_tests.rs`.
 * Always execute the full test suite (`cargo test`) before declaring work complete.
 
-## 8. Change Protocol (Karpathy Guidelines Principle)
-Follow [karpathy-guidelines](.agents/skills/karpathy-guidelines/SKILL.md) as a core engineering principle:
-1. **Think Before Coding:** Surface assumptions and ambiguities before editing; state a minimal plan and simpler alternatives if warranted.
-2. **Simplicity First:** Write the minimum code that solves the problem; no speculative abstractions or unrequested features.
-3. **Surgical Changes:** Touch only what the task requires. Do not refactor unrelated modules, formatting, or comments; clean up only your own unused imports/variables/files. Do not add external dependencies without explicit technical justification.
-4. **Goal-Driven Execution:** Define verifiable success criteria (failing test -> passing test) and run `cargo test` + `cargo clippy --all-targets -- -D warnings` to verify no regressions.
+## 8. Change Protocol (Principle → Skill: `THINK → DO → CHECK → DISTILL`)
+Follow [karpathy-guidelines](.agents/skills/karpathy-guidelines/SKILL.md) and route principles to matching skills in `.agents/skills/` (`rust-*`, `caveman-commit`, etc.) using **`THINK → DO → CHECK → DISTILL`**:
+1. **THINK (Think Before Coding):** Surface assumptions and ambiguities before editing; load matching skills; state a minimal plan and simpler alternatives if warranted.
+2. **DO (Simplicity & Surgical Changes):** Write the minimum code that solves the problem; touch only what the task requires; no speculative abstractions or unrequested refactors.
+3. **CHECK (Goal-Driven Execution):** Define verifiable success criteria, run targeted checks (`cargo check -p <crate>`, `cargo test -p <crate>`) first, then the final sequential gate (`cargo fmt --check`, `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`).
+4. **DISTILL:** Report only directly observed outputs/paths, update specs/docs when contracts change, and capture reusable lessons via `/learn`.
 
 ## 9. Do-Not-Touch / Caution List
 * **Schema & Migrations (`src/db/`):** Target SQLite schema initialization and SQL migrations live in `src/db/`.
