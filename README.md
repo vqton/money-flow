@@ -35,15 +35,19 @@ money-flow/
 ├── apps/                     # server, tools
 ├── migrations/               # registry/, client/ (embedded & checksummed SQL)
 ├── tests/                    # accounting/, isolation/, sync/, crash/
-├── poc/                      # POC-00..19 harnesses
+├── poc/                      # POC-00..19 harnesses (see poc/README.md)
+├── rust-skills/              # Reusable 26-skill Rust library (see rust-skills/README.md)
 ├── docs/
+│   ├── README.md             # Master documentation index
 │   ├── BASELINE.md           # Current baseline & branch/tag inventory
 │   ├── ROADMAP.md            # P0-P9 schedule & spec gates to 01/07/2027
 │   ├── OWNER_DECISIONS.md    # Owner decisions #1-#8
 │   ├── specs/                # TEMPLATE.md, BACKLOG.md, BRD-READINESS.md, TRACEABILITY.csv
 │   ├── brd/                  # Business Requirements + Official_text/
 │   └── adr/                  # ADR-0001..0010 (see docs/adr/INDEX.md)
-├── AGENTS.md
+├── AGENTS.md                 # Single source of truth for AI coding agents
+├── GEMINI.md                 # Workspace operational & caveman-mode rules
+├── CODE_QUALITY_STANDARD.md
 ├── DEVELOPER_GUIDELINES.md
 └── TESTING_STRATEGY.md
 ```
