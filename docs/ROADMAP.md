@@ -19,3 +19,16 @@
 | **11** | **Module PRACTICE** (Practice Mgmt) | Onboarding, fees, doc queue, deadline calendar, Maker-Checker, offboarding, exit export, AML (`14/2022`) | [13-module-practice.md](brd/13-module-practice.md) | **Scheduled** |
 | **12** | **Module NFR** (Non-Functional) | `TT 99 Đ28`, immutable audit log, Level-3 e-cert (`20/2023 Đ21.2`), PDP 2d/15d SLA & DPO (`NĐ 356`), 5-level cyber (`116/2025`), RPO/RTO | [14-module-nfr.md](brd/14-module-nfr.md) | **Scheduled** |
 | **13** | **Module MIG** (Migration & UAT) | Import/export, `TT 200→99 Đ29.1` conversion, regime switch, paper receipt cutoff (`NĐ 254 Đ44.2`), parallel run, `01/07/2027` cutover | [15-module-mig.md](brd/15-module-mig.md) | **Scheduled** |
+
+---
+
+## Owner Decision Deadlines & Blocked Modules (`F2`)
+
+> See [OWNER_DECISIONS.md](OWNER_DECISIONS.md) for the single-page sign-off checklist. Engineering proceeds under each ADR's **Provisional Default** until the deadline.
+
+| Deadline | Decision & Provisional ADR | Blocked / Affected Modules |
+|---|---|---|
+| **`< 15/01/2027`** | SoD Approval Threshold — Option A (`NULL` = all `POST`/`VOID` via Chief Accountant) ([ADR-0006](adr/0006-sod-approval-threshold.md)) | `P0-07`, `GL`, `CASH`, `PRACTICE` |
+| **`< 15/01/2027`** | Phase 1 Functional Currency — Option A (`VND` only; schema stores multi-currency columns) ([ADR-0007](adr/0007-phase1-functional-currency.md)) | `GL`, `CLOSE`, `MIG` |
+| **`< 01/03/2027`** | Tax-Agent E-Filing Signature — Option B (`READY_TO_SIGN` XML + `Signer` trait) ([ADR-0005](adr/0005-tax-agent-filing-signature.md)) | `TAX`, `PRACTICE` |
+| **`< 01/05/2027`** | Pilot Clients (3–5) for `01/07/2027` Cutover ([ADR-0008](adr/0008-pilot-client-selection.md), [PILOT_SELECTION.md](pilot/PILOT_SELECTION.md)) | `MIG` |

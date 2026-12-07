@@ -133,4 +133,13 @@ Other audit corrections (e.g. TT 93/2026 mischaracterization in `16-audit-report
 - **Conflict:** Base `TT 48/2019/TT-BTC`, `Luật BHYT`, implementing Decree/Circular for `Luật TNCN 109/2025`, `VPHC` penalty decrees, and text-layer `NQ 353/NQ-CP` (`06/11/2026`) were missing.
 - **Decision:** Downloaded official signed PDFs and `phapluat.gov.vn` HTML extracts into `docs/brd/Official_text/` with SHA-256 verification: `QĐ 1760/QĐ-BTC` (confirming `TT 48/2019` + `TT 24/2022` remain in force), `Luật 46/2014/QH13` & `Luật 51/2024/QH15` (text-layer PDF), `NĐ 253/2026/NĐ-CP` & `TT 87/2026/TT-BTC` (implementing `Luật 109/2025`), VPHC decrees (`41/2018`, `102/2021`, `132/2026` incl. Art. 35a AML penalties, `125/2020`, `310/2025`, `291/2026`, `283/2026` replacing `12/2022`, `330/2026`), and generated `NQ-353-NQ-CP_06112026_OCR.txt` locally as OCR reference. Recorded `NOT FOUND` for direct downloadable base text of `TT 48/2019/TT-BTC` and `Luật 25/2008/QH12` without fabrication.
 - **Affected Files:** `docs/brd/Official_text/*` (15 new files), `docs/brd/Official_text/INDEX.md`, `docs/brd/legal-impact-F1.md`, `docs/brd/16-audit-report.md`, `docs/brd/open-items.md`, `docs/brd/STATUS.md`, `docs/CONFLICT_RESOLUTION.md`, `docs/decisions.md`.
+
+---
+
+## D13 — Group F2: Reversible Provisional-Default ADRs (`0005..0008`) & Owner Checklist
+
+- **Date:** `2026-12-07`
+- **Conflict:** 4 open business decisions (tax-agent filing signature, SoD approval threshold, Phase 1 functional currency, and `01/07/2027` pilot client selection) risked blocking `P0-07`, `GL`, `CASH`, `TAX`, `CLOSE`, `PRACTICE`, and `MIG`.
+- **Decision:** Convert all 4 into `Proposed (Provisional Default)` ADRs with reversible engineering boundaries (`ADR-0005` Option B `READY_TO_SIGN` + `Signer` trait `< 01/03/2027`; `ADR-0006` Option A `approval_threshold = NULL` `< 15/01/2027`; `ADR-0007` Option A `VND` functional currency with multi-currency columns `< 15/01/2027`; `ADR-0008` + `docs/pilot/PILOT_SELECTION.md` `< 01/05/2027`) and create `docs/OWNER_DECISIONS.md` for Vincent.
+- **Affected Files:** `docs/adr/0005-tax-agent-filing-signature.md`, `docs/adr/0006-sod-approval-threshold.md`, `docs/adr/0007-phase1-functional-currency.md`, `docs/adr/0008-pilot-client-selection.md`, `docs/pilot/PILOT_SELECTION.md`, `docs/OWNER_DECISIONS.md`, `docs/ROADMAP.md`, `docs/CONFLICT_RESOLUTION.md`, `docs/decisions.md`.
 - **Affected Files:** `docs/adr/0004-clean-restart.md`, `AGENTS.md`, `README.md`, `GEMINI.md`, `.env.example`, `DEVELOPER_GUIDELINES.md`, `docs/ROADMAP.md`, `Cargo.toml`, `src/**`, `docs/discovery/**`, `docs/CONFLICT_RESOLUTION.md`.
