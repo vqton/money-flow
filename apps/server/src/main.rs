@@ -36,22 +36,28 @@ struct ServerConfig {
 
 impl ServerConfig {
     fn from_env() -> Result<Self, ServerError> {
-        let host = env::var("HOST").unwrap_or_else(|_| "127.0.0.1".to_owned());
-        let port = parse_env("PORT", 3000_u16)?;
-        let data_dir = env::var("DATA_DIR").unwrap_or_else(|_| "./data".to_owned());
+        Self::from_lookup(|key| env::var(key).ok())
+    }
+
+    fn from_lookup<F>(get: F) -> Result<Self, ServerError>
+    where
+        F: Fn(&str) -> Option<String>,
+    {
+        let host = get("HOST").unwrap_or_else(|| "127.0.0.1".to_owned());
+        let port = parse_lookup(&get, "PORT", 3000_u16)?;
+        let data_dir = get("DATA_DIR").unwrap_or_else(|| "./data".to_owned());
         let registry_db_path =
-            env::var("REGISTRY_DB_PATH").unwrap_or_else(|_| "./data/registry.db".to_owned());
-        let client_db_dir =
-            env::var("CLIENT_DB_DIR").unwrap_or_else(|_| "./data/clients".to_owned());
-        let backup_dir = env::var("BACKUP_DIR").unwrap_or_else(|_| "./backups".to_owned());
-        let session_ttl = parse_env("SESSION_TTL", 28_800_u64)?;
+            get("REGISTRY_DB_PATH").unwrap_or_else(|| "./data/registry.db".to_owned());
+        let client_db_dir = get("CLIENT_DB_DIR").unwrap_or_else(|| "./data/clients".to_owned());
+        let backup_dir = get("BACKUP_DIR").unwrap_or_else(|| "./backups".to_owned());
+        let session_ttl = parse_lookup(&get, "SESSION_TTL", 28_800_u64)?;
         let encryption_key_path =
-            env::var("ENCRYPTION_KEY_PATH").unwrap_or_else(|_| "./secrets/master.key".to_owned());
-        let busy_timeout_ms = parse_env("BUSY_TIMEOUT_MS", 5_000_u64)?;
-        let log_level = env::var("LOG_LEVEL").unwrap_or_else(|_| "info".to_owned());
-        let log_dir = env::var("LOG_DIR").unwrap_or_else(|_| "./logs".to_owned());
-        let log_format = env::var("LOG_FORMAT").unwrap_or_else(|_| "pretty".to_owned());
-        let fiscal_year_start_month = parse_env("FISCAL_YEAR_START_MONTH", 1_u8)?;
+            get("ENCRYPTION_KEY_PATH").unwrap_or_else(|| "./secrets/master.key".to_owned());
+        let busy_timeout_ms = parse_lookup(&get, "BUSY_TIMEOUT_MS", 5_000_u64)?;
+        let log_level = get("LOG_LEVEL").unwrap_or_else(|| "info".to_owned());
+        let log_dir = get("LOG_DIR").unwrap_or_else(|| "./logs".to_owned());
+        let log_format = get("LOG_FORMAT").unwrap_or_else(|| "pretty".to_owned());
+        let fiscal_year_start_month = parse_lookup(&get, "FISCAL_YEAR_START_MONTH", 1_u8)?;
 
         if !(1..=12).contains(&fiscal_year_start_month) {
             return Err(ServerError::Config(
@@ -83,16 +89,17 @@ impl ServerConfig {
     }
 }
 
-fn parse_env<T>(key: &str, default: T) -> Result<T, ServerError>
+fn parse_lookup<F, T>(get: &F, key: &str, default: T) -> Result<T, ServerError>
 where
+    F: Fn(&str) -> Option<String>,
     T: std::str::FromStr,
     T::Err: std::fmt::Display,
 {
-    match env::var(key) {
-        Ok(raw) => raw
+    match get(key) {
+        Some(raw) => raw
             .parse::<T>()
             .map_err(|e| ServerError::Config(format!("invalid {key}='{raw}': {e}"))),
-        Err(_) => Ok(default),
+        None => Ok(default),
     }
 }
 
@@ -121,4 +128,27 @@ async fn main() -> Result<(), ServerError> {
     tracing::info!(%addr, "money-flow server listening");
     axum::serve(listener, api::router()).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn from_lookup_uses_defaults_when_unset() {
+        let cfg = ServerConfig::from_lookup(|_| None).expect("default config");
+        assert_eq!(cfg.host, "127.0.0.1");
+        assert_eq!(cfg.port, 3000);
+        assert_eq!(cfg.fiscal_year_start_month, 1);
+    }
+
+    #[test]
+    fn from_lookup_rejects_invalid_port_and_fiscal_month() {
+        let bad_port = BTreeMap::from([("PORT", "not_a_number")]);
+        assert!(ServerConfig::from_lookup(|k| bad_port.get(k).map(|v| (*v).to_owned())).is_err());
+
+        let bad_month = BTreeMap::from([("FISCAL_YEAR_START_MONTH", "13")]);
+        assert!(ServerConfig::from_lookup(|k| bad_month.get(k).map(|v| (*v).to_owned())).is_err());
+    }
 }

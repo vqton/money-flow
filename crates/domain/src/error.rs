@@ -17,6 +17,10 @@ pub enum AccountingError {
     #[error("monetary amount format is invalid")]
     InvalidAmount,
 
+    /// Monetary addition or subtraction overflowed [`rust_decimal::Decimal`] bounds.
+    #[error("monetary arithmetic overflow")]
+    ArithmeticOverflow,
+
     /// Single voucher line carries both debit and credit amounts.
     #[error("voucher line cannot have both debit and credit > 0")]
     DualSide,

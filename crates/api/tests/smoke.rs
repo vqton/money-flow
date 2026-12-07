@@ -30,3 +30,11 @@ fn period_closed_maps_to_422() {
     assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(err.code, "PERIOD_CLOSED");
 }
+
+#[test]
+fn internal_error_maps_to_500_without_leaking_details() {
+    let err = ApiError::internal();
+    assert_eq!(err.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(err.code, "INTERNAL_ERROR");
+    assert_eq!(err.message, "internal server error");
+}

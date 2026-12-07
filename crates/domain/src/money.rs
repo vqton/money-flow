@@ -57,6 +57,30 @@ impl Money {
         let dec = Decimal::from_str(trimmed).map_err(|_| AccountingError::InvalidAmount)?;
         Ok(Self(dec))
     }
+
+    /// Checked addition returning [`AccountingError::ArithmeticOverflow`] on overflow.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AccountingError::ArithmeticOverflow`] if the sum exceeds [`Decimal::MAX`] or falls below [`Decimal::MIN`].
+    pub fn checked_add(self, rhs: Self) -> Result<Self, AccountingError> {
+        self.0
+            .checked_add(rhs.0)
+            .map(Self)
+            .ok_or(AccountingError::ArithmeticOverflow)
+    }
+
+    /// Checked subtraction returning [`AccountingError::ArithmeticOverflow`] on overflow.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AccountingError::ArithmeticOverflow`] if the difference exceeds [`Decimal::MAX`] or falls below [`Decimal::MIN`].
+    pub fn checked_sub(self, rhs: Self) -> Result<Self, AccountingError> {
+        self.0
+            .checked_sub(rhs.0)
+            .map(Self)
+            .ok_or(AccountingError::ArithmeticOverflow)
+    }
 }
 
 impl Add for Money {

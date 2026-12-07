@@ -14,6 +14,14 @@ fn money_uses_exact_decimal_and_rejects_non_decimal_text() {
         Err(AccountingError::InvalidAmount)
     );
     assert!(Money::from_decimal(Decimal::new(-1, 0)).is_negative());
+    assert_eq!(
+        Money::from_decimal(Decimal::MAX).checked_add(Money::from_decimal(Decimal::ONE)),
+        Err(AccountingError::ArithmeticOverflow)
+    );
+    assert_eq!(
+        Money::from_decimal(Decimal::MIN).checked_sub(Money::from_decimal(Decimal::ONE)),
+        Err(AccountingError::ArithmeticOverflow)
+    );
 }
 
 #[test]

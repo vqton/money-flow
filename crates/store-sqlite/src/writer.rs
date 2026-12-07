@@ -13,8 +13,8 @@ type WriteJob = Box<dyn FnOnce(&mut Connection) + Send + 'static>;
 
 /// Single-writer actor serializing all write transactions (`BEGIN IMMEDIATE`) for one DB.
 pub struct WriterActor {
-    tx: Sender<WriteJob>,
-    _handle: JoinHandle<()>,
+    tx: Option<Sender<WriteJob>>,
+    handle: Option<JoinHandle<()>>,
 }
 
 impl WriterActor {
@@ -30,8 +30,8 @@ impl WriterActor {
         });
 
         Ok(Self {
-            tx,
-            _handle: handle,
+            tx: Some(tx),
+            handle: Some(handle),
         })
     }
 
@@ -41,6 +41,7 @@ impl WriterActor {
         F: FnOnce(&Transaction<'_>) -> Result<T, StoreError> + Send + 'static,
         T: Send + 'static,
     {
+        let sender = self.tx.as_ref().ok_or(StoreError::WriterClosed)?;
         let (resp_tx, resp_rx) = mpsc::sync_channel(1);
         let job: WriteJob = Box::new(move |conn: &mut Connection| {
             let res = (|| {
@@ -52,7 +53,17 @@ impl WriterActor {
             let _ = resp_tx.send(res);
         });
 
-        self.tx.send(job).map_err(|_| StoreError::WriterClosed)?;
+        sender.send(job).map_err(|_| StoreError::WriterClosed)?;
         resp_rx.recv().map_err(|_| StoreError::WriterClosed)?
+    }
+}
+
+impl Drop for WriterActor {
+    fn drop(&mut self) {
+        // Close channel first so the worker loop terminates, then join cleanly.
+        drop(self.tx.take());
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
     }
 }

@@ -36,6 +36,16 @@ impl ApiError {
             message: message.into(),
         }
     }
+
+    /// Constructs a generic `500 Internal Server Error` without exposing internal details.
+    #[must_use]
+    pub fn internal() -> Self {
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            code: "INTERNAL_ERROR",
+            message: "internal server error".to_owned(),
+        }
+    }
 }
 
 impl From<AccountingError> for ApiError {
@@ -44,6 +54,11 @@ impl From<AccountingError> for ApiError {
             AccountingError::PeriodClosed(_) => Self {
                 status: StatusCode::UNPROCESSABLE_ENTITY,
                 code: "PERIOD_CLOSED",
+                message: err.to_string(),
+            },
+            AccountingError::ArithmeticOverflow => Self {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                code: "ARITHMETIC_OVERFLOW",
                 message: err.to_string(),
             },
             AccountingError::TenantMismatch => Self {
