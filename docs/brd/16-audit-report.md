@@ -67,8 +67,8 @@
 
 | Instrument | Purpose in BRD | F1 Resolution Status |
 |---|---|---|
-| **TT 48/2019/TT-BTC** *(bản gốc; đã có `TT 24/2022` & `QĐ 1760/QĐ-BTC`)* | Trích lập dự phòng HTK, nợ khó đòi, bảo hành (`BR-AR-003`, `BR-INV-004`) | **Partial (`QĐ 1760/QĐ-BTC` attached confirming validity; base text `NOT FOUND` as direct downloadable text layer)** |
-| **Luật BHYT** (`25/2008`, `46/2014`, `51/2024`) | Tỷ lệ & trần đóng BHYT (`BR-COMP-012`) | **Resolved (partial base)**: `46/2014/QH13` & `51/2024/QH15` (text-layer PDF) attached; base `25/2008/QH12` `NOT FOUND` as direct download |
+| **TT 48/2019/TT-BTC** *(hợp nhất với `TT 24/2022` tại `16/VBHN-BTC` + `QĐ 1760/QĐ-BTC`)* | Trích lập dự phòng HTK, nợ khó đòi, bảo hành (`BR-AR-003`, `BR-INV-004`) | **Resolved**: `2022_609 + 610_16-VBHN-BTC.pdf` (text-layer 20p) + `QĐ 1760/QĐ-BTC` attached |
+| **Luật BHYT** (`25/2008`, `46/2014`, `51/2024`) | Tỷ lệ & trần đóng BHYT (`BR-COMP-012`) | **Resolved**: `25/2008/QH12` (`.pdf` + `.doc`), `46/2014/QH13` & `51/2024/QH15` (text-layer PDF) attached |
 | **NĐ & TT hướng dẫn Luật TNCN 109/2025/QH15** | Quy định chi tiết PIT (`BR-COMP-008`) | **Resolved**: `NĐ 253/2026/NĐ-CP` & `TT 87/2026/TT-BTC` signed PDFs attached |
 | **Các NĐ xử phạt VPHC** (kế toán, thuế, hóa đơn, BHXH, PDP, ANM, AML) | Cột Penalty Exposure (`BR-COMP-001..020`) | **Resolved**: `41/2018`, `102/2021`, `132/2026`, `125/2020`, `310/2025`, `291/2026`, `283/2026`, `330/2026` attached |
 | **NQ 353/NQ-CP (`06/11/2026`)** | Chỉ đạo rà soát chính sách thuế hết hiệu lực `01/01/2027` | **Resolved (OCR Ref)**: `NQ-353-NQ-CP_06112026_OCR.txt` generated locally from official scan |

@@ -1,8 +1,8 @@
 # Official Legal Texts Index (`docs/brd/Official_text/`)
 
-- **Total Files:** 68 (53 existing + 15 added in F1 on `2026-12-07`)
-- **Usable Official Texts (`TEXT_OK` — PDF + Official Portal HTML):** 47 files (+ `QĐ 1760/QĐ-BTC` text? scan, `Luật 51/2024/QH15` text-layer PDF, `NĐ 132/2026`, `NĐ 102/2021`, `NĐ 283/2026` `.txt`, plus `NQ-353-NQ-CP_06112026_OCR.txt` local WinRT OCR reference)
-- **Signed Official Scan PDFs (`SCAN_NO_TEXT` from `vanban.chinhphu.vn` + pre-existing `NO_TEXT`):** 14 files (excluding `NQ-353_OCR.txt` reference)
+- **Total Files:** 71 (53 existing + 15 added in F1 + 3 user-provided on `2026-12-07`)
+- **Usable Official Texts (`TEXT_OK` — PDF + Official Portal HTML):** 48 files (incl. `16/VBHN-BTC` consolidating `TT 48/2019` + `TT 24/2022`, `Luật 51/2024/QH15`, `NĐ 132/2026`, `NĐ 102/2021`, `NĐ 283/2026` `.txt`, plus `NQ-353-NQ-CP_06112026_OCR.txt` local OCR reference)
+- **Signed Official Scan PDFs & Legacy `.doc`:** 16 files (`14` scan PDFs + `1` BHYT 2008 scan PDF + `1` `.doc`)
 - **Excluded Secondary Notes & Drafts:** 6 files in `_secondary-notes-and-drafts/`
 
 | Folder | File Name | Instrument | Text Layer Status | Source Page | Download Date |
@@ -84,7 +84,8 @@
 | [ND-283-2026-ND-CP_XPVPHC-Lao-dong-BHXH.pdf](03-labor-social-insurance/ND-283-2026-ND-CP_XPVPHC-Lao-dong-BHXH.pdf) | `283/2026/NĐ-CP` | `15/07/2026` | `10/09/2026` | Chính phủ | https://vanban.chinhphu.vn/?pageid=27160&docid=218871 | `b99a15a503d63e5da9ba3125a9f23a3970933eb2ffc8830fa7d579f5962b0e58` | **In force** (replaces `12/2022/NĐ-CP`) | `SCAN_OFFICIAL` (100p) |
 | [ND-283-2026-ND-CP_XPVPHC-Lao-dong-BHXH.txt](03-labor-social-insurance/ND-283-2026-ND-CP_XPVPHC-Lao-dong-BHXH.txt) | `283/2026/NĐ-CP` | `15/07/2026` | `10/09/2026` | Chính phủ | https://phapluat.gov.vn/legal-documents/787d3780-866f-11f1-8511-612429c9d15e | `c07ecfdbc1be8262addbdbe11fd056c62e5cab3bb07f5fb3ddbdffaef3185cde` | **In force** (replaces `12/2022/NĐ-CP`) | `TEXT_OK` (Official HTML) |
 | [ND-330-2026-ND-CP_XPVPHC-An-ninh-mang-PDP.pdf](04-data-cyber-esignature-aml/ND-330-2026-ND-CP_XPVPHC-An-ninh-mang-PDP.pdf) | `330/2026/NĐ-CP` | `19/08/2026` | `2026` | Chính phủ | https://vanban.chinhphu.vn/?pageid=27160&docid=219266 | `68709444fb5b34e6ef8d7a69e7ce8a11aa69334349c37bd10781427c714aa0e6` | **In force** (cybersecurity & PDP penalties) | `SCAN_OFFICIAL` (104p) |
+| [2022_609 + 610_16-VBHN-BTC.pdf](<2022_609 + 610_16-VBHN-BTC.pdf>) | `16/VBHN-BTC` (`TT 48/2019` + `TT 24/2022`) | `21/07/2022` *(Công báo 609+610)* | `10/10/2019` *(TT 48/2019)* | Bộ Tài chính | [User-provided] (Công báo `609 + 610`) | `e1fabf14a9cb36ec9e193e6f7552b64ed6ddb88ac59e85cdf32b99a65e2b8964` | **In force** (confirmed by `QĐ 1760/QĐ-BTC`) | `TEXT_OK` (20p, 40,192 chars) |
+| [luật BHYT 20082024-07-15-08-15-51-AM.pdf](<luật BHYT 20082024-07-15-08-15-51-AM.pdf>) | `25/2008/QH12` | `14/11/2008` | `01/07/2009` | Quốc hội | [User-provided] | `76731f5a84211adc4bb805ddd7d82e9d5f4d7a8cc432227a37828abd890c84b5` | **In force (amended by `46/2014`, `51/2024`)** | `SCAN_OFFICIAL` (22p) |
+| [83561l25qh_214202520.doc](83561l25qh_214202520.doc) | `25/2008/QH12` (`.doc`) | `14/11/2008` | `01/07/2009` | Quốc hội | [User-provided] | `890c0f3445657341fc8b454128a6d1cff4dec1d893ecc721f23a50a8b49345a2` | **In force (amended by `46/2014`, `51/2024`)** | `DOC_BINARY` |
 
-### Unattached Base Texts (`NOT FOUND` as Direct Downloadable Text Layer on `2026-12-07`)
-- **`TT 48/2019/TT-BTC`** (issued `08/08/2019`, effective `10/10/2019`, Bộ Tài chính): Full text not directly downloadable as text-layer/HTML from `mof.gov.vn`/`phapluat.gov.vn` during lookup (`vst.mof.gov.vn` page `MOFUCM160781` lacked full text; `thuvienphapluat.vn` returned HTTP 403; `api-searchcongbao.chinhphu.vn` timed out). Queries tried: `"48/2019/TT-BTC" trích lập dự phòng` on `phapluat.gov.vn`, `vbpl.vn`, `vanban.chinhphu.vn`, `mof.gov.vn`. **Mitigation:** `TT 24/2022/TT-BTC` (official HTML) + `QĐ 1760/QĐ-BTC` (official signed PDF confirming `TT 48/2019` + `TT 24/2022` remain in force) are attached; base Art. 4–7 summary cross-checked against `mof.gov.vn`/`thuvienphapluat.vn` search results.
-- **`Luật BHYT 25/2008/QH12`** (issued `14/11/2008`, effective `01/07/2009`, Quốc hội): Base 2008 text not directly downloaded (`phapluat.gov.vn` search returned unrelated ID `60298`, removed). Queries tried: `"25/2008/QH12" Luật Bảo hiểm y tế` on `phapluat.gov.vn`, `vbpl.vn`, `vanban.chinhphu.vn`. **Mitigation:** `Luật 46/2014/QH13` (signed PDF) and `Luật 51/2024/QH15` (full text-layer PDF, effective `01/07/2025`) are attached.
+*(All F1 base texts for `TT 48/2019/TT-BTC` [`16/VBHN-BTC`] and `Luật BHYT 25/2008/QH12` are now attached.)*

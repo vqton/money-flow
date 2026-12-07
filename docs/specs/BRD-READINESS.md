@@ -51,7 +51,7 @@
 2. **AML Understatement (`BR-COMP-020` & `BR-PRAC-003`):** `13-module-practice.md` only flags suspicious items to Firm Owner, understating `Luật 14/2022/QH15 Đ4.2.d, 24–26, 38` (internal AML rules, SBV reporting, 5-year retention) and omitting `NĐ 132/2026/NĐ-CP Đ35a` (AML penalties in accounting services).
 3. **PIT Threshold Drift (`BR-COMP-008` / `09-module-pay.md`):** `TT 87/2026/TT-BTC Đ3` (`≤ 3,000,000 VND/month` dependant income) and `NĐ 253/2026/NĐ-CP` (`10%` casual withholding from `≥ 5,000,000 VND/time`) must be reflected in `PAY` date-effective config instead of legacy `1M`/`2M` assumptions.
 4. **Concurrency Target Mismatch (`BR-NFR-016` vs `ADR-0009`):** `BR-NFR-016` states `20–50` concurrent LAN users, while [ADR-0009](../adr/0009-hybrid-architecture.md) & `POC-01/02` target `20` concurrent users. Must align threshold during `P0` POC.
-5. **Unattached Base Texts (`BR-AR-003`, `BR-INV-004`, `BR-COMP-012`):** `TT 48/2019/TT-BTC` base text and `Luật BHYT 25/2008/QH12` base text were `NOT FOUND` as direct downloads (`QĐ 1760/QĐ-BTC` + `TT 24/2022` and `Luật 46/2014` + `Luật 51/2024` are attached).
+5. **Attached Base Texts Resolved (`2026-12-07`):** `16/VBHN-BTC` (`2022_609 + 610_16-VBHN-BTC.pdf`, text-layer consolidating `TT 48/2019` + `TT 24/2022`) and `Luật BHYT 25/2008/QH12` (`.pdf` + `.doc`) are now attached in `Official_text/`, resolving the earlier `NOT FOUND` base-text gaps for `BR-AR-003`, `BR-INV-004`, and `BR-COMP-012`.
 6. **Repealed Statutes Guard (`BR-COMP-017`):** `Luật 116/2025/QH15 Đ44` repealed `Luật ATTTM 86/2015` and `Luật ANM 24/2018` effective `01/07/2026`; specs must cite `Luật 116/2025` + `NĐ 330/2026`.
 
 ### 2.5 Ambiguous Terms Requiring Glossary Entry

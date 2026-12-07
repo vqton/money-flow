@@ -34,8 +34,8 @@
 - **BRD & Module Scope (`13` BRD Modules):**
   - `GL`, `CASH`, `AP`, `AR`, `INV`, `FA`, `PAY`, `TAX`, `COST`, `CLOSE`, `PRACTICE`, `NFR`, `MIG` — mapped 1-to-1 to target crates in [STRUCTURE.md](architecture/STRUCTURE.md).
 - **Legal Corpus (`docs/brd/Official_text/`):**
-  - **68 files** total ([INDEX.md](brd/Official_text/INDEX.md)): 47 usable official texts (`TEXT_OK` PDFs + `phapluat.gov.vn` HTML extracts), 14 signed official scan PDFs (`SCAN_NO_TEXT` / `NO_TEXT`), 1 local WinRT OCR reference (`NQ-353-NQ-CP_06112026_OCR.txt`), 6 excluded secondary/draft files in `_secondary-notes-and-drafts/`.
-  - Unattached downloadable base texts (`NOT FOUND` in F1): `TT 48/2019/TT-BTC` base text (mitigated by `TT 24/2022` + `QĐ 1760/QĐ-BTC`) and `Luật BHYT 25/2008/QH12` base text (mitigated by `46/2014` + `51/2024`).
+  - **71 files** total ([INDEX.md](brd/Official_text/INDEX.md)): 48 usable official texts (`TEXT_OK` PDFs incl. `16/VBHN-BTC` consolidating `TT 48/2019` + `TT 24/2022`, plus `phapluat.gov.vn` HTML extracts), 16 signed official scan PDFs / `.doc` (`Luật 25/2008/QH12`, etc.), 1 local WinRT OCR reference (`NQ-353-NQ-CP_06112026_OCR.txt`), 6 excluded secondary/draft files in `_secondary-notes-and-drafts/`.
+  - Remaining `Deferred` text gap: implementing decree replacing `NĐ 130/2018` under `Luật GDĐT 20/2023` (`BR-COMP-015`).
 - **Open Items & Owner Decisions:**
   - Legal/BRD open items tracked in [open-items.md](brd/open-items.md) and [BRD-READINESS.md](specs/BRD-READINESS.md).
   - Owner Decisions `#1–#8` tracked in [OWNER_DECISIONS.md](OWNER_DECISIONS.md) (all 8 pending owner's own commit/confirmation).
