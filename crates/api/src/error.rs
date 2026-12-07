@@ -58,6 +58,7 @@ impl From<AccountingError> for ApiError {
             },
             AccountingError::TooFewLines
             | AccountingError::NegativeAmount
+            | AccountingError::InvalidAmount
             | AccountingError::DualSide
             | AccountingError::ZeroLine
             | AccountingError::EmptyAccount

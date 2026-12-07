@@ -5,8 +5,14 @@ use rust_decimal::Decimal;
 fn money_uses_exact_decimal_and_rejects_non_decimal_text() {
     let exact = Money::parse_exact("1250000.50").expect("valid decimal");
     assert_eq!(exact.as_decimal(), Decimal::new(125_000_050, 2));
-    assert!(Money::parse_exact("1.25e4").is_err());
-    assert!(Money::parse_exact("NaN").is_err());
+    assert_eq!(
+        Money::parse_exact("1.25e4"),
+        Err(AccountingError::InvalidAmount)
+    );
+    assert_eq!(
+        Money::parse_exact("NaN"),
+        Err(AccountingError::InvalidAmount)
+    );
     assert!(Money::from_decimal(Decimal::new(-1, 0)).is_negative());
 }
 

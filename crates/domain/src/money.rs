@@ -45,12 +45,16 @@ impl Money {
     }
 
     /// Parses an exact base-10 string representation into [`Money`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AccountingError::InvalidAmount`] if `raw` uses scientific notation or is not a valid base-10 decimal.
     pub fn parse_exact(raw: &str) -> Result<Self, AccountingError> {
         let trimmed = raw.trim();
         if trimmed.contains(['e', 'E']) {
-            return Err(AccountingError::NegativeAmount);
+            return Err(AccountingError::InvalidAmount);
         }
-        let dec = Decimal::from_str(trimmed).map_err(|_| AccountingError::NegativeAmount)?;
+        let dec = Decimal::from_str(trimmed).map_err(|_| AccountingError::InvalidAmount)?;
         Ok(Self(dec))
     }
 }

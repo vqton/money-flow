@@ -9,9 +9,13 @@ pub enum AccountingError {
     #[error("voucher must contain at least 2 lines")]
     TooFewLines,
 
-    /// Monetary amount is negative or unparseable.
+    /// Monetary amount is negative.
     #[error("monetary amount must be non-negative")]
     NegativeAmount,
+
+    /// Monetary amount text cannot be parsed as an exact base-10 decimal.
+    #[error("monetary amount format is invalid")]
+    InvalidAmount,
 
     /// Single voucher line carries both debit and credit amounts.
     #[error("voucher line cannot have both debit and credit > 0")]
