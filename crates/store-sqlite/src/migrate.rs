@@ -28,6 +28,11 @@ pub const REGISTRY_MIGRATIONS: &[Migration] = &[
         name: "0002_companies",
         sql: include_str!("../../../migrations/registry/0002_companies.sql"),
     },
+    Migration {
+        version: 3,
+        name: "0003_auth_rbac",
+        sql: include_str!("../../../migrations/registry/0003_auth_rbac.sql"),
+    },
 ];
 
 /// Embedded migrations for per-client `{company_id}.db`.
