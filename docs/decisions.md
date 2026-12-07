@@ -151,4 +151,12 @@ Other audit corrections (e.g. TT 93/2026 mischaracterization in `16-audit-report
 - **Date:** `2026-12-07`
 - **Decision:** Standardize target architecture as a Rust + Axum 0.8 + `rusqlite` DB-per-client (`{company_id}.db` + `registry.db`) hybrid modular monolith (`docs/adr/0009-hybrid-architecture.md`), replacing JWT (`ADR-0003` / `D1`) with Argon2id + server-side sessions in `registry.db`, adding single-writer `BEGIN IMMEDIATE`, `restore_epoch`, gapless server-assigned voucher numbering, encrypted offline drafts, and command-based Outbox/Inbox sync. *(Note: `0005-tax-agent-filing-signature.md` already uses prefix `0005`; `0009-hybrid-architecture.md` keeps the mandated name and may be renumbered to `0009` later.)*
 - **Affected Files:** `docs/adr/0009-hybrid-architecture.md`, `docs/adr/0003-server-derived-identity.md`, `AGENTS.md`, `.env.example`, `DEVELOPER_GUIDELINES.md`, `TESTING_STRATEGY.md`, `README.md`, `docs/architecture/STRUCTURE.md`, `docs/architecture/POC-PLAN.md`, `docs/ROADMAP.md`, `docs/OWNER_DECISIONS.md`, `docs/CONFLICT_RESOLUTION.md`.
+
+---
+
+## D15 — Workspace Layering and Crate Boundaries (`ADR-0010`, `Proposed`)
+
+- **Date:** `2026-12-07`
+- **Decision:** Adopt the 6-crate + 2-app virtual workspace (`domain`, `app`, `store-sqlite`, `sync`, `api`, `testkit`, `apps/server`, `apps/tools`) with BRD modules as subfolders inside `domain/` and `app/` instead of crate-per-module (`docs/adr/0010-workspace-layering-and-crate-boundaries.md`, `docs/architecture/STRUCTURE.md`).
+- **Affected Files:** `docs/architecture/STRUCTURE.md`, `docs/adr/0010-workspace-layering-and-crate-boundaries.md`, `docs/adr/INDEX.md`, `AGENTS.md`, `README.md`, `docs/decisions.md`.
 - **Affected Files:** `docs/adr/0004-clean-restart.md`, `AGENTS.md`, `README.md`, `GEMINI.md`, `.env.example`, `DEVELOPER_GUIDELINES.md`, `docs/ROADMAP.md`, `Cargo.toml`, `src/**`, `docs/discovery/**`, `docs/CONFLICT_RESOLUTION.md`.

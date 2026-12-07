@@ -4,46 +4,45 @@ Audit-grade, on-premise double-entry accounting and practice-management engine w
 
 > **Project Stage:** Clean restart from the verified BRD (`docs/brd/`). Legacy prototype code from `bd7c642` is archived under git tag `legacy/backend-bd7c642`.
 
-## Target Architecture (Hybrid Modular Monolith — [ADR-0005](docs/adr/0009-hybrid-architecture.md))
+## Target Architecture (Hybrid Modular Monolith — [ADR-0009](docs/adr/0009-hybrid-architecture.md), [ADR-0010](docs/adr/0010-workspace-layering-and-crate-boundaries.md))
 
 ```text
 [React + TS + AntD + TanStack Query (PWA default / Tauri 2 if Decision #7)]
         │  Mode A (Online HTTPS)              │  Mode B (Offline Encrypted Drafts)
         ▼                                     ▼  (Command Outbox -> Inbox Sync)
-apps/server (Axum 0.8 + Tokio) ──► crates/modules/* (Pure Domain + Application + Ports)
-        │                                     │
-        ▼                                     ▼
-crates/infrastructure/ (Argon2id + Sessions, Single-Writer rusqlite Actors, Backup, Sync)
-        ├── registry.db          (users, clients, assignments, sessions, sync devices)
-        └── clients/{id}.db      (1 SQLite WAL DB per client company + company_id guard)
+apps/server ──► crates/api ──► crates/app ──► crates/domain (Pure, Zero I/O)
+                                    │
+                                    ▼
+                        crates/store-sqlite & crates/sync
+                        ├── registry.db      (users, clients, sessions, sync devices)
+                        └── clients/{id}.db  (1 SQLite WAL DB per client + company_id)
 ```
 
-1. **Domain & Application (`crates/shared`, `crates/modules/*`):** Pure entities, double-entry checks (`rust_decimal::Decimal` only; zero I/O), and port traits.
-2. **Infrastructure (`crates/infrastructure/*`):** `rusqlite` single-writer actors (`BEGIN IMMEDIATE`, `synchronous=FULL`, `foreign_keys=ON`), Online Backup API / `VACUUM INTO`, Argon2id + server-side sessions ([ADR-0003](docs/adr/0003-server-derived-identity.md)), and idempotent command sync.
-3. **Server (`apps/server`):** Axum 0.8 REST API, static/PWA serving, and composition root.
+1. **Pure Core (`crates/domain`, `crates/app`):** Entities, invariants (`rust_decimal::Decimal`), use-cases, and port traits (`Clock`, `Sequencer`, `AuditSink`); zero I/O or clock access.
+2. **Adapters (`crates/store-sqlite`, `crates/sync`, `crates/api`):** `rusqlite` single-writer actors (`BEGIN IMMEDIATE`, `synchronous=FULL`, `foreign_keys=ON`), embedded checksummed `/migrations`, Axum 0.8 REST API, and command sync.
+3. **Binaries (`apps/server`, `apps/tools`):** Composition root and CLI maintenance utilities.
 
 > **Deployment Note:** On-premise local server (`DATA_DIR` on local disk; **never** place SQLite files on a network share). E-invoice and bank/tax integrations operate online-only.
 
-## Directory Structure (Target Workspace)
+## Directory Structure
 
 ```text
 money-flow/
-├── apps/server/              # Axum composition root & HTTP server
-├── crates/
-│   ├── shared/               # Money, dates, IDs, errors, common traits
-│   ├── infrastructure/       # database, authentication, authorization, backup, synchronization, logging
-│   └── modules/              # 13 BRD-mapped domain modules (see docs/architecture/STRUCTURE.md)
-├── migrations/
-│   ├── registry/             # Central registry.db migrations
-│   └── client/               # Per-client DB migrations (schema_version tracked)
-├── frontend/                 # React + TypeScript + Ant Design + TanStack Query (PWA)
-├── tests/                    # unit, integration, accounting, isolation, synchronization
+├── Cargo.toml                # Virtual workspace (resolver = "3", edition 2024)
+├── rust-toolchain.toml       # Pinned Rust stable toolchain
+├── deny.toml                 # Layering ban rules for domain & app
+├── crates/                   # domain, app, store-sqlite, sync, api, testkit
+├── apps/                     # server, tools
+├── migrations/               # registry/, client/ (embedded & checksummed SQL)
+├── tests/                    # accounting/, isolation/, sync/, crash/
+├── poc/                      # POC-00..19 harnesses
 ├── docs/
-│   ├── architecture/         # STRUCTURE.md, POC-PLAN.md
-│   ├── ROADMAP.md            # P0 POC -> P1..P9 (Go-live 01/07/2027)
+│   ├── BASELINE.md           # Current baseline & branch/tag inventory
+│   ├── ROADMAP.md            # P0-P9 schedule & spec gates to 01/07/2027
 │   ├── OWNER_DECISIONS.md    # Owner decisions #1-#8
+│   ├── specs/                # TEMPLATE.md, BACKLOG.md, BRD-READINESS.md, TRACEABILITY.csv
 │   ├── brd/                  # Business Requirements + Official_text/
-│   └── adr/                  # Architecture Decision Records (0001..0009)
+│   └── adr/                  # ADR-0001..0010 (see docs/adr/INDEX.md)
 ├── AGENTS.md
 ├── DEVELOPER_GUIDELINES.md
 └── TESTING_STRATEGY.md

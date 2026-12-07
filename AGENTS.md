@@ -7,40 +7,35 @@
 ## 2. Verified Commands
 Run all cargo commands against the root `Cargo.toml`:
 ```powershell
-# Run all tests
-cargo test
+# Run all tests across the workspace
+cargo test --workspace
 
-# Unit tests only
-cargo test --lib
-
-# API HTTP integration tests only
-cargo test --test api_tests
-
-# Property-based fuzzing tests only
-cargo test --test property_tests
+# Unit tests only (domain + app)
+cargo test -p domain -p app
 
 # Clippy linter with zero warnings tolerance
-cargo clippy --all-targets -- -D warnings
+cargo clippy --workspace --all-targets -- -D warnings
 
 # Code formatting check
 cargo fmt --check
 
 # Production optimized binary build
-cargo build --release
+cargo build --release --workspace
 
-# Run daemon on 127.0.0.1:3000
-cargo run
+# Run server binary on 127.0.0.1:3000
+cargo run -p server
 ```
 
 ## 3. Target Architecture Boundaries
-> **Note:** This describes the **target hybrid architecture** ([ADR-0009](docs/adr/0009-hybrid-architecture.md) & [STRUCTURE.md](docs/architecture/STRUCTURE.md)); domain modules are not implemented yet (clean restart from `docs/brd/`).
+> **Note:** This describes the **target hybrid workspace** ([ADR-0009](docs/adr/0009-hybrid-architecture.md), [ADR-0010](docs/adr/0010-workspace-layering-and-crate-boundaries.md), [STRUCTURE.md](docs/architecture/STRUCTURE.md)); domain modules are not implemented yet (clean restart from `docs/brd/`).
 
-Target 5-layer clean architecture across the Cargo workspace (`apps/server`, `crates/shared`, `crates/infrastructure/*`, `crates/modules/*`, `migrations/{registry,client}`, `tests/*`):
-* **Domain Layer (`crates/shared` & `crates/modules/*/domain`):** Pure entities and double-entry / invariant checks (`rust_decimal::Decimal`). **Must NEVER import** `axum`, `rusqlite`, or any I/O crate.
-* **Application Layer (`crates/modules/*/application`):** Use-cases, port traits, and statutory workflows (e.g. 4-step closing engine over `BTreeMap` balance maps); no direct database connection handles.
-* **Persistence Layer (`crates/infrastructure/database`, `backup`, `synchronization`):** `rusqlite` DB-per-client (`{CLIENT_DB_DIR}/{company_id}.db`) + `registry.db` managed by a single writer actor per client DB (`BEGIN IMMEDIATE`), separate readers, WAL, `synchronous=FULL`, `foreign_keys=ON`, Online Backup API / `VACUUM INTO`, parameterized DDL/DML, and atomic `audit_logs`.
-* **Interface & Auth Layer (`apps/server`, `crates/infrastructure/authentication`, `authorization`):** Axum 0.8 routing, payload validation, status mapping, and server-side Argon2id + session extractors in `registry.db` ([ADR-0003](docs/adr/0003-server-derived-identity.md)).
-* **Cross-Cutting (`apps/server`, `crates/infrastructure/logging`):** 12-factor environment configuration (`HOST`, `PORT`, `DATA_DIR`, `REGISTRY_DB_PATH`, `CLIENT_DB_DIR`, `BACKUP_DIR`, `SESSION_TTL`, `ENCRYPTION_KEY_PATH`, `BUSY_TIMEOUT_MS`, `LOG_LEVEL`, `LOG_DIR`, `LOG_FORMAT`, `FISCAL_YEAR_START_MONTH`) and `tracing` observability.
+Layered Cargo workspace (`crates/*`, `apps/*`, `migrations/{registry,client}`, `tests/*`):
+* **Domain Crate (`crates/domain`):** Pure entities, value objects (`Money`), and double-entry / invariant checks (`rust_decimal::Decimal`). **Must NEVER import** `axum`, `rusqlite`, `tokio`, `sqlx`, or any clock/I/O crate; receives time and voucher numbers via parameters/ports. BRD modules live as subfolders inside `domain/` and `app/`.
+* **Application Crate (`crates/app`):** Use-cases and port traits (`Clock`, `Sequencer`, `AuditSink`); depends only on `domain`.
+* **Persistence Crate (`crates/store-sqlite`):** `rusqlite` DB-per-client (`{CLIENT_DB_DIR}/{company_id}.db`) + `registry.db` managed by a single writer actor per client DB (`BEGIN IMMEDIATE`), separate readers, WAL, `synchronous=FULL`, `foreign_keys=ON`, Online Backup API / `VACUUM INTO`, embedded checksummed `/migrations`, and atomic `audit_logs`.
+* **Sync Crate (`crates/sync`):** Command-based Outbox/Inbox, UUID idempotency, conflict detection, and `restore_epoch` (`P8`).
+* **Interface Crate (`crates/api`):** Axum 0.8 routing, payload validation, `ApiError` status mapping, and server-side session extractors ([ADR-0003](docs/adr/0003-server-derived-identity.md)).
+* **Binaries & Dev (`apps/server`, `apps/tools`, `crates/testkit`):** Composition root (`config -> store -> app -> api`), CLI maintenance tools, and dev-only test harnesses.
 
 ### 3.1 SOLID Principles & Design Patterns
 This project follows SOLID (Martin, *Agile Software Development* 2002; *Clean Architecture* 2017) and named enterprise patterns (Fowler, *PoEAA* 2002; Evans, *DDD* 2003). Every contributor — human or AI — must respect these boundaries:
