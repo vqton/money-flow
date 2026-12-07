@@ -2,7 +2,7 @@
 
 **Auditor Role:** Independent Auditor (did not author the BRD)  
 **Audit Date:** `2026-12-07`  
-**Audit Scope:** All legal citations across `docs/brd/01-legal-matrix.md` through `docs/brd/15-module-mig.md` checked against the **42 verified official texts** in `docs/brd/Official_text/` (35 text-layer PDFs + 7 official `phapluat.gov.vn` HTML extracts; see [INDEX.md](Official_text/INDEX.md)). Secondary consulting/law-firm notes and drafts in `_secondary-notes-and-drafts/` are excluded.
+**Audit Scope:** All legal citations across `docs/brd/01-legal-matrix.md` through `docs/brd/15-module-mig.md` checked against the official texts in `docs/brd/Official_text/` (expanded in F1 on `2026-12-07` from 42 to **57 official texts/extracts + 1 local OCR reference**; see [INDEX.md](Official_text/INDEX.md) and [legal-impact-F1.md](legal-impact-F1.md)). Secondary consulting/law-firm notes and drafts in `_secondary-notes-and-drafts/` are excluded.
 
 ---
 
@@ -63,12 +63,13 @@
 
 ---
 
-## 3. Remaining Unattached Instruments (Minor Gaps)
+## 3. Remaining Unattached Instruments (Updated Post-F1 `2026-12-07`)
 
-| Instrument | Purpose in BRD | Suggested Official Source |
+| Instrument | Purpose in BRD | F1 Resolution Status |
 |---|---|---|
-| **TT 48/2019/TT-BTC** *(bản gốc; đã có TT 24/2022 sửa đổi)* | Trích lập dự phòng HTK, nợ khó đòi, bảo hành (`BR-AR-003`, `BR-INV-004`) | `https://congbao.chinhphu.vn` / `https://mof.gov.vn` |
-| **Luật BHYT** (và văn bản sửa đổi) | Tỷ lệ & trần đóng BHYT (`BR-COMP-012`) | `https://congbao.chinhphu.vn` / `https://vanban.chinhphu.vn` |
-| **NĐ hướng dẫn Luật TNCN 109/2025/QH15** | Quy định chi tiết PIT (`BR-COMP-008`) | `https://congbao.chinhphu.vn` / `https://vanban.chinhphu.vn` |
-| **Các NĐ xử phạt VPHC** (kế toán, thuế, hóa đơn, PDP, ANM, AML) | Cột Penalty Exposure (`BR-COMP-001..020`) | `https://congbao.chinhphu.vn` / `https://vanban.chinhphu.vn` |
-| **NQ 353/NQ-CP (06/11/2026)** *(file hiện có là `NO_TEXT`)* | Chỉ đạo rà soát chính sách thuế hết hiệu lực `01/01/2027` | `https://vanban.chinhphu.vn` / `https://phapluat.gov.vn` |
+| **TT 48/2019/TT-BTC** *(bản gốc; đã có `TT 24/2022` & `QĐ 1760/QĐ-BTC`)* | Trích lập dự phòng HTK, nợ khó đòi, bảo hành (`BR-AR-003`, `BR-INV-004`) | **Partial (`QĐ 1760/QĐ-BTC` attached confirming validity; base text `NOT FOUND` as direct downloadable text layer)** |
+| **Luật BHYT** (`25/2008`, `46/2014`, `51/2024`) | Tỷ lệ & trần đóng BHYT (`BR-COMP-012`) | **Resolved (partial base)**: `46/2014/QH13` & `51/2024/QH15` (text-layer PDF) attached; base `25/2008/QH12` `NOT FOUND` as direct download |
+| **NĐ & TT hướng dẫn Luật TNCN 109/2025/QH15** | Quy định chi tiết PIT (`BR-COMP-008`) | **Resolved**: `NĐ 253/2026/NĐ-CP` & `TT 87/2026/TT-BTC` signed PDFs attached |
+| **Các NĐ xử phạt VPHC** (kế toán, thuế, hóa đơn, BHXH, PDP, ANM, AML) | Cột Penalty Exposure (`BR-COMP-001..020`) | **Resolved**: `41/2018`, `102/2021`, `132/2026`, `125/2020`, `310/2025`, `291/2026`, `283/2026`, `330/2026` attached |
+| **NQ 353/NQ-CP (`06/11/2026`)** | Chỉ đạo rà soát chính sách thuế hết hiệu lực `01/01/2027` | **Resolved (OCR Ref)**: `NQ-353-NQ-CP_06112026_OCR.txt` generated locally from official scan |
+| **NĐ mới thay NĐ 130/2018/NĐ-CP** | Quy định chi tiết Luật GDĐT `20/2023/QH15` (`BR-COMP-015`) | **Deferred** (vẫn dùng `NĐ 130/2018` chuyển tiếp theo Điều 53 Luật 20/2023) |

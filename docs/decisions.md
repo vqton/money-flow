@@ -124,4 +124,13 @@ Other audit corrections (e.g. TT 93/2026 mischaracterization in `16-audit-report
 - **Approved by:** Vincent
 - **Conflict:** Uncommitted deletion of `backend/` and legacy planning/status docs at `HEAD` (`bd7c642`) was intentional — the project is rebuilding from scratch directly from `docs/brd/`.
 - **Decision:** Tag `bd7c642` as `legacy/backend-bd7c642`, remove `backend/`, `docs/plan/`, and the 5 legacy root docs (`ff400ac`), clean all stale references (`c459473`), establish root `Cargo.toml` + 5-layer `src/` skeleton (`658bf36`), and create `docs/ROADMAP.md` (`P0-07` first). Close `A2` as **Won't Fix**.
+
+---
+
+## D12 — Group F1: Fetch & Verify Missing Statutory Texts (`2026-12-07`)
+
+- **Date:** `2026-12-07`
+- **Conflict:** Base `TT 48/2019/TT-BTC`, `Luật BHYT`, implementing Decree/Circular for `Luật TNCN 109/2025`, `VPHC` penalty decrees, and text-layer `NQ 353/NQ-CP` (`06/11/2026`) were missing.
+- **Decision:** Downloaded official signed PDFs and `phapluat.gov.vn` HTML extracts into `docs/brd/Official_text/` with SHA-256 verification: `QĐ 1760/QĐ-BTC` (confirming `TT 48/2019` + `TT 24/2022` remain in force), `Luật 46/2014/QH13` & `Luật 51/2024/QH15` (text-layer PDF), `NĐ 253/2026/NĐ-CP` & `TT 87/2026/TT-BTC` (implementing `Luật 109/2025`), VPHC decrees (`41/2018`, `102/2021`, `132/2026` incl. Art. 35a AML penalties, `125/2020`, `310/2025`, `291/2026`, `283/2026` replacing `12/2022`, `330/2026`), and generated `NQ-353-NQ-CP_06112026_OCR.txt` locally as OCR reference. Recorded `NOT FOUND` for direct downloadable base text of `TT 48/2019/TT-BTC` and `Luật 25/2008/QH12` without fabrication.
+- **Affected Files:** `docs/brd/Official_text/*` (15 new files), `docs/brd/Official_text/INDEX.md`, `docs/brd/legal-impact-F1.md`, `docs/brd/16-audit-report.md`, `docs/brd/open-items.md`, `docs/brd/STATUS.md`, `docs/CONFLICT_RESOLUTION.md`, `docs/decisions.md`.
 - **Affected Files:** `docs/adr/0004-clean-restart.md`, `AGENTS.md`, `README.md`, `GEMINI.md`, `.env.example`, `DEVELOPER_GUIDELINES.md`, `docs/ROADMAP.md`, `Cargo.toml`, `src/**`, `docs/discovery/**`, `docs/CONFLICT_RESOLUTION.md`.
