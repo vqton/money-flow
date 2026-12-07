@@ -143,4 +143,12 @@ Other audit corrections (e.g. TT 93/2026 mischaracterization in `16-audit-report
 - **Conflict:** 4 open business decisions (tax-agent filing signature, SoD approval threshold, Phase 1 functional currency, and `01/07/2027` pilot client selection) risked blocking `P0-07`, `GL`, `CASH`, `TAX`, `CLOSE`, `PRACTICE`, and `MIG`.
 - **Decision:** Convert all 4 into `Proposed (Provisional Default)` ADRs with reversible engineering boundaries (`ADR-0005` Option B `READY_TO_SIGN` + `Signer` trait `< 01/03/2027`; `ADR-0006` Option A `approval_threshold = NULL` `< 15/01/2027`; `ADR-0007` Option A `VND` functional currency with multi-currency columns `< 15/01/2027`; `ADR-0008` + `docs/pilot/PILOT_SELECTION.md` `< 01/05/2027`) and create `docs/OWNER_DECISIONS.md` for Vincent.
 - **Affected Files:** `docs/adr/0005-tax-agent-filing-signature.md`, `docs/adr/0006-sod-approval-threshold.md`, `docs/adr/0007-phase1-functional-currency.md`, `docs/adr/0008-pilot-client-selection.md`, `docs/pilot/PILOT_SELECTION.md`, `docs/OWNER_DECISIONS.md`, `docs/ROADMAP.md`, `docs/CONFLICT_RESOLUTION.md`, `docs/decisions.md`.
+
+---
+
+## D14 — Standardize Hybrid Architecture (`ADR-0005`, `Proposed` Provisional Default)
+
+- **Date:** `2026-12-07`
+- **Decision:** Standardize target architecture as a Rust + Axum 0.8 + `rusqlite` DB-per-client (`{company_id}.db` + `registry.db`) hybrid modular monolith (`docs/adr/0005-hybrid-architecture.md`), replacing JWT (`ADR-0003` / `D1`) with Argon2id + server-side sessions in `registry.db`, adding single-writer `BEGIN IMMEDIATE`, `restore_epoch`, gapless server-assigned voucher numbering, encrypted offline drafts, and command-based Outbox/Inbox sync. *(Note: `0005-tax-agent-filing-signature.md` already uses prefix `0005`; `0005-hybrid-architecture.md` keeps the mandated name and may be renumbered to `0009` later.)*
+- **Affected Files:** `docs/adr/0005-hybrid-architecture.md`, `docs/adr/0003-server-derived-identity.md`, `AGENTS.md`, `.env.example`, `DEVELOPER_GUIDELINES.md`, `TESTING_STRATEGY.md`, `README.md`, `docs/architecture/STRUCTURE.md`, `docs/architecture/POC-PLAN.md`, `docs/ROADMAP.md`, `docs/OWNER_DECISIONS.md`, `docs/CONFLICT_RESOLUTION.md`.
 - **Affected Files:** `docs/adr/0004-clean-restart.md`, `AGENTS.md`, `README.md`, `GEMINI.md`, `.env.example`, `DEVELOPER_GUIDELINES.md`, `docs/ROADMAP.md`, `Cargo.toml`, `src/**`, `docs/discovery/**`, `docs/CONFLICT_RESOLUTION.md`.

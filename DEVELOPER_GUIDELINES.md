@@ -32,7 +32,8 @@ This document outlines the development standards for the project, ensuring safet
 ## R2. Testing Strategy
 - **Testing Pyramid**:
   - **Unit Tests**: Mandatory for all domain logic. **100% coverage required** for `LedgerEntry` and `Balance` calculation logic.
-  - **Integration Tests**: Required for all database interactions and SQL execution to ensure ACID compliance.
+  - **Integration Tests**: Required for all database interactions and SQL execution to ensure ACID compliance, using **real SQLite files** (never Testcontainers).
+  - **Isolation, Sync & Crash Tests**: Required for DB-per-client + `company_id` tenant isolation, idempotent command sync (`Outbox`/`Inbox`), and crash mid-transaction recovery (`BEGIN IMMEDIATE`, gapless voucher numbering, `restore_epoch`).
   - **Property-based Tests**: Use `proptest` for all financial arithmetic to ensure robustness across ranges.
 - **Coverage**: CI will fail if coverage for `LedgerEntry` and `Balance` is below 100%.
 

@@ -22,11 +22,15 @@ For financial calculations, we utilize property-based testing (via `proptest`).
 - **Requirement**: All calculations must use arbitrary-precision types or `Decimal` libraries (`rust_decimal`). Never use `f32`/`f64` for money.
 - **Strategy**: Define properties (e.g., `a + b = b + a`, `(a + b) - b = a`). Run thousands of iterations with random inputs to ensure no precision loss in edge cases (e.g., zero balances, maximum currency values, negative sums).
 
-## 3. Database & ACID Testing
-Financial data requires strict atomicity, consistency, isolation, and durability.
+## 3. Database, Isolation, Sync & Crash Testing
+Financial data requires strict atomicity, consistency, isolation, and durability under the Hybrid DB-per-client architecture ([ADR-0005](docs/adr/0005-hybrid-architecture.md)).
 
-- **SQL Migrations**: All migrations must be tested against a temporary, production-like database instance. Each migration must have a "forward" and "backward" test to ensure schema stability.
-- **Concurrency/Race Conditions**: Ledger updates are subject to concurrent access. We implement integration tests that explicitly attempt to violate ACID properties (e.g., initiating concurrent withdrawals from the same account) using `tokio::spawn` and shared test resources to verify database locking/transaction isolation levels work as intended.
+- **Real SQLite Files (No Testcontainers):** Integration, migration, and concurrency tests run directly against real temporary SQLite files (`tempfile::TempDir`) with `WAL`, `synchronous=FULL`, `foreign_keys=ON`, and `BEGIN IMMEDIATE`.
+- **Tenant Isolation Tests:** Verify both physical DB-per-client routing and `company_id` filtering across all queries and sync endpoints.
+- **Offline Sync & Epoch Tests:** Test idempotent command UUID replay, `LOCAL_DRAFT..SYNCHRONIZED` transitions, `PERIOD_CLOSED` rejection of queued commands, and `restore_epoch` mismatch forcing full re-sync.
+- **Crash Mid-Transaction Tests:** Simulate abrupt process termination (`kill -9` / interrupted transactions) to verify zero partial writes, gapless official voucher numbering, and `PRAGMA integrity_check`.
+- **SQL Migrations:** All `migrations/registry` and `migrations/client` migrations must have forward and fleet-resumability tests.
+- **Concurrency/Race Conditions:** Test single-writer-actor serialization and concurrent readers using `tokio::spawn` against real SQLite files.
 
 ## 4. Mocking & External I/O
 Real-world side effects are prohibited in the test environment.

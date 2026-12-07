@@ -33,12 +33,14 @@ cargo run
 ```
 
 ## 3. Target Architecture Boundaries
-Target layered clean architecture (`src/`):
-* `models.rs` & `ledger.rs` (Domain Layer): Pure entities and invariant checks. **Must NEVER import** `axum`, `rusqlite`, or any I/O crate.
-* `closing.rs` (Application Workflow): Statutory 4-step closing engine. Relies on domain types and account balance maps; no direct database connection handles.
-* `db/` & `database.rs` (Persistence Layer): Decomposed SQLite repositories (`db/voucher_repo.rs`, `db/period_repo.rs`, `db/report_repo.rs`, `db/account_repo.rs`, `db/audit_repo.rs`, `db/disaster.rs`, `db/schema.rs`) managed by `LedgerRepository`, parameterized DDL/DML, transaction management, and audit logging.
-* `dto/` & `handlers/` (Interface Layer): Axum 0.8 routing, payload validation, status mapping, and OpenAPI specification decomposed into focused submodules under 500 lines. Imports domain, application, and persistence types.
-* `config.rs`: 12-factor environment configuration loader (`HOST`, `PORT`, `DATABASE_PATH`, `BACKUP_DIR`, `LOG_LEVEL`, `LOG_DIR`, `LOG_FORMAT`, `JWT_SECRET`, `FISCAL_YEAR_START_MONTH`).
+> **Note:** This describes the **target hybrid architecture** ([ADR-0005](docs/adr/0005-hybrid-architecture.md) & [STRUCTURE.md](docs/architecture/STRUCTURE.md)); domain modules are not implemented yet (clean restart from `docs/brd/`).
+
+Target 5-layer clean architecture across the Cargo workspace (`apps/server`, `crates/shared`, `crates/infrastructure/*`, `crates/modules/*`, `migrations/{registry,client}`, `tests/*`):
+* **Domain Layer (`crates/shared` & `crates/modules/*/domain`):** Pure entities and double-entry / invariant checks (`rust_decimal::Decimal`). **Must NEVER import** `axum`, `rusqlite`, or any I/O crate.
+* **Application Layer (`crates/modules/*/application`):** Use-cases, port traits, and statutory workflows (e.g. 4-step closing engine over `BTreeMap` balance maps); no direct database connection handles.
+* **Persistence Layer (`crates/infrastructure/database`, `backup`, `synchronization`):** `rusqlite` DB-per-client (`{CLIENT_DB_DIR}/{company_id}.db`) + `registry.db` managed by a single writer actor per client DB (`BEGIN IMMEDIATE`), separate readers, WAL, `synchronous=FULL`, `foreign_keys=ON`, Online Backup API / `VACUUM INTO`, parameterized DDL/DML, and atomic `audit_logs`.
+* **Interface & Auth Layer (`apps/server`, `crates/infrastructure/authentication`, `authorization`):** Axum 0.8 routing, payload validation, status mapping, and server-side Argon2id + session extractors in `registry.db` ([ADR-0003](docs/adr/0003-server-derived-identity.md)).
+* **Cross-Cutting (`apps/server`, `crates/infrastructure/logging`):** 12-factor environment configuration (`HOST`, `PORT`, `DATA_DIR`, `REGISTRY_DB_PATH`, `CLIENT_DB_DIR`, `BACKUP_DIR`, `SESSION_TTL`, `ENCRYPTION_KEY_PATH`, `BUSY_TIMEOUT_MS`, `LOG_LEVEL`, `LOG_DIR`, `LOG_FORMAT`, `FISCAL_YEAR_START_MONTH`) and `tracing` observability.
 
 ### 3.1 SOLID Principles & Design Patterns
 This project follows SOLID (Martin, *Agile Software Development* 2002; *Clean Architecture* 2017) and named enterprise patterns (Fowler, *PoEAA* 2002; Evans, *DDD* 2003). Every contributor — human or AI — must respect these boundaries:
@@ -75,11 +77,15 @@ This project follows SOLID (Martin, *Agile Software Development* 2002; *Clean Ar
 3. **Non-Destructive Lifecycle**: Never physically `DELETE` vouchers or voucher lines. Voiding sets `status = 'VOIDED'`, records timestamp, actor, and reason.
 4. **Audit Trail**: Every state mutation (`CREATE_VOUCHER`, `VOID_VOUCHER`, `PERIOD_CLOSE`, `PERIOD_REOPEN`, `BACKUP`) must execute an atomic insert into `audit_logs` inside the same database transaction.
 5. **Period Lock Integrity**: Any attempt to post or void transactions within a closed period (`accounting_periods.is_closed == 1`) must fail with `422 Unprocessable Entity` (`PERIOD_CLOSED` / `CANNOT_VOID_IN_CLOSED_PERIOD`). Never weaken or bypass period lock checks.
+6. **DB-per-Client & Defense-in-Depth (`ADR-0005`):** Each client company uses an isolated SQLite file, AND every business table retains a `company_id` column as a second isolation layer.
+7. **Single Writer & `BEGIN IMMEDIATE`:** Only one writer thread/actor may write to a given client DB; all write transactions must use `BEGIN IMMEDIATE`.
+8. **Server-Assigned Time & Gapless Voucher Numbers:** Audit timestamps and official voucher sequence numbers are assigned exclusively by the server inside the posting transaction; device clocks are never trusted.
+9. **No DB File Sync & No Network Shares:** Offline sync uses idempotent command Outbox/Inbox (UUID-keyed), never SQLite file sync or last-write-wins. Placing SQLite DBs on network shares (SMB/NFS) is strictly prohibited.
 
 ## 5. Security Rules
 * **Parameterized SQL Only**: Every SQL statement must use parameterized binding (`rusqlite::params![...]`). Never use string interpolation or `format!` for SQL.
 * **Secrets Management**: No API keys, passwords, or credentials in code, tests, or documentation.
-* **Explicit Auth Design Constraint:** Per [ADR-0003](docs/adr/0003-server-derived-identity.md), `created_by`/`actor` must be server-derived from verified JWT tokens (`auth.rs`), never client-supplied. Never add public endpoints without documenting an explicit auth requirement.
+* **Explicit Auth Design Constraint:** Per [ADR-0003](docs/adr/0003-server-derived-identity.md) and [ADR-0005](docs/adr/0005-hybrid-architecture.md), `created_by`/`actor` must be server-derived from verified server-side sessions in `registry.db` (Argon2id + session token), never client-supplied. Never add public endpoints without documenting an explicit auth requirement.
 * **Synthetic Test Data**: Fixtures and tests must use synthetic data only; never commit real customer, employee, or corporate accounting data.
 
 ## 6. Coding Conventions

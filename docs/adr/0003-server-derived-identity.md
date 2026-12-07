@@ -4,11 +4,11 @@
 **Status:** Accepted (Design Constraint for Clean Restart)
 
 ## Context
-`.env.example` defines `JWT_SECRET`, and the legacy prototype (`legacy/backend-bd7c642`) accepted client-supplied `created_by` and `actor` values without server-side JWT enforcement.
+The legacy prototype (`legacy/backend-bd7c642`) accepted client-supplied `created_by` and `actor` values without server-side session enforcement. Under [ADR-0005](0005-hybrid-architecture.md), authentication uses Argon2id + server-side sessions persisted in `registry.db` (superseding JWT).
 
 ## Decision
-1. All `created_by`, `posted_by`, `voided_by`, and `actor` audit fields in the clean-restart implementation (`src/`) **must** be derived exclusively from verified server-side JWT authentication context (`auth.rs` role extractors), never from HTTP request bodies.
-2. Enforcing server-derived identity and RBAC/SoD is scheduled at the top of the roadmap (`P0-07` in [ROADMAP.md](../ROADMAP.md)) before any domain module endpoints are exposed.
+1. All `created_by`, `posted_by`, `voided_by`, and `actor` audit fields in the clean-restart implementation **must** be derived exclusively from verified server-side session context stored in `registry.db`, never from HTTP request bodies or device clocks.
+2. Enforcing server-derived identity and RBAC/SoD is scheduled at `P1` (Foundation) in [ROADMAP.md](../ROADMAP.md) before any domain module endpoints are exposed.
 
 ## Consequences
 - Prevents identity spoofing in `audit_logs` and Segregation of Duties (`SoD`) checks by design from Day 1.
