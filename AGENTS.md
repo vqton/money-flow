@@ -79,7 +79,7 @@ This project follows SOLID (Martin, *Agile Software Development* 2002; *Clean Ar
 ## 5. Security Rules
 * **Parameterized SQL Only**: Every SQL statement must use parameterized binding (`rusqlite::params![...]`). Never use string interpolation or `format!` for SQL.
 * **Secrets Management**: No API keys, passwords, or credentials in code, tests, or documentation.
-* **Explicit Auth Decision**: The API currently lacks authentication/RBAC middleware. Never add public endpoints without documenting an explicit auth requirement.
+* **Explicit Auth Decision (NOT FOR PRODUCTION USE):** Per [ADR-0003](docs/adr/0003-server-derived-identity.md), `created_by`/`actor` must be server-derived from verified JWT tokens (`auth.rs`), not client-supplied. Current endpoints are **not for production use** until P0 server-derived identity enforcement is completed. Never add public endpoints without documenting an explicit auth requirement.
 * **Synthetic Test Data**: Fixtures and tests must use synthetic data only; never commit real customer, employee, or corporate accounting data.
 
 ## 6. Coding Conventions

@@ -16,6 +16,7 @@
 | **P0-04** | Automated Zero-Diff Disaster Recovery Drill Suite | G10 | Luật Kế toán 2015 Điều 18 `[VERIFIED]` | 0 | Test | **S** | Backend | `tests/api_tests.rs` | P0-03 | **DONE** |
 | **P0-05** | Repository Hygiene & `.gitignore` Coverage | G16 | Engineering Standard `[VERIFIED]` | 0 | Ops | **S** | Backend | `.gitignore` | None | **DONE** |
 | **P0-06** | Commit Formal `LICENSE` File & SPDX Header | G18 | Open Source / Commercial Law | 0 | Doc | **S** | PO | Root `LICENSE` | None | **DONE** |
+| **P0-07** | Enforce Server-Derived Identity (`created_by`/`actor` from JWT `auth.rs`, never request body) | G9, ADR-0003 | Luật KT 88/2015, ADR-0003 | 0 | Security | **M** | Backend | `auth.rs`, `handlers/`, `dto/` | P0-01 | **SCHEDULED** |
 | **P1-01** | Dynamic Chart of Accounts Entity & Schema | G3 | TT 99/2025 Phụ lục II `[VERIFIED]` | 1 | Feature | **M** | Backend | `db/account_repo.rs`, `catalog/` | P0-02 | **DONE** |
 | **P1-02** | Enforce Active Account Validation in `validate_voucher` | G3 | TT 99/2025 Phụ lục II `[VERIFIED]` | 1 | Feature | **S** | Backend | `ledger.rs`, `handlers/` | P1-01 | **DONE** |
 | **P1-03** | Configurable Fiscal Year Start Month | G4 | TT 99/2025 Điều 31 `[VERIFIED]` | 1 | Feature | **S** | Backend | `config.rs`, `closing.rs` | None | **DONE** |

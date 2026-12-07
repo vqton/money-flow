@@ -88,3 +88,12 @@ Other audit corrections (e.g. TT 93/2026 mischaracterization in `16-audit-report
 - **Conflict:** `CODE_QUALITY_STANDARD.md:25` required `docs/adr/` (missing); `DEVELOPER_GUIDELINES.md:41,44-53` required `#[audit_trail]` (non-existent) and per-migration/per-module `README.md`; `AGENTS.md:107` referenced obsolete `backend/migrations/20261119000000_init.sql`; `GEMINI.md` duplicated `AGENTS.md`.
 - **Decision:** Create `docs/adr/0001-record-architecture-decisions.md` and `docs/adr/0002-brd-id-scheme-and-audit-handling.md` (migrating D0–D4); replace `#[audit_trail]` with atomic `audit_logs` inserts in `BEGIN..COMMIT`; downgrade per-migration/per-module `README.md` to recommended for new modules only; update `AGENTS.md:107` to reference `backend/src/db/schema.rs` & `backend/src/db/migrations/`; simplify `GEMINI.md` to reference `AGENTS.md`.
 - **Affected Files:** `docs/adr/0001-*.md`, `docs/adr/0002-*.md`, `docs/decisions.md`, `DEVELOPER_GUIDELINES.md`, `AGENTS.md`, `GEMINI.md`, `docs/discovery/DEVELOPER_GUIDELINES.md`.
+
+---
+
+## D8 — Group D: Server-derived identity (`ADR-0003`)
+
+- **Date:** `2026-12-07`
+- **Conflict:** `.env.example:5` defines `JWT_SECRET`, while `AGENTS.md:82,116` notes historical endpoints accepted client-supplied `created_by`/`actor`.
+- **Decision:** Require all `created_by`/`actor` fields to be derived from verified server-side JWT tokens (`auth.rs`), mark current endpoints as not for production use in `AGENTS.md` and `.env.example`, and add `P0-07` to `docs/plan/TASKS.md`.
+- **Affected Files:** `docs/adr/0003-server-derived-identity.md`, `AGENTS.md`, `.env.example`, `docs/plan/TASKS.md`.
