@@ -1,6 +1,7 @@
 //! SQLite persistence adapter (`rusqlite`, DB-per-client, single writer actor, embedded migrations).
 
 pub mod audit;
+pub mod backup;
 pub mod connection;
 pub mod migrate;
 pub mod pool;
@@ -40,4 +41,8 @@ pub enum StoreError {
     /// Invalid tenant company UUID.
     #[error("invalid company_id '{0}'")]
     InvalidCompanyId(String),
+
+    /// SQLite `PRAGMA integrity_check` returned a non-ok result.
+    #[error("sqlite integrity_check failed: {0}")]
+    IntegrityCheckFailed(String),
 }
