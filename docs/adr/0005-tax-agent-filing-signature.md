@@ -1,7 +1,7 @@
 # ADR-0005: Tax-Agent E-Filing Signature Boundary (`READY_TO_SIGN` & `Signer`)
 
 **Date:** `2026-12-07`  
-**Status:** Proposed (Provisional Default — Option B; Decision Deadline `< 01/03/2027`)  
+**Status:** Accepted (`2026-12-07`, Approved by Vincent — Option B)  
 **Owner:** Vincent  
 **Blocked Module(s):** `TAX` (`10-module-tax.md`), `PRACTICE` (`13-module-practice.md`)
 

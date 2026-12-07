@@ -136,9 +136,10 @@ Other audit corrections (e.g. TT 93/2026 mischaracterization in `16-audit-report
 
 ---
 
-## D13 — Group F2: Reversible Provisional-Default ADRs (`0005..0008`) & Owner Checklist
+## D13 — Group F2: Accepted Owner Decisions & ADRs (`0005..0008`)
 
 - **Date:** `2026-12-07`
+- **Approved by:** Vincent (following Principal CFO review)
 - **Conflict:** 4 open business decisions (tax-agent filing signature, SoD approval threshold, Phase 1 functional currency, and `01/07/2027` pilot client selection) risked blocking `P0-07`, `GL`, `CASH`, `TAX`, `CLOSE`, `PRACTICE`, and `MIG`.
 - **Decision:** Convert all 4 into `Proposed (Provisional Default)` ADRs with reversible engineering boundaries (`ADR-0005` Option B `READY_TO_SIGN` + `Signer` trait `< 01/03/2027`; `ADR-0006` Option A `approval_threshold = NULL` `< 15/01/2027`; `ADR-0007` Option A `VND` functional currency with multi-currency columns `< 15/01/2027`; `ADR-0008` + `docs/pilot/PILOT_SELECTION.md` `< 01/05/2027`) and create `docs/OWNER_DECISIONS.md` for Vincent.
 - **Affected Files:** `docs/adr/0005-tax-agent-filing-signature.md`, `docs/adr/0006-sod-approval-threshold.md`, `docs/adr/0007-phase1-functional-currency.md`, `docs/adr/0008-pilot-client-selection.md`, `docs/pilot/PILOT_SELECTION.md`, `docs/OWNER_DECISIONS.md`, `docs/ROADMAP.md`, `docs/CONFLICT_RESOLUTION.md`, `docs/decisions.md`.

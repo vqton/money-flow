@@ -1,7 +1,7 @@
 # ADR-0008: Pilot Client Selection & Cutover Readiness (`01/07/2027`)
 
 **Date:** `2026-12-07`  
-**Status:** Proposed (Provisional Framework; Decision Deadline `< 01/05/2027`)  
+**Status:** Accepted (`2026-12-07`, Approved by Vincent — 4 pilot slots offline by `01/04/2027`, hard `0 VND` tie-out gate)  
 **Owner:** Vincent  
 **Blocked Module(s):** `MIG` (`15-module-mig.md`)
 

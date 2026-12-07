@@ -1,7 +1,7 @@
 # ADR-0007: Phase 1 Functional Currency (`VND` Only, Schema-Ready for Multi-Currency)
 
 **Date:** `2026-12-07`  
-**Status:** Proposed (Provisional Default — Option A; Decision Deadline `< 15/01/2027`)  
+**Status:** Accepted (`2026-12-07`, Approved by Vincent — Option A `VND` Phase 1)  
 **Owner:** Vincent  
 **Blocked Module(s):** `GL` (`03-module-gl.md`), `CLOSE` (`12-module-close.md`), `MIG` (`15-module-mig.md`)
 

@@ -1,7 +1,7 @@
 # ADR-0006: Segregation of Duties (`SoD`) Approval Threshold (`POST` / `VOID`)
 
 **Date:** `2026-12-07`  
-**Status:** Proposed (Provisional Default — Option A; Decision Deadline `< 15/01/2027`)  
+**Status:** Accepted (`2026-12-07`, Approved by Vincent — Option A at Go-Live (`NULL`), phased per-client Option B `50M VND` after 2 clean closes; `VOID` always Chief Accountant)  
 **Owner:** Vincent  
 **Blocked Module(s):** `P0-07` (`auth.rs`), `GL` (`03-module-gl.md`), `CASH` (`04-module-cash.md`), `PRACTICE` (`13-module-practice.md`)
 

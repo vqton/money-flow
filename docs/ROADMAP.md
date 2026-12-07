@@ -22,13 +22,13 @@
 
 ---
 
-## Owner Decision Deadlines & Blocked Modules (`F2`)
+## Owner Decision Deadlines & Unblocked Modules (`F2`)
 
-> See [OWNER_DECISIONS.md](OWNER_DECISIONS.md) for the single-page sign-off checklist. Engineering proceeds under each ADR's **Provisional Default** until the deadline.
+> All 4 decisions **Accepted (`2026-12-07`)** — see [OWNER_DECISIONS.md](OWNER_DECISIONS.md).
 
-| Deadline | Decision & Provisional ADR | Blocked / Affected Modules |
+| Target / Review | Decision & Accepted ADR | Unblocked Modules |
 |---|---|---|
-| **`< 15/01/2027`** | SoD Approval Threshold — Option A (`NULL` = all `POST`/`VOID` via Chief Accountant) ([ADR-0006](adr/0006-sod-approval-threshold.md)) | `P0-07`, `GL`, `CASH`, `PRACTICE` |
-| **`< 15/01/2027`** | Phase 1 Functional Currency — Option A (`VND` only; schema stores multi-currency columns) ([ADR-0007](adr/0007-phase1-functional-currency.md)) | `GL`, `CLOSE`, `MIG` |
-| **`< 01/03/2027`** | Tax-Agent E-Filing Signature — Option B (`READY_TO_SIGN` XML + `Signer` trait) ([ADR-0005](adr/0005-tax-agent-filing-signature.md)) | `TAX`, `PRACTICE` |
-| **`< 01/05/2027`** | Pilot Clients (3–5) for `01/07/2027` Cutover ([ADR-0008](adr/0008-pilot-client-selection.md), [PILOT_SELECTION.md](pilot/PILOT_SELECTION.md)) | `MIG` |
+| **Accepted (`2026-12-07`)** | SoD Approval Threshold — Option A (`NULL` at go-live; phase in `50M VND` Option B per client after 2 clean closes; `VOID` always Chief Accountant) ([ADR-0006](adr/0006-sod-approval-threshold.md)) | `P0-07`, `GL`, `CASH`, `PRACTICE` |
+| **Accepted (`2026-12-07`)** | Phase 1 Functional Currency — Option A (`VND` only; schema stores multi-currency columns) ([ADR-0007](adr/0007-phase1-functional-currency.md)) | `GL`, `CLOSE`, `MIG` |
+| **Accepted (`2026-12-07`)** | Tax-Agent E-Filing Signature — Option B (`READY_TO_SIGN` XML + `Signer` trait) ([ADR-0005](adr/0005-tax-agent-filing-signature.md)) | `TAX`, `PRACTICE` |
+| **Accepted (`2026-12-07`); roster `< 01/04/2027`** | Pilot Clients (4 slots) for `01/07/2027` Cutover, hard `0 VND` tie-out ([ADR-0008](adr/0008-pilot-client-selection.md), [PILOT_SELECTION.md](pilot/PILOT_SELECTION.md)) | `MIG` |
