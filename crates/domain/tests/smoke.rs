@@ -1,0 +1,27 @@
+use domain::{AccountingError, Money};
+use rust_decimal::Decimal;
+
+#[test]
+fn money_uses_exact_decimal_and_rejects_non_decimal_text() {
+    let exact = Money::parse_exact("1250000.50").expect("valid decimal");
+    assert_eq!(exact.as_decimal(), Decimal::new(125_000_050, 2));
+    assert!(Money::parse_exact("1.25e4").is_err());
+    assert!(Money::parse_exact("NaN").is_err());
+    assert!(Money::from_decimal(Decimal::new(-1, 0)).is_negative());
+}
+
+#[test]
+fn accounting_error_display_strings_are_clear() {
+    assert_eq!(
+        AccountingError::TooFewLines.to_string(),
+        "voucher must contain at least 2 lines"
+    );
+    assert_eq!(
+        AccountingError::PeriodClosed("2027-07".to_owned()).to_string(),
+        "accounting period 2027-07 is closed"
+    );
+    assert_eq!(
+        AccountingError::TenantMismatch.to_string(),
+        "tenant mismatch"
+    );
+}

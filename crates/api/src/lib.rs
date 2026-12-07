@@ -23,10 +23,7 @@ where
 {
     type Rejection = ApiError;
 
-    async fn from_request_parts(
-        _parts: &mut Parts,
-        _state: &S,
-    ) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(_parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
         Err(ApiError::unauthorized(
             "server session authentication not yet initialized (P1)",
         ))

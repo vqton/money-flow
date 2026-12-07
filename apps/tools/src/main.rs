@@ -13,7 +13,9 @@ fn main() {
         Some("migrate") => tracing::warn!("migrate: not implemented (P1)"),
         Some("backup") => tracing::warn!("backup: not implemented (P1)"),
         Some("integrity-check") => tracing::warn!("integrity-check: not implemented (P1)"),
-        Some(other) => tracing::warn!(command = %other, "unknown command; expected migrate | backup | integrity-check"),
+        Some(other) => {
+            tracing::warn!(command = %other, "unknown command; expected migrate | backup | integrity-check")
+        }
         None => tracing::info!("usage: tools <migrate|backup|integrity-check>"),
     }
 }

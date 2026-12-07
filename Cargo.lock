@@ -15,11 +15,11 @@ dependencies = [
 name = "api"
 version = "0.1.0"
 dependencies = [
- "app",
  "axum",
  "domain",
  "http-body-util",
  "serde",
+ "serde_json",
  "tokio",
  "tower",
 ]
@@ -837,11 +837,7 @@ name = "server"
 version = "0.1.0"
 dependencies = [
  "api",
- "app",
  "axum",
- "domain",
- "store-sqlite",
- "sync",
  "thiserror",
  "tokio",
  "tracing",
@@ -910,13 +906,10 @@ dependencies = [
 name = "store-sqlite"
 version = "0.1.0"
 dependencies = [
- "app",
- "domain",
  "rusqlite",
  "sha2",
  "testkit",
  "thiserror",
- "tracing",
 ]
 
 [[package]]
@@ -944,10 +937,6 @@ dependencies = [
 [[package]]
 name = "sync"
 version = "0.1.0"
-dependencies = [
- "app",
- "domain",
-]
 
 [[package]]
 name = "sync_wrapper"
@@ -972,6 +961,7 @@ dependencies = [
 name = "testkit"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "tempfile",
 ]
 
@@ -1063,7 +1053,6 @@ dependencies = [
 name = "tools"
 version = "0.1.0"
 dependencies = [
- "store-sqlite",
  "tracing",
  "tracing-subscriber",
 ]

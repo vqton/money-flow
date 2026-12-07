@@ -47,6 +47,9 @@ impl Money {
     /// Parses an exact base-10 string representation into [`Money`].
     pub fn parse_exact(raw: &str) -> Result<Self, AccountingError> {
         let trimmed = raw.trim();
+        if trimmed.contains(['e', 'E']) {
+            return Err(AccountingError::NegativeAmount);
+        }
         let dec = Decimal::from_str(trimmed).map_err(|_| AccountingError::NegativeAmount)?;
         Ok(Self(dec))
     }
