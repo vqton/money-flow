@@ -850,10 +850,15 @@ version = "0.1.0"
 dependencies = [
  "api",
  "axum",
+ "domain",
+ "sha2",
+ "store-sqlite",
+ "tempfile",
  "thiserror",
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
@@ -1067,6 +1072,9 @@ dependencies = [
 name = "tools"
 version = "0.1.0"
 dependencies = [
+ "store-sqlite",
+ "tempfile",
+ "thiserror",
  "tracing",
  "tracing-subscriber",
 ]
