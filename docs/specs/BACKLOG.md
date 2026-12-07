@@ -5,7 +5,7 @@
 
 | Order | Spec ID | Phase | Phase Start | Spec Due Date | Title / Scope | BRD Readiness | Blocking Owner Decisions | Needed Legal Texts / Gaps | Status | Owner |
 |---:|---|---|---|---|---|---|---|---|---|---|
-| 1 | `SPEC-FND-001` | `P1` | `05/01/2027` | **`29/12/2026`** | Registry & Client DB Lifecycle (`registry.db`, `{company_id}.db`, writer actor, fleet migrator) | Partial (`NFR`) | `#5` (OS) | `ADR-0009`, `POC-00..02`, `POC-14..16` | Planned | |
+| 1 | `SPEC-FND-001` | `P1` | `05/01/2027` | **`29/12/2026`** | Registry & Client DB Lifecycle (`registry.db`, `{company_id}.db`, writer actor, fleet migrator) | Partial (`NFR`) | `#5` (OS) | `ADR-0009`, `POC-00..02`, `POC-14..16` | **`Draft`** | |
 | 2 | `SPEC-FND-002` | `P1` | `05/01/2027` | **`29/12/2026`** | Authentication, Server Sessions & RBAC (`Argon2id`, `registry.db`, `company_id` isolation) | Partial (`NFR`/`PRAC`) | `#1` (SoD), `#5` | `ADR-0003`, `ADR-0006`, `POC-03` | Planned | |
 | 3 | `SPEC-FND-003` | `P1` | `05/01/2027` | **`29/12/2026`** | Immutable Audit Log (`audit_logs`, server timestamps, DB triggers) | Partial (`NFR`) | — | `Luật 88/2015`, `TT 99/2025 Đ28`, `POC-11`, `POC-17` | Planned | |
 | 4 | `SPEC-FND-004` | `P1` | `05/01/2027` | **`29/12/2026`** | Backup, Encrypted Archives & `restore_epoch` (`Online Backup API`, `VACUUM INTO`) | Partial (`NFR`) | `#5` (OS) | `NĐ 356/2025`, `Luật 116/2025`, `POC-04`, `POC-12`, `POC-15` | Planned | |
