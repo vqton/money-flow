@@ -149,4 +149,4 @@ cargo test
 
 - `rust-traits-generics` — Preferring generics and traits before reaching for macros.
 - `rust-modules-crates` — Macro scoping, `#[macro_export]`, and `$crate::` paths.
-- `rust-testing-tdd` — Using macros judiciously for parameterized test cases.
+- `rust-testing` — Using macros judiciously for parameterized test cases.

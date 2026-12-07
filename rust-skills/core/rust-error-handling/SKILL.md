@@ -184,4 +184,4 @@ cargo test
 
 - `rust-pattern-matching` — Exhaustive matching on `Result` and `Option` variants.
 - `rust-traits-generics` — Implementing `From` and `Display` cleanly.
-- `rust-testing-tdd` — Testing error variants and `#[should_panic]` contracts.
+- `rust-testing` — Testing error variants and `#[should_panic]` contracts.

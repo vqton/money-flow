@@ -170,6 +170,6 @@ cargo test
 
 ## 11. Related Skills
 
-- `rust-workspace-layering` — Enforcing architectural boundaries across workspace crates.
-- `rust-cargo-tooling` — Managing `Cargo.toml`, features, and workspace dependencies.
+- `rust-clean-architecture` — Enforcing architectural boundaries across workspace crates.
+- `rust-cargo-dependencies` — Managing `Cargo.toml`, features, and workspace dependencies.
 - `rust-api-design` — Designing ergonomic `pub` facades and re-exports.

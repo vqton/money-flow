@@ -169,4 +169,4 @@ cargo test
 
 - `rust-ownership-borrowing` — Understanding `iter()` vs `iter_mut()` vs `into_iter()` ownership.
 - `rust-traits-generics` — Writing generic bounds for `IntoIterator` and `FromIterator`.
-- `rust-performance-profiling` — Pre-sizing collections with `with_capacity` and avoiding allocations.
+- `rust-performance` — Pre-sizing collections with `with_capacity` and avoiding allocations.
