@@ -273,6 +273,17 @@ impl RegistryStore {
             .map_err(StoreError::from)
     }
 
+    /// Returns `true` if `user_id` is an active `SystemAdmin`.
+    pub fn is_active_system_admin(&self, user_id: &str) -> Result<bool, StoreError> {
+        self.conn
+            .query_row(
+                "SELECT is_system_admin FROM users WHERE id = ?1 AND is_active = 1",
+                params![user_id],
+                |r| Ok(r.get::<_, i64>(0)? == 1),
+            )
+            .map_err(StoreError::from)
+    }
+
     /// Returns a reference to the underlying connection.
     #[must_use]
     pub const fn connection(&self) -> &Connection {

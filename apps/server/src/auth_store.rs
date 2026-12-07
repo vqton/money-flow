@@ -1,0 +1,159 @@
+//! `AuthBackend` adapter backed by `RegistryStore` (`SPEC-FND-002`).
+
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use api::ApiError;
+use api::auth::{AuthBackend, SessionContext};
+use domain::UserId;
+use sha2::{Digest, Sha256};
+use store_sqlite::registry::RegistryStore;
+use uuid::Uuid;
+
+/// `AuthBackend` implementation persisting users, sessions, and assignments in `registry.db`.
+pub struct RegistryAuthBackend {
+    registry: Mutex<RegistryStore>,
+    session_ttl_secs: u64,
+}
+
+impl RegistryAuthBackend {
+    /// Wraps an opened [`RegistryStore`] with `session_ttl_secs`.
+    #[must_use]
+    pub fn new(registry: RegistryStore, session_ttl_secs: u64) -> Self {
+        Self {
+            registry: Mutex::new(registry),
+            session_ttl_secs,
+        }
+    }
+}
+
+fn sha256_hex(raw: &str) -> String {
+    let digest = Sha256::digest(raw.as_bytes());
+    let mut out = String::with_capacity(digest.len() * 2);
+    for b in digest {
+        use std::fmt::Write;
+        let _ = write!(out, "{b:02x}");
+    }
+    out
+}
+
+fn now_epoch_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+impl AuthBackend for RegistryAuthBackend {
+    fn login(&self, username: &str, password: &str) -> Result<(String, UserId, String), ApiError> {
+        let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
+        let user = reg
+            .find_user_by_username(username)
+            .map_err(|_| ApiError::internal())?
+            .ok_or_else(|| ApiError::unauthorized("invalid credentials"))?;
+        if !user.is_active || user.password_hash != sha256_hex(password) {
+            return Err(ApiError::unauthorized("invalid credentials"));
+        }
+
+        let uid = Uuid::parse_str(&user.id).map_err(|_| ApiError::internal())?;
+        let token = Uuid::new_v4().to_string();
+        let token_hash = sha256_hex(&token);
+        let sid = Uuid::new_v4().to_string();
+        let now = now_epoch_secs();
+        let expires_at = format!("{:020}", now.saturating_add(self.session_ttl_secs));
+        let created_at = format!("{now:020}");
+
+        reg.create_session(&sid, &user.id, &token_hash, &created_at, &expires_at)
+            .map_err(|_| ApiError::internal())?;
+
+        Ok((token, UserId(uid), expires_at))
+    }
+
+    fn resolve_session(&self, token: &str) -> Result<SessionContext, ApiError> {
+        let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
+        let token_hash = sha256_hex(token);
+        let now = format!("{:020}", now_epoch_secs());
+        let sess = reg
+            .find_active_session(&token_hash, &now)
+            .map_err(|_| ApiError::internal())?
+            .ok_or_else(|| ApiError::unauthorized("invalid or expired session"))?;
+
+        let uid = Uuid::parse_str(&sess.user_id).map_err(|_| ApiError::internal())?;
+        let is_system_admin = reg
+            .is_active_system_admin(&sess.user_id)
+            .map_err(|_| ApiError::unauthorized("user inactive"))?;
+
+        Ok(SessionContext {
+            session_id: sess.id,
+            user_id: UserId(uid),
+            is_system_admin,
+        })
+    }
+
+    fn revoke_session(&self, session_id: &str) -> Result<(), ApiError> {
+        let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
+        let now = format!("{:020}", now_epoch_secs());
+        reg.revoke_session(session_id, &now)
+            .map_err(|_| ApiError::internal())
+    }
+
+    fn create_user(
+        &self,
+        username: &str,
+        password: &str,
+        is_system_admin: bool,
+    ) -> Result<UserId, ApiError> {
+        let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
+        let uid = Uuid::new_v4();
+        let now = format!("{:020}", now_epoch_secs());
+        reg.create_user(
+            &uid.to_string(),
+            username,
+            username,
+            &sha256_hex(password),
+            is_system_admin,
+            &now,
+        )
+        .map_err(|_| ApiError::internal())?;
+        Ok(UserId(uid))
+    }
+
+    fn assign_company(
+        &self,
+        user_id: UserId,
+        company_id: &str,
+        role: &str,
+    ) -> Result<(), ApiError> {
+        let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
+        let now = format!("{:020}", now_epoch_secs());
+        reg.assign_user_company(&user_id.0.to_string(), company_id, role, &now, "system")
+            .map_err(|_| ApiError::internal())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use store_sqlite::connection::SqliteConfig;
+    use tempfile::tempdir;
+
+    #[test]
+    fn registry_auth_backend_login_resolve_and_logout() {
+        let dir = tempdir().expect("tempdir");
+        let reg = RegistryStore::open(&dir.path().join("registry.db"), &SqliteConfig::default())
+            .expect("open");
+        let backend = RegistryAuthBackend::new(reg, 3600);
+
+        let uid = backend
+            .create_user("admin", "pw123", true)
+            .expect("create user");
+        let (token, login_uid, _) = backend.login("admin", "pw123").expect("login");
+        assert_eq!(uid, login_uid);
+
+        let ctx = backend.resolve_session(&token).expect("resolve");
+        assert!(ctx.is_system_admin);
+
+        backend.revoke_session(&ctx.session_id).expect("revoke");
+        assert!(backend.resolve_session(&token).is_err());
+    }
+}

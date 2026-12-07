@@ -1,11 +1,20 @@
 //! Composition root for the `money-flow` HTTP server (`apps/server`).
 
+mod auth_store;
+
 use std::env;
 use std::net::SocketAddr;
+use std::path::Path;
+use std::sync::Arc;
 
+use store_sqlite::connection::SqliteConfig;
+use store_sqlite::pool::ClientPool;
+use store_sqlite::registry::RegistryStore;
 use thiserror::Error;
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
+
+use crate::auth_store::RegistryAuthBackend;
 
 /// Startup and configuration errors for `apps/server`.
 #[derive(Debug, Error)]
@@ -14,6 +23,8 @@ enum ServerError {
     Config(String),
     #[error("i/o error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("storage error: {0}")]
+    Store(#[from] store_sqlite::StoreError),
 }
 
 /// 12-factor environment configuration matching `.env.example`.
@@ -123,10 +134,18 @@ async fn main() -> Result<(), ServerError> {
         "server configuration loaded"
     );
 
+    let sqlite_cfg = SqliteConfig {
+        busy_timeout_ms: cfg.busy_timeout_ms,
+    };
+    let registry = RegistryStore::open(Path::new(&cfg.registry_db_path), &sqlite_cfg)?;
+    let _client_pool = ClientPool::new(Path::new(&cfg.client_db_dir), 32, sqlite_cfg)?;
+    let auth_backend: Arc<dyn api::auth::AuthBackend> =
+        Arc::new(RegistryAuthBackend::new(registry, cfg.session_ttl));
+
     let addr = cfg.socket_addr()?;
     let listener = TcpListener::bind(addr).await?;
     tracing::info!(%addr, "money-flow server listening");
-    axum::serve(listener, api::router()).await?;
+    axum::serve(listener, api::router_with_auth(auth_backend)).await?;
     Ok(())
 }
 
