@@ -70,3 +70,12 @@ Other audit corrections (e.g. TT 93/2026 mischaracterization in `16-audit-report
 - **Conflict:** `backend/` (56 files), `docs/plan/` (7 files), and 5 root docs (`APP_CONTEXT.md`, `DEV_STATUS.md`, `DEV_STATUS.new.md`, `PREREQUISITES.md`, `PROJECT.md`) were marked `D` (deleted) in the working tree while still present at `HEAD` (`bd7c642`).
 - **Decision:** Treat the uncommitted deletion as accidental and restore all 68 files via `git restore`. Keep root `Cargo.toml` + `src/main.rs` as a temporary placeholder rather than converting to a Cargo workspace (`members = ["backend"]`) because `backend/` at `HEAD` fails to compile (`12` errors in `backend (lib)`, `50` errors in `backend (lib test)`, `cargo fmt --check` exit `1`). Fix of `backend/` compile/test failures is **Deferred** (no application logic modified in this conflict-resolution pass).
 - **Affected Files:** `backend/**`, `docs/plan/**`, `APP_CONTEXT.md`, `DEV_STATUS.md`, `DEV_STATUS.new.md`, `PREREQUISITES.md`, `PROJECT.md`, `Cargo.toml`, `src/main.rs`.
+
+---
+
+## D6 — Group B: Align stale docs, remove duplicate `1/plan/`, sync `DEVELOPER_GUIDELINES.md`, write `README.md`
+
+- **Date:** `2026-12-07`
+- **Conflict:** `AGENTS.md:6-24` claimed 42 passing tests while `backend/` fails to compile; `docs/brd/STATUS.md:21` stated `none attached -> not found` instead of `42 verified`; untracked `1/plan/` duplicated `docs/plan/` (7/7 byte-identical); `docs/discovery/DEVELOPMENT_GUIDELINES.md` diverged in name from `DEVELOPER_GUIDELINES.md`; `README.md` was a 1-line stub.
+- **Decision:** Update `AGENTS.md:6-24` with observed `HEAD` compile/fmt/clippy results; update `docs/brd/STATUS.md:21` to `42 verified` and list remaining missing texts; remove `1/` after SHA-256 verification and external backup; rename `docs/discovery/DEVELOPMENT_GUIDELINES.md` to `docs/discovery/DEVELOPER_GUIDELINES.md`; write full `README.md`.
+- **Affected Files:** `AGENTS.md`, `docs/brd/STATUS.md`, `docs/discovery/APPLICATION_CONTEXT.md`, `docs/discovery/DEVELOPER_GUIDELINES.md`, `README.md`, `1/plan/` (removed).

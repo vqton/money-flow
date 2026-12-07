@@ -5,30 +5,30 @@
 **Prime Directive**: Monetary amounts must strictly be `rust_decimal::Decimal` (never float); closed accounting periods are immutable; posted records are never physically deleted.
 
 ## 2. Verified Commands
-Run all cargo commands against `backend/Cargo.toml` (root `Cargo.toml` is an unlinked placeholder):
+Run all cargo commands against `backend/Cargo.toml` (root `Cargo.toml` is a temporary Hello-World placeholder until `backend/` compiles cleanly; see `docs/decisions.md` D5):
 ```powershell
-# Run all tests (42 passing: 18 unit, 21 integration, 3 property suites) [EXECUTED]
+# Run all tests (at HEAD bd7c642: FAILS to compile with 12 errors in backend lib, 50 errors in lib test — Deferred)
 cargo test --manifest-path backend/Cargo.toml
 
-# Unit tests only [EXECUTED]
+# Unit tests only [DEFERRED - compile error at HEAD]
 cargo test --manifest-path backend/Cargo.toml --lib
 
-# API HTTP integration tests only [EXECUTED]
+# API HTTP integration tests only [DEFERRED - compile error at HEAD]
 cargo test --manifest-path backend/Cargo.toml --test api_tests
 
-# Property-based fuzzing tests only (1,100 iterations) [EXECUTED]
+# Property-based fuzzing tests only [DEFERRED - compile error at HEAD]
 cargo test --manifest-path backend/Cargo.toml --test property_tests
 
-# Clippy linter with zero warnings tolerance [EXECUTED]
+# Clippy linter with zero warnings tolerance [DEFERRED - exits 101 at HEAD]
 cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings
 
-# Code formatting check [EXECUTED - flags unformatted lines; run cargo fmt to fix]
+# Code formatting check [DEFERRED - exits 1 at HEAD]
 cargo fmt --manifest-path backend/Cargo.toml --check
 
-# Production optimized binary build (3.47 MB target/release/backend.exe) [EXECUTED]
+# Production optimized binary build [DEFERRED - compile error at HEAD]
 cargo build --manifest-path backend/Cargo.toml --release
 
-# Run daemon on 127.0.0.1:3000 [NOT EXECUTED in automated runs]
+# Run daemon on 127.0.0.1:3000 [NOT EXECUTED]
 cargo run --manifest-path backend/Cargo.toml
 ```
 
