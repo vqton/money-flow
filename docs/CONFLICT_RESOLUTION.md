@@ -26,6 +26,7 @@
 | **E2** | Kiểm tra `backend/Cargo.toml` so với `AGENTS.md` | Xác nhận `backend/Cargo.toml` có đủ `axum 0.8`, `rusqlite 0.43`, `thiserror 2.0.21`, `tracing 0.1`, `proptest 1.6`, `rust_decimal 1.43` (D9) | `584b3a2` | **Resolved** |
 | **F1** | Thiếu bản gốc `TT 48/2019/TT-BTC`, `Luật BHYT`, NĐ hướng dẫn `Luật TNCN 109/2025`, các NĐ xử phạt `VPHC`, bản text-layer `NQ 353/NQ-CP` (`06/11/2026`) | Tải 14 văn bản chính thức (`QĐ 1760/QĐ-BTC`, `46/2014`, `51/2024`, `253/2026`, `87/2026`, các NĐ `VPHC` `41/2018`..`330/2026`) + tạo `NQ-353_OCR.txt` tham chiếu; lập `legal-impact-F1.md` và ghi `NOT FOUND` cho bản text tải trực tiếp của `TT 48/2019` & `Luật 25/2008` (D12) | `5b8a676` | **Resolved** |
 | **F2** | 4 quyết định kinh doanh mở (đại lý thuế, ngưỡng SoD, ngoại tệ Phase 1/2, danh sách pilot cutover `01/07/2027`) | Chuyển thành 4 ADR mặc định tạm thời có thể đảo ngược ([ADR-0005](adr/0005-tax-agent-filing-signature.md)..[0008](adr/0008-pilot-client-selection.md)), khung chọn pilot ([PILOT_SELECTION.md](pilot/PILOT_SELECTION.md)) và checklist 1 trang ([OWNER_DECISIONS.md](OWNER_DECISIONS.md)) (D13) | *(F2 commit)* | **Resolved** |
+| **G1** | Kiến trúc Hybrid (`Rust + SQLite DB-per-client + Command Sync`) | Chuẩn hóa vào [ADR-0005](adr/0005-hybrid-architecture.md) (`Proposed`), [STRUCTURE.md](architecture/STRUCTURE.md), [POC-PLAN.md](architecture/POC-PLAN.md); chờ POC (`POC-00..19`) và Owner Decisions `#5–#8` (D14) | `b87af41`.. | **Proposed (Pending POC & #5–#8)** |
 
 ---
 
