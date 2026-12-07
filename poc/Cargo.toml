@@ -1,0 +1,12 @@
+[package]
+name = "poc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dev-dependencies]
+rusqlite.workspace = true
+store-sqlite = { path = "../crates/store-sqlite" }
+tempfile.workspace = true
+tokio.workspace = true
