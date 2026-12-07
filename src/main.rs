@@ -1,3 +1,5 @@
+//! Composition root for the `money-flow` daemon.
+
 fn main() {
-    println!("Hello, world!");
+    tracing::info!("money-flow clean-restart skeleton initialized");
 }
