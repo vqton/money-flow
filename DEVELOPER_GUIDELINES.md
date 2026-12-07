@@ -42,7 +42,7 @@ This document outlines the development standards for the project, ensuring safet
 
 ## R4. Documentation Standards (Recommended for New Modules/Migrations)
 - **SQL Migrations (Recommended for new migrations)**:
-  - Document new SQL migrations in `backend/src/db/migrations/` (noting UP/DOWN behavior and ACID impact). Retrofitting existing files is not required.
+  - Document new SQL migrations in `src/db/migrations/` (noting UP/DOWN behavior and ACID impact). Retrofitting existing files is not required.
 - **Module Accountability (Recommended for new modules)**:
   - Include a brief module doc or `README.md` for new modules explaining purpose and side effects.
 - **Single Source of Truth**: Mandatory invariants (500-line/file limit, no `unwrap()`/`expect()`, `clippy -D warnings`, 70/25/5 testing pyramid, `proptest`) are governed by [AGENTS.md](AGENTS.md) and [TESTING_STRATEGY.md](TESTING_STRATEGY.md).

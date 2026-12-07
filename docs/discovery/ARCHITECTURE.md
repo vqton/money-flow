@@ -52,6 +52,6 @@ flowchart TB
 
 ---
 
-## 4. State Conflict (`CONFLICT`)
+## 4. Clean Restart Baseline (`ADR-0004`)
 
-`AGENTS.md:6-25` documents a populated `backend/` workspace (42 tests: 18 unit, 21 integration, 3 property), and `git status --short` confirms `backend/` existed at `HEAD` (`bd7c642`), but all `backend/` files are currently **deleted (`D`) in the working tree** (`VERIFIED`).
+Legacy prototype code from `bd7c642` is preserved under git tag `legacy/backend-bd7c642` and removed from the working tree. New implementation proceeds directly from `docs/brd/` in `src/` following [ROADMAP.md](../ROADMAP.md).

@@ -10,9 +10,9 @@
 
 `money-flow` is specified as an audit-grade, on-premise double-entry accounting and practice-management application for a Vietnamese accounting service firm managing **50–200 client companies** (`one client = one company`), supporting **Thông tư 99/2025/TT-BTC** and **Thông tư 133/2016/TT-BTC**, with an official Go-live target of **`01/07/2027`** (`VERIFIED`: `docs/brd/00-context.md:8-9`, `docs/brd/02-foundation.md:42`, `AGENTS.md:4`).
 
-**Critical Repository State (`CONFLICT`):**
-- **Active Working Tree (Disk):** Contains only a minimal Rust placeholder (`src/main.rs:1-3`, `println!("Hello, world!");`), root `Cargo.toml:1-11` (`rust_decimal`, `serde`, `uuid`), governance docs, and the complete BRD + official legal corpus (`docs/brd/`). Running `cargo test --manifest-path D:\money-flow\Cargo.toml` compiles with 2 unused-dependency warnings and executes **0 tests** (`VERIFIED`).
-- **Git `HEAD` (`bd7c642`):** `git status --short` shows `backend/` (47 source/migration/config files, 9 test files), `docs/plan/` (7 files), and 5 root docs (`APP_CONTEXT.md`, `DEV_STATUS.md`, `DEV_STATUS.new.md`, `PREREQUISITES.md`, `PROJECT.md`) marked as **deleted (`D`) in the working tree** (uncommitted) (`VERIFIED`).
+**Clean Restart Status (`ADR-0004`):**
+- **Active Working Tree:** Clean restart from BRD (`docs/brd/`). Legacy prototype (`bd7c642`) is archived under git tag `legacy/backend-bd7c642` and removed from the working tree.
+- **Root Crate:** Rust 2024 edition (`Cargo.toml`, `src/`), targeting the 5-layer clean architecture defined in `AGENTS.md` and `docs/ROADMAP.md`.
 
 ---
 
@@ -28,7 +28,7 @@
   5. `Client Director / External Auditor` (Read-only / Approval)
   6. `System Admin` (On-premise infrastructure only; no ledger/payroll access)
 - **Main Entry Point (Active Disk):** `src/main.rs:1-3` (`fn main()`).
-- **Development Status:** **Not implemented** in active working tree (`0` domain modules on disk; `backend/` deleted in working tree).
+- **Development Status:** **Clean restart** — implementing from BRD per `docs/ROADMAP.md` (`P0-07` -> `GL` -> ... -> `MIG`).
 
 ---
 
@@ -40,7 +40,7 @@
 | Decimal Arithmetic | `rust_decimal` | `1.43.0` (`VERIFIED` in `Cargo.lock:312-313`, unused in `src/main.rs`) | `Cargo.toml:8`, `Cargo.lock:312-313` |
 | Serialization | `serde` | `1.0.229` (`VERIFIED` in `Cargo.lock:335-336`) | `Cargo.toml:9` |
 | Identifiers | `uuid` (`v4`) | `1.29.3` (`VERIFIED` in `Cargo.lock:442-443`, unused in `src/main.rs`) | `Cargo.toml:10` |
-| Web / DB / Testing (Planned / `AGENTS.md`) | Axum 0.8, SQLite (`rusqlite`), `thiserror`, `tracing`, `proptest` | `CONFLICT` — specified in `AGENTS.md:29-42`, absent from active `Cargo.toml:7-10` (`backend/Cargo.toml` deleted in working tree) | `AGENTS.md:29-42`, `Cargo.toml:7-10` |
+| Web / DB / Testing (Target / `AGENTS.md`) | Axum 0.8, SQLite (`rusqlite`), `thiserror`, `tracing`, `proptest` | Target stack per `AGENTS.md` (added incrementally as modules are built) | `AGENTS.md:29-42`, `Cargo.toml` |
 | Frontend | None present | `VERIFIED` — BRD specifies on-premise LAN app (`docs/brd/14-module-nfr.md:47-49`); no frontend files exist | Repo root listing |
 
 ---
@@ -94,8 +94,7 @@ All **13 business modules** defined in `docs/brd/03-module-gl.md` through `15-mo
 
 ## 8. Database & Entity Relationships
 
-- **Active Disk:** No database schema, migrations, or SQLite files exist on disk (`VERIFIED`; `backend/src/db/` is marked `D` in `git status`).
-- **Abandoned Draft (`AGENTS.md:107`):** `backend/migrations/20261119000000_init.sql` (marked do-not-touch; also deleted on disk).
+- **Active Disk:** SQLite schema and migrations will be created in `src/db/` during `P0-07` / `GL` implementation (`VERIFIED`).
 
 ---
 
@@ -116,7 +115,7 @@ All **13 business modules** defined in `docs/brd/03-module-gl.md` through `15-mo
 
 - **Active Disk:** No auth/RBAC code exists (`VERIFIED`).
 - **Configuration Template (`.env.example:5`):** Defines `JWT_SECRET` placeholder (minimum 32 chars).
-- **Documented Gap (`AGENTS.md:116`):** Historical `backend/` lacked server-derived identity/JWT middleware (`CONFLICT` with `.env.example:5`).
+- **Design Constraint (`ADR-0003`):** `created_by`/`actor` must be server-derived from verified JWT tokens (`src/auth.rs`), scheduled as `P0-07` in `docs/ROADMAP.md`.
 
 ---
 
@@ -135,5 +134,5 @@ Defined in `AGENTS.md`, `CODE_QUALITY_STANDARD.md`, `DEVELOPER_GUIDELINES.md`, a
 
 ## 14–17. Technical Debt, Limitations, Questions & Status Summary
 
-- **Primary Technical Debt / Anomaly:** Uncommitted deletion of `backend/`, `docs/plan/`, and 5 root docs in `git status --short` (`P0`).
-- **Implementation Status Summary:** **0/13** BRD modules implemented on disk; BRD and legal baseline are **Complete (42/47+ official texts verified; Go-live `01/07/2027` locked)**.
+- **Primary Action:** Execute `docs/ROADMAP.md` starting at `P0-07` (Foundation, Multi-Tenant Isolation & Server-Derived Identity).
+- **Implementation Status Summary:** Clean-restart skeleton in `src/`; BRD and legal baseline complete (**42 verified** official texts; Go-live `01/07/2027` locked).

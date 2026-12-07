@@ -6,9 +6,8 @@
 
 ## 1. Current Database State (`VERIFIED`)
 
-- **Active Working Tree (Disk):** **No database engine, SQLite file, schema DDL, or migration files exist on disk** (`VERIFIED`).
-- **Git `HEAD` (`bd7c642`) Conflict (`CONFLICT`):** `backend/src/db/schema.rs` and `backend/src/db/migrations/2026_11_26_003_period_guard_triggers.sql` existed at `HEAD` (`bd7c642`) and are marked **`D` (deleted in working tree)** by `git status --short`.
-- **Abandoned Draft (`AGENTS.md:107`):** `backend/migrations/20261119000000_init.sql` was an abandoned PostgreSQL draft (also deleted on disk).
+- **Active Working Tree (Disk):** Clean-restart stage; SQLite schema and migrations will be created in `src/db/` during `P0-07` and `GL` implementation (`VERIFIED`).
+- **Legacy Archive:** Earlier prototype schema is archived under git tag `legacy/backend-bd7c642`.
 
 ---
 
