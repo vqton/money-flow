@@ -4,7 +4,7 @@
 **Status:** Accepted (Design Constraint for Clean Restart)
 
 ## Context
-The legacy prototype (`legacy/backend-bd7c642`) accepted client-supplied `created_by` and `actor` values without server-side session enforcement. Under [ADR-0005](0005-hybrid-architecture.md), authentication uses Argon2id + server-side sessions persisted in `registry.db` (superseding JWT).
+The legacy prototype (`legacy/backend-bd7c642`) accepted client-supplied `created_by` and `actor` values without server-side session enforcement. Under [ADR-0009](0009-hybrid-architecture.md), authentication uses Argon2id + server-side sessions persisted in `registry.db` (superseding JWT).
 
 ## Decision
 1. All `created_by`, `posted_by`, `voided_by`, and `actor` audit fields in the clean-restart implementation **must** be derived exclusively from verified server-side session context stored in `registry.db`, never from HTTP request bodies or device clocks.

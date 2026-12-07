@@ -33,7 +33,7 @@ cargo run
 ```
 
 ## 3. Target Architecture Boundaries
-> **Note:** This describes the **target hybrid architecture** ([ADR-0005](docs/adr/0005-hybrid-architecture.md) & [STRUCTURE.md](docs/architecture/STRUCTURE.md)); domain modules are not implemented yet (clean restart from `docs/brd/`).
+> **Note:** This describes the **target hybrid architecture** ([ADR-0009](docs/adr/0009-hybrid-architecture.md) & [STRUCTURE.md](docs/architecture/STRUCTURE.md)); domain modules are not implemented yet (clean restart from `docs/brd/`).
 
 Target 5-layer clean architecture across the Cargo workspace (`apps/server`, `crates/shared`, `crates/infrastructure/*`, `crates/modules/*`, `migrations/{registry,client}`, `tests/*`):
 * **Domain Layer (`crates/shared` & `crates/modules/*/domain`):** Pure entities and double-entry / invariant checks (`rust_decimal::Decimal`). **Must NEVER import** `axum`, `rusqlite`, or any I/O crate.
@@ -85,7 +85,7 @@ This project follows SOLID (Martin, *Agile Software Development* 2002; *Clean Ar
 ## 5. Security Rules
 * **Parameterized SQL Only**: Every SQL statement must use parameterized binding (`rusqlite::params![...]`). Never use string interpolation or `format!` for SQL.
 * **Secrets Management**: No API keys, passwords, or credentials in code, tests, or documentation.
-* **Explicit Auth Design Constraint:** Per [ADR-0003](docs/adr/0003-server-derived-identity.md) and [ADR-0005](docs/adr/0005-hybrid-architecture.md), `created_by`/`actor` must be server-derived from verified server-side sessions in `registry.db` (Argon2id + session token), never client-supplied. Never add public endpoints without documenting an explicit auth requirement.
+* **Explicit Auth Design Constraint:** Per [ADR-0003](docs/adr/0003-server-derived-identity.md) and [ADR-0005](docs/adr/0009-hybrid-architecture.md), `created_by`/`actor` must be server-derived from verified server-side sessions in `registry.db` (Argon2id + session token), never client-supplied. Never add public endpoints without documenting an explicit auth requirement.
 * **Synthetic Test Data**: Fixtures and tests must use synthetic data only; never commit real customer, employee, or corporate accounting data.
 
 ## 6. Coding Conventions

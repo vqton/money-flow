@@ -1,6 +1,6 @@
 # Target Workspace Structure & BRD Module Mapping
 
-> **Status:** Target Architecture Specification ([ADR-0005](../adr/0005-hybrid-architecture.md)). **No business/domain code exists in this layout yet** (clean restart from `docs/brd/`).
+> **Status:** Target Architecture Specification ([ADR-0009](../adr/0009-hybrid-architecture.md)). **No business/domain code exists in this layout yet** (clean restart from `docs/brd/`).
 
 ---
 

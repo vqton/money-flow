@@ -1,8 +1,8 @@
-# ADR-0005: Hybrid Architecture (Rust + SQLite DB-per-Client + Command Sync)
+# ADR-0009: Hybrid Architecture (Rust + SQLite DB-per-Client + Command Sync)
 
 **Date:** `2026-12-07`  
 **Status:** Proposed (Provisional Default — pending `POC-00..POC-19` & Owner Decisions `#5–#8`)  
-**Note on ADR Numbering:** `0005-tax-agent-filing-signature.md` already exists in `docs/adr/` (`Accepted`); this ADR uses `0005-hybrid-architecture.md` per architecture-standardization mandate and may be renumbered to `0009` if strict unique-prefix numbering is enforced.
+**Note on ADR Numbering:** `0005-tax-agent-filing-signature.md` already exists in `docs/adr/` (`Accepted`); this ADR uses `0009-hybrid-architecture.md` per architecture-standardization mandate and may be renumbered to `0009` if strict unique-prefix numbering is enforced.
 
 ---
 

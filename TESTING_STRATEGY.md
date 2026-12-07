@@ -23,7 +23,7 @@ For financial calculations, we utilize property-based testing (via `proptest`).
 - **Strategy**: Define properties (e.g., `a + b = b + a`, `(a + b) - b = a`). Run thousands of iterations with random inputs to ensure no precision loss in edge cases (e.g., zero balances, maximum currency values, negative sums).
 
 ## 3. Database, Isolation, Sync & Crash Testing
-Financial data requires strict atomicity, consistency, isolation, and durability under the Hybrid DB-per-client architecture ([ADR-0005](docs/adr/0005-hybrid-architecture.md)).
+Financial data requires strict atomicity, consistency, isolation, and durability under the Hybrid DB-per-client architecture ([ADR-0009](docs/adr/0009-hybrid-architecture.md)).
 
 - **Real SQLite Files (No Testcontainers):** Integration, migration, and concurrency tests run directly against real temporary SQLite files (`tempfile::TempDir`) with `WAL`, `synchronous=FULL`, `foreign_keys=ON`, and `BEGIN IMMEDIATE`.
 - **Tenant Isolation Tests:** Verify both physical DB-per-client routing and `company_id` filtering across all queries and sync endpoints.

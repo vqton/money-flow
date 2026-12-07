@@ -4,7 +4,7 @@ Audit-grade, on-premise double-entry accounting and practice-management engine w
 
 > **Project Stage:** Clean restart from the verified BRD (`docs/brd/`). Legacy prototype code from `bd7c642` is archived under git tag `legacy/backend-bd7c642`.
 
-## Target Architecture (Hybrid Modular Monolith — [ADR-0005](docs/adr/0005-hybrid-architecture.md))
+## Target Architecture (Hybrid Modular Monolith — [ADR-0005](docs/adr/0009-hybrid-architecture.md))
 
 ```text
 [React + TS + AntD + TanStack Query (PWA default / Tauri 2 if Decision #7)]
@@ -43,7 +43,7 @@ money-flow/
 │   ├── ROADMAP.md            # P0 POC -> P1..P9 (Go-live 01/07/2027)
 │   ├── OWNER_DECISIONS.md    # Owner decisions #1-#8
 │   ├── brd/                  # Business Requirements + Official_text/
-│   └── adr/                  # Architecture Decision Records (0001..0008 + 0005-hybrid)
+│   └── adr/                  # Architecture Decision Records (0001..0009)
 ├── AGENTS.md
 ├── DEVELOPER_GUIDELINES.md
 └── TESTING_STRATEGY.md

@@ -1,3 +1,5 @@
+> **Superseded by [docs/BASELINE.md](../BASELINE.md) (state as of 2026-12-07).**
+
 # Discovery Gaps & Risks (`money-flow`)
 
 **Updated:** `2026-12-07` (Post Clean-Restart Decision `D11` / `ADR-0004`)

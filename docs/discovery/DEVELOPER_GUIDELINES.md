@@ -1,3 +1,5 @@
+> **Superseded by [docs/BASELINE.md](../BASELINE.md) (state as of 2026-12-07).**
+
 # Development Guidelines (`money-flow`)
 
 **Discovery Date:** `2026-12-07`  

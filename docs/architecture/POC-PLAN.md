@@ -1,6 +1,6 @@
 # P0 Proof-of-Concept Plan (`POC-00 .. POC-19`)
 
-> **Purpose:** Validate all unverified concurrency, durability, sync, migration, and security assumptions in [ADR-0005](../adr/0005-hybrid-architecture.md) **before** committing to `P1` implementation.  
+> **Purpose:** Validate all unverified concurrency, durability, sync, migration, and security assumptions in [ADR-0009](../adr/0009-hybrid-architecture.md) **before** committing to `P1` implementation.  
 > **Rule:** Every threshold marked *"cần Vincent/đội kỹ thuật xác nhận"* must be locked before `POC` execution begins (`08/12/2026 – 04/01/2027`).
 
 ---
