@@ -1,0 +1,72 @@
+# Decisions — BRD ID Scheme & Audit Handling
+
+**Approved by:** Vincent
+**Date:** 30/11/2026
+**Scope:** These decisions supersede the **D-14 prefix list** only where they conflict. (The D-14 document is not present in this repository; recorded here as an external reference.)
+**Status:** No audit finding is closed by this record.
+
+---
+
+## D0 — Repository facts & git archaeology
+
+- Repo path: `/mnt/d/money-flow`
+- Branch: `main`
+- HEAD commit: `bd7c6429f1da73d143f25570e3a3b47c22534203` ("Merge branch 'p0-4/period-guard'")
+- **`id-map.csv`:** never committed. Created 30/11/2026 in the working tree (untracked) during this session; absent from git history because it is new.
+- **`REQ-*`, `OP-*`, `E-*` IDs:** searched across **all commits and all paths** in git history — **zero matches**. These ID families have never existed in this repository. Their absence is therefore not a deletion: there is no older version to recover, and nothing is MISSING.
+- `D-14` (prefix list): no match in the working tree or git history — treated as an external document.
+
+## D1 — Prefix FA
+
+Keep prefix `FA`. Fixed assets are neither costing (`COST`) nor general ledger (`GL`).
+→ `BR-FA-001`, `BR-FA-002`, `BR-FA-003`, `BR-FA-004` unchanged.
+
+## D2 — Prefix MIG; no requirement renames
+
+Keep prefix `MIG`. `FIRM` is accounting-firm practice management, not data migration.
+→ `BR-MIG-001`, `BR-MIG-002`, `BR-MIG-003`, `BR-MIG-004`, `BR-MIG-005` unchanged.
+
+**Keep every existing `BR-<MODULE>-NNN` ID, including `COMP` and `NFR`. Do not rename any requirement ID. `id-map.csv` is NOT to be applied** (the file remains in the working tree as a record only; its 48 `rename` rows are void).
+
+## D3 — REQ / OP / E
+
+- **REQ = `BR-*`** (current requirement IDs; no new `REQ-*` family).
+- **OP IDs:** assign `OP-001`.. only to items already present in `open-items.md`. Assignment (no new items created):
+
+  | OP ID | open-items.md item |
+  |---|---|
+  | OP-001 | §1 [VERIFY] group 1 — Go-live date & full text of TT 99/2025 |
+  | OP-002 | §1 [VERIFY] group 2 — current E-Invoice instrument |
+  | OP-003 | §1 [VERIFY] group 3 — current VAT/CIT/PIT/QLT instruments |
+  | OP-004 | §1 [VERIFY] group 4 — current PDP instrument |
+  | OP-005 | §1 [VERIFY] group 5 — TT 133/2016 & Luật Kế toán 88 |
+  | OP-006 | §1 [VERIFY] group 6 — FX, TSCĐ depreciation, transfer pricing, FCT |
+  | OP-007 | §1 [VERIFY] group 7 — BHXH, e-transaction, cybersecurity, AML, SCT |
+  | OP-008 | §2 Open question 1 — Go-live date |
+  | OP-009 | §2 Open question 2 — tax-agent function |
+  | OP-010 | §2 Open question 3 — SoD approval threshold |
+  | OP-011 | §2 Open question 4 — detailed business scope |
+
+- **E IDs:** do not create. Search result: no `E-*` edge-case IDs ever existed in this repository (full history, all paths) → there is no older version to list and no content marked MISSING within repo scope.
+
+## D4 — Range shorthand expansion
+
+Expand every range shorthand (e.g. `BR-COMP-005..008`) into its explicit ID list so checkers can read it. **Change nothing else.** Sites:
+
+1. `16-audit-report.md` line 16 — `BR-COMP-005..008`, `BR-COMP-010..011`
+2. `16-audit-report.md` line 17 — `BR-NFR-001..007`
+3. `16-audit-report.md` line 20 — `BR-COMP-012..015`
+4. `17-citation-audit-final.md` line 11 — `BR-COMP-001..020`
+5. `17-citation-audit-final.md` line 63 — `BR-COMP-005..011`
+6. `STATUS.md` line 6 — `` `BR-COMP-001`..`020` ``
+
+Other audit corrections (e.g. TT 93/2026 mischaracterization in `16-audit-report.md`) remain pending separate approval.
+
+---
+
+## D5 — Group A: Restore `backend/`, `docs/plan/`, and root docs; keep root placeholder until `backend/` compiles
+
+- **Date:** `2026-12-07`
+- **Conflict:** `backend/` (56 files), `docs/plan/` (7 files), and 5 root docs (`APP_CONTEXT.md`, `DEV_STATUS.md`, `DEV_STATUS.new.md`, `PREREQUISITES.md`, `PROJECT.md`) were marked `D` (deleted) in the working tree while still present at `HEAD` (`bd7c642`).
+- **Decision:** Treat the uncommitted deletion as accidental and restore all 68 files via `git restore`. Keep root `Cargo.toml` + `src/main.rs` as a temporary placeholder rather than converting to a Cargo workspace (`members = ["backend"]`) because `backend/` at `HEAD` fails to compile (`12` errors in `backend (lib)`, `50` errors in `backend (lib test)`, `cargo fmt --check` exit `1`). Fix of `backend/` compile/test failures is **Deferred** (no application logic modified in this conflict-resolution pass).
+- **Affected Files:** `backend/**`, `docs/plan/**`, `APP_CONTEXT.md`, `DEV_STATUS.md`, `DEV_STATUS.new.md`, `PREREQUISITES.md`, `PROJECT.md`, `Cargo.toml`, `src/main.rs`.
