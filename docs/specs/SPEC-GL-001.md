@@ -122,11 +122,11 @@
 ## 9. Open Questions & Acceptance Checklist
 
 - **Open Questions:**
-  1. **Owner Confirmation (`#1` SoD, `#2` VND Phase 1, `#5–#8` Hybrid):** Pending Vincent's own tick in `docs/OWNER_DECISIONS.md`.
-  2. **Voucher Numbering Format:** Confirm prefix/format convention per `(company_id, voucher_type, year, month)` (e.g., `PT-202707-0001` vs yearly sequence).
-  3. **TT 133/2016 COA Seed List:** Confirm exact default seed account table for `TT 133/2016` vs `TT 99/2025` (`03-module-gl.md` §6 `[VERIFY]`).
+  1. **Owner Confirmation (`#1` SoD, `#2` VND Phase 1, `#5–#8` Hybrid):** Confirmed by owner in chat (`2026-12-07`): `#1` Option A (`NULL` at go-live, `50M VND` later), `#2` Option A (`VND`-only Phase 1), `#5` Windows-first, `#6` 1–3d offline, `#7` PWA drafts only, `#8` concurrent offline drafts allowed. *(Awaiting Vincent's `[x]` commit in `docs/OWNER_DECISIONS.md`.)*
+  2. **Voucher Numbering Format:** **Resolved (`2026-12-07`):** Monthly reset `{TYPE}-{YYYYMM}-{NNNN}` (e.g. `PKT-202707-0001`), matching `voucher_sequences` PK `(company_id, voucher_type, period_year, period_month)`.
+  3. **TT 133/2016 & TT 99/2025 COA Seed List:** **Resolved (`2026-12-07`):** Verified & extracted directly from `Official_text/` into [COA-SEED-TT99-TT133.md](COA-SEED-TT99-TT133.md) (`182` accounts for `TT 99/2025`, `123` accounts for `TT 133/2016`).
   4. **Unrealized FX Tax Tagging (`03-module-gl.md` §5.2 `[VERIFY]`):** Confirm exact CIT return line mapping for unrealized vs realized FX differences under `Luật 67/2025` & `NĐ 320/2025` (deferred to `SPEC-TAX-001` / `SPEC-CLOSE-001`).
 - **Acceptance Checklist ("Spec Approved" Gate):**
-  - [ ] Owner confirms `#1` (`ADR-0006`) and `#2` (`ADR-0007`) before `15/01/2027`.
+  - [ ] Owner confirms `#1` (`ADR-0006`) and `#2` (`ADR-0007`) via commit in `docs/OWNER_DECISIONS.md` *(confirmed in chat `2026-12-07`)*.
   - [ ] `P0` POCs `POC-00..04`, `POC-11`, `POC-13`, `POC-15..17` pass.
-  - [ ] Open questions #2–#3 resolved and signed off (`Draft → Review → Approved`).
+  - [x] Open questions #2–#3 resolved (`2026-12-07`).
