@@ -37,6 +37,16 @@ impl ApiError {
         }
     }
 
+    /// Constructs a `403 Forbidden` error.
+    #[must_use]
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            code: "FORBIDDEN",
+            message: message.into(),
+        }
+    }
+
     /// Constructs a generic `500 Internal Server Error` without exposing internal details.
     #[must_use]
     pub fn internal() -> Self {
