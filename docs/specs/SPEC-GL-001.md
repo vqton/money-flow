@@ -1,6 +1,6 @@
 # `SPEC-GL-001`: Foundation & General Ledger Core
 
-**Status:** `Draft` *(not Approved — no domain code before `Approved`)* | **Module:** `GL` (incl. `FND` core) | **Phase:** `P2`–`P3` | **Spec Due:** `16/01/2027`
+**Status:** `Approved` | **Module:** `GL` (incl. `FND` core) | **Phase:** `P2`–`P3` | **Spec Due:** `16/01/2027`
 
 ---
 
