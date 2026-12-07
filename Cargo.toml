@@ -5,7 +5,5 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-rust_decimal = "1"
 serde = { version = "1", features = ["derive"] }
-uuid = { version = "1", features = ["v4"] }
 

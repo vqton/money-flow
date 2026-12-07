@@ -97,3 +97,12 @@ Other audit corrections (e.g. TT 93/2026 mischaracterization in `16-audit-report
 - **Conflict:** `.env.example:5` defines `JWT_SECRET`, while `AGENTS.md:82,116` notes historical endpoints accepted client-supplied `created_by`/`actor`.
 - **Decision:** Require all `created_by`/`actor` fields to be derived from verified server-side JWT tokens (`auth.rs`), mark current endpoints as not for production use in `AGENTS.md` and `.env.example`, and add `P0-07` to `docs/plan/TASKS.md`.
 - **Affected Files:** `docs/adr/0003-server-derived-identity.md`, `AGENTS.md`, `.env.example`, `docs/plan/TASKS.md`.
+
+---
+
+## D9 — Group E: Remove unused dependencies from root placeholder `Cargo.toml`; verify `backend/Cargo.toml`
+
+- **Date:** `2026-12-07`
+- **Conflict:** Root placeholder `Cargo.toml` triggered `unused dependency` warnings for `rust_decimal` and `uuid` during `cargo test`; `AGENTS.md` dependency references needed verification against `backend/Cargo.toml`.
+- **Decision:** Remove unused `rust_decimal` and `uuid` from root `Cargo.toml` while it remains a temporary placeholder (per D5). Verified `backend/Cargo.toml` contains `axum 0.8`, `rusqlite 0.43`, `thiserror 2.0.21`, `tracing 0.1`, `proptest 1.6`, `rust_decimal 1.43`, `jsonwebtoken 9.3.0`, `ring 0.17`, matching `AGENTS.md`.
+- **Affected Files:** `Cargo.toml`, `docs/decisions.md`.
