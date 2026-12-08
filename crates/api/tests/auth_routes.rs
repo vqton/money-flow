@@ -5,7 +5,8 @@ use api::auth::{AuthBackend, SessionContext};
 use api::{ApiError, router_with_auth};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use domain::UserId;
+use domain::auth::Role;
+use domain::{CompanyId, UserId};
 use http_body_util::BodyExt;
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -14,6 +15,7 @@ use uuid::Uuid;
 struct FakeAuth {
     users: Mutex<HashMap<String, (UserId, String, bool)>>,
     sessions: Mutex<HashMap<String, SessionContext>>,
+    roles: Mutex<HashMap<(UserId, CompanyId), Role>>,
 }
 
 impl AuthBackend for FakeAuth {
@@ -71,11 +73,34 @@ impl AuthBackend for FakeAuth {
 
     fn assign_company(
         &self,
-        _user_id: UserId,
-        _company_id: &str,
-        _role: &str,
+        user_id: UserId,
+        company_id: &str,
+        role: &str,
     ) -> Result<(), ApiError> {
+        let cid = Uuid::parse_str(company_id)
+            .map(CompanyId)
+            .map_err(|_| ApiError::forbidden("invalid company_id"))?;
+        let parsed_role = role
+            .parse::<Role>()
+            .map_err(|_| ApiError::forbidden("invalid role"))?;
+        self.roles
+            .lock()
+            .expect("lock")
+            .insert((user_id, cid), parsed_role);
         Ok(())
+    }
+
+    fn user_company_role(
+        &self,
+        user_id: UserId,
+        company_id: CompanyId,
+    ) -> Result<Option<Role>, ApiError> {
+        Ok(self
+            .roles
+            .lock()
+            .expect("lock")
+            .get(&(user_id, company_id))
+            .copied())
     }
 }
 
@@ -166,6 +191,7 @@ async fn admin_routes_require_system_admin() {
     auth.create_user("sysadmin", "pw", true).expect("admin");
     let (staff_tok, _, _) = auth.login("staff", "pw").expect("login staff");
     let (admin_tok, staff_uid, _) = auth.login("sysadmin", "pw").expect("login admin");
+    let auth_ref = Arc::clone(&auth);
     let app = router_with_auth(auth);
 
     // Non-admin -> 403
@@ -205,6 +231,7 @@ async fn admin_routes_require_system_admin() {
     assert_eq!(resp.status(), StatusCode::CREATED);
 
     // Admin assign company -> 204
+    let cid_str = "11111111-1111-4111-8111-111111111111";
     let resp = app
         .oneshot(
             Request::builder()
@@ -213,11 +240,17 @@ async fn admin_routes_require_system_admin() {
                 .header("authorization", format!("Bearer {admin_tok}"))
                 .header("content-type", "application/json")
                 .body(Body::from(format!(
-                    r#"{{"user_id":"{staff_uid}","company_id":"11111111-1111-4111-8111-111111111111","role":"ClientAccountant"}}"#
+                    r#"{{"user_id":"{staff_uid}","company_id":"{cid_str}","role":"ClientAccountant"}}"#
                 )))
                 .expect("req"),
         )
         .await
         .expect("resp");
     assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+
+    let cid = CompanyId(Uuid::parse_str(cid_str).expect("uuid"));
+    assert_eq!(
+        auth_ref.user_company_role(staff_uid, cid).expect("lookup"),
+        Some(Role::ClientAccountant)
+    );
 }

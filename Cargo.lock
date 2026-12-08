@@ -853,11 +853,14 @@ dependencies = [
  "app",
  "axum",
  "domain",
+ "http-body-util",
+ "serde_json",
  "sha2",
  "store-sqlite",
  "tempfile",
  "thiserror",
  "tokio",
+ "tower",
  "tracing",
  "tracing-subscriber",
  "uuid",
@@ -929,7 +932,9 @@ dependencies = [
  "domain",
  "rusqlite",
  "rust_decimal",
+ "serde_json",
  "sha2",
+ "sync",
  "tempfile",
  "testkit",
  "thiserror",
@@ -961,6 +966,14 @@ dependencies = [
 [[package]]
 name = "sync"
 version = "0.1.0"
+dependencies = [
+ "app",
+ "domain",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "uuid",
+]
 
 [[package]]
 name = "sync_wrapper"

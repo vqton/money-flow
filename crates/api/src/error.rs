@@ -67,6 +67,11 @@ impl From<AccountingError> for ApiError {
                 code: "PERIOD_CLOSED",
                 message: err.to_string(),
             },
+            AccountingError::NegativeCashBalance(_) => Self {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                code: "NEGATIVE_CASH_BALANCE",
+                message: err.to_string(),
+            },
             AccountingError::ArithmeticOverflow => Self {
                 status: StatusCode::UNPROCESSABLE_ENTITY,
                 code: "ARITHMETIC_OVERFLOW",

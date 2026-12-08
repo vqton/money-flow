@@ -2,12 +2,14 @@
 
 pub mod audit;
 pub mod backup;
+pub mod cash;
 pub mod connection;
 pub mod gl;
 pub mod gl_trial_balance;
 pub mod migrate;
 pub mod pool;
 pub mod registry;
+pub mod sync;
 pub mod writer;
 
 use thiserror::Error;

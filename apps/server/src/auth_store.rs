@@ -5,7 +5,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use api::ApiError;
 use api::auth::{AuthBackend, SessionContext};
-use domain::UserId;
+use app::AppError;
+use domain::auth::Role;
+use domain::{CompanyId, UserId};
 use sha2::{Digest, Sha256};
 use store_sqlite::registry::RegistryStore;
 use uuid::Uuid;
@@ -124,16 +126,44 @@ impl AuthBackend for RegistryAuthBackend {
         company_id: &str,
         role: &str,
     ) -> Result<(), ApiError> {
+        let _parsed_role: Role = role
+            .parse::<Role>()
+            .map_err(|_| ApiError::from(AppError::Validation(format!("invalid role '{role}'"))))?;
         let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
         let now = format!("{:020}", now_epoch_secs());
-        reg.assign_user_company(&user_id.0.to_string(), company_id, role, &now, "system")
-            .map_err(|_| ApiError::internal())
+        reg.assign_user_company(
+            &user_id.0.to_string(),
+            company_id,
+            role.trim(),
+            &now,
+            "system",
+        )
+        .map_err(|_| ApiError::internal())
+    }
+
+    fn user_company_role(
+        &self,
+        user_id: UserId,
+        company_id: CompanyId,
+    ) -> Result<Option<Role>, ApiError> {
+        let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
+        let raw_role = reg
+            .get_user_company_role(&user_id.0.to_string(), &company_id.0.to_string())
+            .map_err(|_| ApiError::internal())?;
+        match raw_role {
+            Some(raw) => raw
+                .parse::<Role>()
+                .map(Some)
+                .map_err(|_| ApiError::internal()),
+            None => Ok(None),
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::http::StatusCode;
     use store_sqlite::connection::SqliteConfig;
     use tempfile::tempdir;
 
@@ -155,5 +185,44 @@ mod tests {
 
         backend.revoke_session(&ctx.session_id).expect("revoke");
         assert!(backend.resolve_session(&token).is_err());
+    }
+
+    #[test]
+    fn assign_company_validates_role_and_resolves_user_company_role() {
+        let dir = tempdir().expect("tempdir");
+        let reg = RegistryStore::open(&dir.path().join("registry.db"), &SqliteConfig::default())
+            .expect("open");
+        let cid = CompanyId(Uuid::new_v4());
+        reg.register_company(
+            &cid.0.to_string(),
+            "PILOT-01",
+            "Pilot Co",
+            "2027-07-15T00:00:00Z",
+        )
+        .expect("register company");
+
+        let backend = RegistryAuthBackend::new(reg, 3600);
+        let uid = backend
+            .create_user("accountant", "pw123", false)
+            .expect("create user");
+
+        assert_eq!(
+            backend.user_company_role(uid, cid).expect("unassigned"),
+            None
+        );
+
+        let err = backend
+            .assign_company(uid, &cid.0.to_string(), "SuperHacker")
+            .expect_err("invalid role must fail");
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
+        assert_eq!(err.code, "VALIDATION_ERROR");
+
+        backend
+            .assign_company(uid, &cid.0.to_string(), "ClientAccountant")
+            .expect("assign valid role");
+        assert_eq!(
+            backend.user_company_role(uid, cid).expect("assigned role"),
+            Some(Role::ClientAccountant)
+        );
     }
 }

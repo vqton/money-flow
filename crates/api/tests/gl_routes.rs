@@ -10,6 +10,7 @@ use app::gl::{
 };
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use domain::auth::Role;
 use domain::gl::VoucherStatus;
 use domain::{AccountingError, CompanyId, Money, UserId, VoucherId};
 use http_body_util::BodyExt;
@@ -19,6 +20,7 @@ use uuid::Uuid;
 #[derive(Default)]
 struct FakeAuth {
     sessions: Mutex<HashMap<String, SessionContext>>,
+    roles: Mutex<HashMap<(UserId, CompanyId), Role>>,
 }
 
 impl FakeAuth {
@@ -31,6 +33,13 @@ impl FakeAuth {
                 is_system_admin,
             },
         );
+    }
+
+    fn seed_company_role(&self, user_id: UserId, company_id: CompanyId, role: Role) {
+        self.roles
+            .lock()
+            .expect("lock")
+            .insert((user_id, company_id), role);
     }
 }
 
@@ -72,6 +81,19 @@ impl AuthBackend for FakeAuth {
         _role: &str,
     ) -> Result<(), ApiError> {
         Ok(())
+    }
+
+    fn user_company_role(
+        &self,
+        user_id: UserId,
+        company_id: CompanyId,
+    ) -> Result<Option<Role>, ApiError> {
+        Ok(self
+            .roles
+            .lock()
+            .expect("lock")
+            .get(&(user_id, company_id))
+            .copied())
     }
 }
 
@@ -285,11 +307,12 @@ async fn gl_routes_require_authentication_401() {
 async fn gl_routes_nominal_flows_201_and_200() {
     let auth = Arc::new(FakeAuth::default());
     let uid = UserId(Uuid::new_v4());
-    auth.seed_session("tok-chief", uid, true);
+    let cid = CompanyId(Uuid::new_v4());
+    auth.seed_session("tok-chief", uid, false);
+    auth.seed_company_role(uid, cid, Role::ChiefAccountant);
     let gl = Arc::new(FakeGl::nominal());
     let app = router_with_gl(auth, gl);
 
-    let cid = Uuid::new_v4();
     let vid = Uuid::new_v4();
 
     // 1. Create draft -> 201 Created
@@ -388,7 +411,7 @@ async fn gl_routes_nominal_flows_201_and_200() {
 
 #[tokio::test]
 async fn gl_routes_map_app_errors_to_422_403_400() {
-    let cid = Uuid::new_v4();
+    let cid = CompanyId(Uuid::new_v4());
     let vid = Uuid::new_v4();
 
     let cases = [
@@ -408,7 +431,9 @@ async fn gl_routes_map_app_errors_to_422_403_400() {
 
     for (err, expected_status) in cases {
         let auth = Arc::new(FakeAuth::default());
-        auth.seed_session("tok-chief", UserId(Uuid::new_v4()), true);
+        let uid = UserId(Uuid::new_v4());
+        auth.seed_session("tok-chief", uid, false);
+        auth.seed_company_role(uid, cid, Role::ChiefAccountant);
         let gl = Arc::new(FakeGl::with_error(err));
         let app = router_with_gl(auth, gl);
 
@@ -424,5 +449,67 @@ async fn gl_routes_map_app_errors_to_422_403_400() {
             .await
             .expect("resp");
         assert_eq!(resp.status(), expected_status);
+    }
+}
+
+#[tokio::test]
+async fn gl_routes_reject_system_admin_and_unassigned_user_403() {
+    let auth = Arc::new(FakeAuth::default());
+    let admin_uid = UserId(Uuid::new_v4());
+    let outsider_uid = UserId(Uuid::new_v4());
+    let target_cid = CompanyId(Uuid::new_v4());
+    let other_cid = CompanyId(Uuid::new_v4());
+
+    auth.seed_session("tok-admin", admin_uid, true);
+    auth.seed_company_role(admin_uid, target_cid, Role::ChiefAccountant);
+    auth.seed_session("tok-outsider", outsider_uid, false);
+    auth.seed_company_role(outsider_uid, other_cid, Role::ChiefAccountant);
+
+    let app = router_with_gl(auth, Arc::new(FakeGl::nominal()));
+    let vid = Uuid::new_v4();
+
+    let routes = [
+        (
+            format!("/api/v1/companies/{target_cid}/vouchers"),
+            draft_payload(),
+        ),
+        (
+            format!("/api/v1/companies/{target_cid}/vouchers/{vid}/post"),
+            "",
+        ),
+        (
+            format!("/api/v1/companies/{target_cid}/vouchers/{vid}/void"),
+            r#"{"reason":"mistake"}"#,
+        ),
+        (
+            format!("/api/v1/companies/{target_cid}/periods/2026/12/close"),
+            "",
+        ),
+        (
+            format!("/api/v1/companies/{target_cid}/periods/2026/12/reopen"),
+            r#"{"reason":"audit"}"#,
+        ),
+    ];
+
+    for token in ["tok-admin", "tok-outsider"] {
+        for (uri, body) in &routes {
+            let mut builder = Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header("authorization", format!("Bearer {token}"));
+            if !body.is_empty() {
+                builder = builder.header("content-type", "application/json");
+            }
+            let resp = app
+                .clone()
+                .oneshot(builder.body(Body::from((*body).to_owned())).expect("req"))
+                .await
+                .expect("resp");
+            assert_eq!(
+                resp.status(),
+                StatusCode::FORBIDDEN,
+                "token={token} uri={uri}"
+            );
+        }
     }
 }
