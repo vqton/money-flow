@@ -138,15 +138,35 @@ async fn main() -> Result<(), ServerError> {
         busy_timeout_ms: cfg.busy_timeout_ms,
     };
     let registry = RegistryStore::open(Path::new(&cfg.registry_db_path), &sqlite_cfg)?;
-    let _client_pool = ClientPool::new(Path::new(&cfg.client_db_dir), 32, sqlite_cfg)?;
+    let client_pool = Arc::new(ClientPool::new(
+        Path::new(&cfg.client_db_dir),
+        32,
+        sqlite_cfg,
+    )?);
     let auth_backend: Arc<dyn api::auth::AuthBackend> =
         Arc::new(RegistryAuthBackend::new(registry, cfg.session_ttl));
+    let clock: Arc<dyn app::ports::Clock> = Arc::new(SystemClock);
+    let gl_uow =
+        store_sqlite::gl::SqliteGlUnitOfWork::new(Arc::clone(&client_pool), Arc::clone(&clock));
+    let gl_service: Arc<dyn app::gl::GlUseCases> = Arc::new(app::gl::GlService::new(gl_uow, clock));
 
     let addr = cfg.socket_addr()?;
     let listener = TcpListener::bind(addr).await?;
     tracing::info!(%addr, "money-flow server listening");
-    axum::serve(listener, api::router_with_auth(auth_backend)).await?;
+    axum::serve(listener, api::router_with_gl(auth_backend, gl_service)).await?;
     Ok(())
+}
+
+struct SystemClock;
+
+impl app::ports::Clock for SystemClock {
+    fn now_rfc3339(&self) -> String {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        format!("{secs}")
+    }
 }
 
 #[cfg(test)]

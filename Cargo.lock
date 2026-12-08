@@ -15,6 +15,7 @@ dependencies = [
 name = "api"
 version = "0.1.0"
 dependencies = [
+ "app",
  "axum",
  "domain",
  "http-body-util",
@@ -849,6 +850,7 @@ name = "server"
 version = "0.1.0"
 dependencies = [
  "api",
+ "app",
  "axum",
  "domain",
  "sha2",

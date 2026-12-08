@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 api = { path = "../../crates/api" }
+app = { path = "../../crates/app" }
 axum.workspace = true
 domain = { path = "../../crates/domain" }
 sha2.workspace = true
