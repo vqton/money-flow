@@ -29,6 +29,10 @@
 | **BR-COMP-019** | **Luật Kế toán 88/2015/QH13** (Đ57–66) & **NĐ 174/2016/NĐ-CP** | `01/01/2017` | Luật KT 03/2003 | Kiểm soát tư cách hành nghề của kế toán viên, phân công phụ trách khách hàng, trách nhiệm ký/soát xét hồ sơ. | Công ty dịch vụ kế toán (đơn vị vận hành Money Flow). | Quản lý hồ sơ nhân sự phụ trách từng *client company*; tách bạch vai trò *Preparer* (nhân viên) và *Reviewer/Approver* (Kế toán trưởng/Giám đốc); ghi nhận dấu vết người lập & người duyệt. | Hợp đồng dịch vụ kế toán, phân công nhân sự phụ trách, chứng chỉ hành nghề, log phê duyệt chứng từ/BCTC. | `[VERIFY: NĐ xử phạt VPHC kế toán]` | **Verified**. |
 | **BR-COMP-020** | **Luật Phòng, chống rửa tiền 14/2022/QH15** (Đ4.2.d, 9.3.d, 24–26, 38) | `01/03/2023` | Luật PCRT 07/2012/QH13 | Nhận biết khách hàng (KYC), ban hành quy định nội bộ (Đ24), báo cáo **NHNN** giao dịch giá trị lớn (Đ25) & đáng ngờ (Đ26), lưu trữ **05 năm** (Đ38). | Công ty dịch vụ kế toán (đối tượng báo cáo theo Đ4.2.d). | Lưu trữ hồ sơ KYC khách hàng theo *company*; gắn cờ cảnh báo giao dịch bất thường; workflow báo cáo NHNN & lưu trữ 05 năm. | Hồ sơ KYC, quy định nội bộ PCRT, nhật ký rà soát & báo cáo gửi NHNN. | **NĐ 132/2026/NĐ-CP Đ3** *(bổ sung Mục 8 & **Đ35a** vào `NĐ 41/2018`: phạt cá nhân 8–50M, tổ chức gấp 2× theo `Đ6.2`; hành vi chưa quy định theo `NĐ 340/2025`)* | **Verified** (`Luật 14/2022`, `NĐ 132/2026 Đ35a`). |
 
+> **Related BRs (Authoritative Implementation & Test Targets):**
+> - `BR-COMP-002` ↔ `BR-NFR-001..009` ↔ `BR-PRAC-001..002`: `BR-COMP-002` is the statutory matrix summary; **authoritative for implementation & tests:** `BR-NFR-001..007` (TT 99 Đ28), `BR-NFR-009` (immutable `audit_logs`), `BR-PRAC-001` (`company_id` isolation) & `BR-PRAC-002` (`Maker != Checker`).
+> - `BR-COMP-006` & `BR-COMP-007` ↔ `BR-CASH-002`: **authoritative for implementation & tests** of the `≥ 5,000,000 VND` non-cash payment rule (single & same-day same-vendor aggregation) is **`BR-CASH-002`** (`04-module-cash.md`).
+
 ---
 
 ## (a) Change Calendar — 18 tháng tới (27/11/2026 – 27/05/2028)

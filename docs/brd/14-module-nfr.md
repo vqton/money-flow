@@ -20,12 +20,16 @@
 | **6. Connectivity (Khả năng kết nối)** | Hỗ trợ kết nối *on-demand* (HĐĐT, ngân hàng qua file) và hoạt động *offline-first* khi internet hạn chế. | `BR-NFR-006` |
 | **7. Upgradability (Khả năng nâng cấp)** | Hỗ trợ cập nhật quy định pháp luật, biểu mẫu, thuế suất mới mà không làm sai lệch dữ liệu lịch sử. | `BR-NFR-007` |
 
+> **Related BRs (`BR-NFR-001..007` ↔ `BR-COMP-002`):** `BR-COMP-002` (`01-legal-matrix.md`) summarizes Circular 99/2025 compliance; **authoritative for implementation & tests: `BR-NFR-001..007`** (except immutable append-only `audit_logs`, where `BR-NFR-003`/`004` defer to **`BR-NFR-009`**).
+
 ---
 
 ## 3. Security, Access Control & Data Protection
 
 - **Roles & Least Privilege (`BR-NFR-008`):** Phân quyền theo vai trò (*RBAC*) kết hợp danh sách `company_id` được giao; nhân viên chỉ thấy đúng ~10 *clients* phụ trách; *System Admin* không được xem dữ liệu lương/CCCD chi tiết hoặc hạch toán.
+  - *Related BRs:* ↔ `BR-PRAC-001`, `BR-PRAC-002`, `BR-COMP-002`. **Authoritative for implementation & tests: `BR-PRAC-001`** (tenant `company_id` isolation, `POC-03`) & **`BR-PRAC-002`** (`Maker != Checker`, [ADR-0006](../adr/0006-sod-approval-threshold.md)); `BR-NFR-008` covers RBAC & System Admin PII restriction.
 - **Immutable Audit Log (`BR-NFR-009`):** Nhật ký kiểm toán chỉ được phép ghi thêm (*append-only*), cấm sửa/xóa kể cả bởi *System Admin*.
+  - *Related BRs:* ↔ `BR-NFR-003`, `BR-NFR-004`, `BR-COMP-002`. **Authoritative for implementation & tests: `BR-NFR-009`** (`audit_logs` append-only invariant).
 - **E-Signature (`BR-NFR-010` — `Luật GDĐT 20/2023/QH15 Đ13, 21.2, 22–23`):** Hỗ trợ lưu metadata chữ ký số, chứng thư số, mã băm (*hash*) tài liệu đính kèm; khóa sửa chứng từ sau khi đã ký số; hệ thống lưu trữ, xử lý chứng thư điện tử đáp ứng an toàn thông tin mạng **tối thiểu cấp độ 3** (`Đ21.2`).
 - **Personal Data Duties, Cybersecurity & Encryption (`BR-NFR-011` — `Luật 91/2025`, `NĐ 356/2025 Đ5, Đ13`, `Luật 116/2025 Đ8, Đ25`):**
   - Mã hóa dữ liệu nhạy cảm (CCCD, tài khoản ngân hàng, lương) *at rest* và *in transit*.

@@ -119,8 +119,10 @@ flowchart LR
 
 - **BR-PRAC-001 (MUST):** Hệ thống **MUST** cô lập tuyệt đối dữ liệu theo `company_id`; nhân viên chỉ truy cập được đúng danh sách *clients* được phân công.
   - *AC (Negative):* **Given** Nhân viên A được gán *Clients 1–10*, **When** Nhân viên A gọi API/mở màn hình của *Client 11*, **Then** hệ thống từ chối (`403 Forbidden`) và ghi *Audit Log*.
+  - *Related BRs:* ↔ `BR-NFR-008`, `BR-COMP-002`. **Authoritative for implementation & tests: `BR-PRAC-001`** (tenant `company_id` isolation, `POC-03`).
 - **BR-PRAC-002 (MUST):** Quy trình *Maker-Checker* **MUST** chặn người lập (*Maker*) tự phê duyệt (*Checker*) trên cùng một *Work Queue Item*.
   - *AC (Negative):* **Given** Nhân viên A là *Maker* của tờ khai VAT tháng 11 *Client 1*, **When** Nhân viên A bấm *Approve (Checker)*, **Then** hệ thống từ chối (`SOD_VIOLATION`).
+  - *Related BRs:* ↔ `BR-NFR-008`, `BR-COMP-002`. **Authoritative for implementation & tests: `BR-PRAC-002`** (`Maker != Checker`, [ADR-0006](../adr/0006-sod-approval-threshold.md)).
 - **BR-PRAC-003 (MUST):** Khi thực hiện *Staff Offboarding*, quyền truy cập của nhân sự đó **MUST** bị thu hồi tức thì và có chức năng chuyển giao hàng loạt *clients* sang người mới.
   - *AC:* **Given** Nhân viên A nghỉ việc, **When** *Firm Owner* bấm *Offboard & Reassign to Nhân viên B*, **Then** Nhân viên A không thể đăng nhập/xem dữ liệu nữa, và Nhân viên B thấy đủ 10 *clients* trong *Deadline Calendar*.
 

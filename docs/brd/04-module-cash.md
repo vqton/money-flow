@@ -126,6 +126,7 @@ flowchart LR
   - *AC (Negative):* **Given** tồn quỹ tiền mặt VND ngày `2026-11-27` là `3,000,000 VND`, **When** kế toán *Post* Phiếu chi `3,500,000 VND` cùng ngày, **Then** hệ thống từ chối (`NEGATIVE_CASH_BALANCE`) và không ghi sổ.
 - **BR-CASH-002 (MUST):** Hệ thống **MUST** kiểm tra ngưỡng thanh toán không dùng tiền mặt `5,000,000 VND` (`NĐ 181/2025 Đ26`, `NĐ 320/2025`) gồm cả đơn lẻ, cộng gộp cùng ngày/cùng người bán, và cảnh báo điều chỉnh giảm VAT khi hợp đồng trả chậm quá hạn (`NĐ 144/2026 Đ4`).
   - *AC (Boundary):* **Given** 2 hóa đơn cùng NCC ngày `2026-11-27` trị giá `2,500,000 VND` và `2,500,000 VND` (tổng = `5,000,000 VND`), **When** kế toán chọn thanh toán bằng tiền mặt, **Then** hệ thống cảnh báo vượt ngưỡng và đánh dấu VAT không đủ điều kiện khấu trừ.
+  - *Related BRs:* ↔ `BR-COMP-006`, `BR-COMP-007`. **Authoritative for implementation & tests: `BR-CASH-002`** (`≥ 5M VND` non-cash payment check & same-day same-vendor aggregation).
 - **BR-CASH-003 (MUST):** Hệ thống **MUST** hỗ trợ import sao kê ngân hàng và gợi ý đối chiếu tự động theo số tiền & ngày giao dịch.
   - *AC:* **Given** file sao kê có dòng chi `11,000,000 VND` ngày `2026-11-25`, **When** import vào hệ thống, **Then** hệ thống tự động khớp với Ủy nhiệm chi `11,000,000 VND` ngày `2026-11-25` đang chờ đối chiếu.
 
