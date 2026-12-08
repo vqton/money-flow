@@ -1,0 +1,18 @@
+[package]
+name = "store-sqlite"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+app = { path = "../app" }
+domain = { path = "../domain" }
+rusqlite.workspace = true
+rust_decimal.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+testkit = { path = "../testkit" }

@@ -10,7 +10,9 @@ backups/
 backend/backups/
 
 # AI Agent metadata & indexing
-/.agents
+/.agents/*
+!/.agents/skills/
+/.agents/skills/rust-*
 /.codegraph
 
 # SQLite database & journal files

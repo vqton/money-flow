@@ -1,0 +1,50 @@
+//! SQLite persistence adapter (`rusqlite`, DB-per-client, single writer actor, embedded migrations).
+
+pub mod audit;
+pub mod backup;
+pub mod connection;
+pub mod gl;
+pub mod gl_trial_balance;
+pub mod migrate;
+pub mod pool;
+pub mod registry;
+pub mod writer;
+
+use thiserror::Error;
+
+/// Persistence adapter errors.
+#[derive(Debug, Error)]
+pub enum StoreError {
+    /// Underlying SQLite failure.
+    #[error("sqlite error: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+
+    /// Migration checksum mismatch on an already-applied version.
+    #[error("migration v{version} ({name}) checksum mismatch: expected {expected}, found {actual}")]
+    ChecksumMismatch {
+        /// Migration version number.
+        version: i64,
+        /// Migration name.
+        name: String,
+        /// Recorded SHA-256 checksum in `schema_version`.
+        expected: String,
+        /// Current SHA-256 checksum of embedded SQL.
+        actual: String,
+    },
+
+    /// Writer actor channel closed unexpectedly.
+    #[error("writer actor channel closed")]
+    WriterClosed,
+
+    /// Network share / UNC paths are forbidden for SQLite databases (`AGENTS.md` §4.9).
+    #[error("network share / UNC paths are forbidden for SQLite databases")]
+    NetworkPathForbidden,
+
+    /// Invalid tenant company UUID.
+    #[error("invalid company_id '{0}'")]
+    InvalidCompanyId(String),
+
+    /// SQLite `PRAGMA integrity_check` returned a non-ok result.
+    #[error("sqlite integrity_check failed: {0}")]
+    IntegrityCheckFailed(String),
+}

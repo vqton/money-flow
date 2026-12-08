@@ -1,11 +1,47 @@
-[package]
-name = "money-flow"
+[workspace]
+resolver = "3"
+members = [
+    "crates/domain",
+    "crates/app",
+    "crates/store-sqlite",
+    "crates/sync",
+    "crates/api",
+    "crates/testkit",
+    "apps/server",
+    "apps/tools",
+    "poc",
+]
+default-members = [
+    "crates/*",
+    "apps/*",
+]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 
-[dependencies]
-rust_decimal = "1"
+[workspace.dependencies]
+axum = "0.8"
+http-body-util = "0.1"
+rusqlite = { version = "0.43", features = ["bundled", "backup"] }
+rust_decimal = { version = "1", features = ["serde-with-str"] }
 serde = { version = "1", features = ["derive"] }
-uuid = { version = "1", features = ["v4"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync"] }
+tower = { version = "0.5", features = ["util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4", "serde"] }
 
+# Dev profile tuned for fast Windows PDB linking & low RAM usage.
+# Production [profile.release] defaults remain completely untouched.
+[profile.dev]
+debug = "line-tables-only"
+incremental = true
+
+[profile.dev.package."*"]
+debug = false

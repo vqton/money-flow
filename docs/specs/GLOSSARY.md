@@ -1,0 +1,19 @@
+# Vietnamese Accounting & System Glossary (`money-flow`)
+
+> **Rule:** Only terms, statutory references, and account codes explicitly present in `docs/brd/` and `docs/adr/` are listed below.
+
+| Term | Vietnamese / BRD Term | Definition in `money-flow` | Account Code(s) (if defined in BRD) | Source |
+|---|---|---|---|---|
+| **Accounting Regime** | *Chế độ kế toán* | Statutory chart of accounts & reporting ruleset per company fiscal year: **TT 99/2025/TT-BTC** (enterprise) or **TT 133/2016/TT-BTC** (SME). | TT 99 vs TT 133 | `03-module-gl.md` §1, §4 |
+| **Internal Accounting Policy** | *Quy chế hạch toán kế toán* | Mandatory internal document explaining necessity & legal responsibility when modifying/adding accounts under TT 99/2025. | Custom COA accounts | `TT 99/2025 Đ11.2`, `03-module-gl.md` §1, `16-audit-report.md` §2.6 |
+| **Functional Currency** | *Đơn vị tiền tệ trong kế toán* | Currency used for ledger bookkeeping (`VND` only in Phase 1 per ADR-0007). Statutory FS must always be presented in `VND`. | — | `TT 99/2025 Đ4–6`, [ADR-0007](../adr/0007-phase1-functional-currency.md) |
+| **Chart of Accounts (COA)** | *Hệ thống tài khoản* | Hierarchical account structure per regime; SME (`TT 133`) omits `621/622/627` and aggregates production costs into `154`, using `642` for G&A/selling. | `111`, `112`, `131`, `133`, `154`, `242`, `33311`, `3334`, `3335`, `334`, `338`, `4118`, `413`, `511`, `621/622/627`, `641/642`, `8211`, `8212` | `03-module-gl.md` §6, `09-module-pay.md` §6, `10-module-tax.md` §6, `16-audit-report.md` §1 |
+| **Non-Destructive Void** | *Hủy chứng từ (không xóa vật lý)* | Logical voiding (`status = 'VOIDED'`) recording server timestamp, actor, and reason; physical `DELETE` is prohibited. | — | `AGENTS.md` §4.3, `03-module-gl.md` §1 |
+| **Accounting Period Lock** | *Khóa kỳ kế toán* | Immutable lock (`is_closed = 1`) blocking `POST`/`VOID` in closed periods (`422 PERIOD_CLOSED`); reopen requires Chief Accountant + `audit_logs`. | — | `AGENTS.md` §4.5, `03-module-gl.md` §2–3 |
+| **Maker != Checker (SoD)** | *Phân tách nhiệm vụ* | Segregation of Duties invariant preventing the voucher creator (`Maker`) from approving/posting/voiding the same voucher (`Checker`). | — | `AGENTS.md` §3, [ADR-0006](../adr/0006-sod-approval-threshold.md) |
+| **Temporary vs. Permanent Diff** | *Chênh lệch tạm thời / vĩnh viễn* | Book-to-tax difference tracked in Non-deductible Expense Register (`CIT`) / Deferred Tax (`TK 243` / `347` / `8212`). | `243`, `347`, `8212` | `10-module-tax.md` §4, §6 |
+| **Non-Cash Payment Threshold** | *Ngưỡng thanh toán không dùng tiền mặt* | Invoices `≥ 5,000,000 VND` (VAT-inclusive, including same-day same-vendor aggregation) require non-cash proof for VAT deduction & CIT deductibility. | `112`, `133`, `331` | `NĐ 181/2025 Đ26`, `NĐ 320/2025`, `04-module-cash.md` §5 |
+| **Reference Level** | *Mức tham chiếu* | Government-set statutory base replacing *lương cơ sở* for BHXH (`20×` cap) and BHYT (`6%` max cap). | `338` | `Luật BHXH 41/2024 Đ31.1.đ`, `Luật BHYT 51/2024 Đ13` |
+| **`ACCEPTED` vs `POSTED_CENTRALLY`** | *Đồng bộ nháp vs Ghi sổ chính thức* | Offline sync `ACCEPTED` means the server Inbox validated and stored the draft command; GL impact & official voucher numbering occur only at `POSTED_CENTRALLY`. | — | [ADR-0009](../adr/0009-hybrid-architecture.md) §2.5 |
+| **Restore Epoch (`restore_epoch`)** | *Phiên bản khôi phục DB* | Monotonic per-client-DB counter incremented on single-DB restore; mismatch forces workstation full re-sync. | — | [ADR-0009](../adr/0009-hybrid-architecture.md) §3.3 |
+| **Tax Agent** | *Đại lý thuế* | Licensed enterprise (`≥ 2` full-time certified consultants) authorized to sign/file tax returns on behalf of clients. | — | `Luật 108/2025 Đ40.5`, [ADR-0005](../adr/0005-tax-agent-filing-signature.md) |

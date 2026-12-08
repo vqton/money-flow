@@ -4,41 +4,40 @@
 `money-flow` is an audit-grade double-entry accounting engine written in Rust (2024 edition) compliant with Vietnamese statutory accounting standards (Circular 99/2025/TT-BTC, Circular 91/2026/TT-BTC, Law 88/2015/QH13).  
 **Prime Directive**: Monetary amounts must strictly be `rust_decimal::Decimal` (never float); closed accounting periods are immutable; posted records are never physically deleted.
 
-## 2. Verified Commands
-Run all cargo commands against `backend/Cargo.toml` (root `Cargo.toml` is an unlinked placeholder):
+## 2. Verified Commands & Build Performance Rules
+Run all cargo commands against the root `Cargo.toml`:
 ```powershell
-# Run all tests (42 passing: 18 unit, 21 integration, 3 property suites) [EXECUTED]
-cargo test --manifest-path backend/Cargo.toml
+# Fast inner-loop during active edits (targeted crate only)
+cargo check -p domain -p app
+cargo test -p domain -p app
 
-# Unit tests only [EXECUTED]
-cargo test --manifest-path backend/Cargo.toml --lib
+# Final verification gate (run once at task completion, never concurrently)
+cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
 
-# API HTTP integration tests only [EXECUTED]
-cargo test --manifest-path backend/Cargo.toml --test api_tests
+# Production optimized binary build
+cargo build --release --workspace
 
-# Property-based fuzzing tests only (1,100 iterations) [EXECUTED]
-cargo test --manifest-path backend/Cargo.toml --test property_tests
-
-# Clippy linter with zero warnings tolerance [EXECUTED]
-cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings
-
-# Code formatting check [EXECUTED - flags unformatted lines; run cargo fmt to fix]
-cargo fmt --manifest-path backend/Cargo.toml --check
-
-# Production optimized binary build (3.47 MB target/release/backend.exe) [EXECUTED]
-cargo build --manifest-path backend/Cargo.toml --release
-
-# Run daemon on 127.0.0.1:3000 [NOT EXECUTED in automated runs]
-cargo run --manifest-path backend/Cargo.toml
+# Run server binary on 127.0.0.1:3000
+cargo run -p server
 ```
 
-## 3. Architecture Boundaries
-Strict layered clean architecture (`backend/src/`):
-* `models.rs` & `ledger.rs` (Domain Layer): Pure entities and invariant checks. **Must NEVER import** `axum`, `rusqlite`, or any I/O crate.
-* `closing.rs` (Application Workflow): Statutory 4-step closing engine. Relies on domain types and account balance maps; no direct database connection handles.
-* `db/` & `database.rs` (Persistence Layer): Decomposed SQLite repositories (`db/voucher_repo.rs`, `db/period_repo.rs`, `db/report_repo.rs`, `db/account_repo.rs`, `db/audit_repo.rs`, `db/disaster.rs`, `db/schema.rs`) managed by `LedgerRepository`, parameterized DDL/DML, transaction management, and audit logging.
-* `dto/` & `handlers/` (Interface Layer): Axum 0.8 routing, payload validation, status mapping, and OpenAPI specification decomposed into focused submodules under 500 lines. Imports domain, application, and persistence types.
-* `config.rs`: 12-factor environment configuration loader (`HOST`, `PORT`, `DATABASE_PATH`, `BACKUP_DIR`, `LOG_LEVEL`, `LOG_DIR`, `LOG_FORMAT`, `JWT_SECRET`, `FISCAL_YEAR_START_MONTH`).
+**Build Performance Rules (8 GB RAM / 4-Core Windows):**
+* **Never run concurrent Cargo builds:** Execute `cargo` commands sequentially in one shell call so `target/` lock contention never occurs.
+* **Target first, workspace last:** During iterative edits, run `cargo check -p <crate>` and `cargo test -p <crate>`; reserve `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` for the final completion gate.
+* **Avoid redundant passes:** Do not run `cargo check` right before `cargo clippy` (`clippy` already runs full type-checking), and never run `cargo clean` routinely.
+
+## 3. Target Architecture Boundaries
+> **Note:** This describes the **target hybrid workspace** ([ADR-0009](docs/adr/0009-hybrid-architecture.md), [ADR-0010](docs/adr/0010-workspace-layering-and-crate-boundaries.md), [STRUCTURE.md](docs/architecture/STRUCTURE.md)); domain modules are not implemented yet (clean restart from `docs/brd/`).
+
+Layered Cargo workspace (`crates/*`, `apps/*`, `migrations/{registry,client}`, `tests/*`):
+* **Domain Crate (`crates/domain`):** Pure entities, value objects (`Money`), and double-entry / invariant checks (`rust_decimal::Decimal`). **Must NEVER import** `axum`, `rusqlite`, `tokio`, `sqlx`, or any clock/I/O crate; receives time and voucher numbers via parameters/ports. BRD modules live as subfolders inside `domain/` and `app/`.
+* **Application Crate (`crates/app`):** Use-cases and port traits (`Clock`, `Sequencer`, `AuditSink`); depends only on `domain`.
+* **Persistence Crate (`crates/store-sqlite`):** `rusqlite` DB-per-client (`{CLIENT_DB_DIR}/{company_id}.db`) + `registry.db` managed by a single writer actor per client DB (`BEGIN IMMEDIATE`), separate readers, WAL, `synchronous=FULL`, `foreign_keys=ON`, Online Backup API / `VACUUM INTO`, embedded checksummed `/migrations`, and atomic `audit_logs`.
+* **Sync Crate (`crates/sync`):** Command-based Outbox/Inbox, UUID idempotency, conflict detection, and `restore_epoch` (`P8`).
+* **Interface Crate (`crates/api`):** Axum 0.8 routing, payload validation, `ApiError` status mapping, and server-side session extractors ([ADR-0003](docs/adr/0003-server-derived-identity.md)).
+* **Binaries & Dev (`apps/server`, `apps/tools`, `crates/testkit`):** Composition root (`config -> store -> app -> api`), CLI maintenance tools, and dev-only test harnesses.
 
 ### 3.1 SOLID Principles & Design Patterns
 This project follows SOLID (Martin, *Agile Software Development* 2002; *Clean Architecture* 2017) and named enterprise patterns (Fowler, *PoEAA* 2002; Evans, *DDD* 2003). Every contributor — human or AI — must respect these boundaries:
@@ -71,22 +70,26 @@ This project follows SOLID (Martin, *Agile Software Development* 2002; *Clean Ar
 
 ## 4. Financial Safety Rules (Non-Negotiable)
 1. **Zero-Float Guarantee**: Use `rust_decimal::Decimal` for all amounts and account balances. Never use `f32` or `f64`. Store in SQLite columns as `TEXT`.
-2. **Double-Entry Invariants (`backend/src/ledger.rs`)**: Every voucher must have $\ge 2$ lines, amounts $\ge 0$, no dual debit/credit on a single line, no zero lines (`debit == 0 && credit == 0`), and strict zero-sum equilibrium: $\sum \text{Debits} == \sum \text{Credits} > 0$. Never bypass `validate_voucher()`.
+2. **Double-Entry Invariants (`src/ledger.rs`)**: Every voucher must have $\ge 2$ lines, amounts $\ge 0$, no dual debit/credit on a single line, no zero lines (`debit == 0 && credit == 0`), and strict zero-sum equilibrium: $\sum \text{Debits} == \sum \text{Credits} > 0$. Never bypass `validate_voucher()`.
 3. **Non-Destructive Lifecycle**: Never physically `DELETE` vouchers or voucher lines. Voiding sets `status = 'VOIDED'`, records timestamp, actor, and reason.
 4. **Audit Trail**: Every state mutation (`CREATE_VOUCHER`, `VOID_VOUCHER`, `PERIOD_CLOSE`, `PERIOD_REOPEN`, `BACKUP`) must execute an atomic insert into `audit_logs` inside the same database transaction.
 5. **Period Lock Integrity**: Any attempt to post or void transactions within a closed period (`accounting_periods.is_closed == 1`) must fail with `422 Unprocessable Entity` (`PERIOD_CLOSED` / `CANNOT_VOID_IN_CLOSED_PERIOD`). Never weaken or bypass period lock checks.
+6. **DB-per-Client & Defense-in-Depth (`ADR-0005`):** Each client company uses an isolated SQLite file, AND every business table retains a `company_id` column as a second isolation layer.
+7. **Single Writer & `BEGIN IMMEDIATE`:** Only one writer thread/actor may write to a given client DB; all write transactions must use `BEGIN IMMEDIATE`. Never execute `VACUUM INTO` or `PRAGMA wal_checkpoint(TRUNCATE)` inside an active `BEGIN IMMEDIATE` transaction — run them on a dedicated non-transactional connection.
+8. **Server-Assigned Time & Gapless Voucher Numbers:** Audit timestamps and official voucher sequence numbers are assigned exclusively by the server inside the posting transaction; device clocks are never trusted.
+9. **No DB File Sync & No Network Shares:** Offline sync uses idempotent command Outbox/Inbox (UUID-keyed), never SQLite file sync or last-write-wins. Placing SQLite DBs on network shares (SMB/NFS) is strictly prohibited.
 
 ## 5. Security Rules
 * **Parameterized SQL Only**: Every SQL statement must use parameterized binding (`rusqlite::params![...]`). Never use string interpolation or `format!` for SQL.
 * **Secrets Management**: No API keys, passwords, or credentials in code, tests, or documentation.
-* **Explicit Auth Decision**: The API currently lacks authentication/RBAC middleware. Never add public endpoints without documenting an explicit auth requirement.
+* **Explicit Auth Design Constraint:** Per [ADR-0003](docs/adr/0003-server-derived-identity.md) and [ADR-0005](docs/adr/0009-hybrid-architecture.md), `created_by`/`actor` must be server-derived from verified server-side sessions in `registry.db` (Argon2id + session token), never client-supplied. Never add public endpoints without documenting an explicit auth requirement.
 * **Synthetic Test Data**: Fixtures and tests must use synthetic data only; never commit real customer, employee, or corporate accounting data.
 
 ## 6. Coding Conventions
 * **Style & Naming**: Format with `rustfmt`. Use `snake_case` for functions/modules, `PascalCase` for structs/enums.
 * **Documentation**: Provide `///` doc comments on all public structs, enums, errors, and public functions.
 * **Error Handling**: Use `thiserror::Error` for domain errors (`AccountingError`). Map all HTTP responses to structured JSON `ApiError` (`dto.rs`).
-* **Logging**: Use `tracing::info!`, `warn!`, `error!`. Do not use `println!` or `eprintln!` in `backend/src/` (except test helpers).
+* **Logging**: Use `tracing::info!`, `warn!`, `error!`. Do not use `println!` or `eprintln!` in `src/` (except test helpers).
 * **No Unjustified Panics**: Prohibit `unwrap()` and `expect()` in non-test application code unless provably unreachable and accompanied by an explanatory comment.
 * **Module Size Limits**: No single `.rs` source file should exceed **500 lines of production code** (excluding `#[cfg(test)]` blocks). When a module approaches this limit, decompose it into a directory module (`mod.rs` + focused submodules) in the same PR. Inline `#[cfg(test)]` blocks are exempt from the count but should follow their host module when it splits. *Rationale: McConnell, Code Complete 2e §24.2; El Emam et al. 2001 — file size is the strongest single predictor of fault-proneness.*
 
@@ -94,17 +97,19 @@ This project follows SOLID (Martin, *Agile Software Development* 2002; *Clean Ar
 * Every money calculation or invariant change requires a unit test in `--lib`.
 * Complex arithmetic (closing transfers, balances, trial balance) requires property-based fuzzing in `tests/property_tests.rs`.
 * Every new or modified HTTP route requires an integration test case in `tests/api_tests.rs`.
-* Always execute the full test suite (`cargo test --manifest-path backend/Cargo.toml`) before declaring work complete.
+* Always execute the full test suite (`cargo test`) before declaring work complete.
 
-## 8. Change Protocol
-1. **THINK**: Read relevant files, check existing invariants, and state a minimal plan.
-2. **DO**: Make the smallest targeted change that solves the issue. Do not refactor unrelated modules. Do not add external dependencies without explicit technical justification.
-3. **CHECK**: Run tests and clippy. Verify no regressions.
+## 8. Change Protocol (Principle → Skill: `THINK → DO → CHECK → DISTILL`)
+Follow [karpathy-guidelines](.agents/skills/karpathy-guidelines/SKILL.md) and route principles to matching skills in `.agents/skills/` (`rust-*`, `caveman-commit`, etc.) using **`THINK → DO → CHECK → DISTILL`**:
+1. **THINK (Think Before Coding):** Surface assumptions and ambiguities before editing; load matching skills; state a minimal plan and simpler alternatives if warranted.
+2. **DO (Simplicity & Surgical Changes):** Write the minimum code that solves the problem; touch only what the task requires; no speculative abstractions or unrequested refactors.
+3. **CHECK (Goal-Driven Execution):** Define verifiable success criteria, run targeted checks (`cargo check -p <crate>`, `cargo test -p <crate>`) first, then the final sequential gate (`cargo fmt --check`, `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`).
+4. **DISTILL:** Report only directly observed outputs/paths, update specs/docs when contracts change, and capture reusable lessons via `/learn`.
 
 ## 9. Do-Not-Touch / Caution List
-* `backend/migrations/20261119000000_init.sql`: Abandoned PostgreSQL draft. The live system uses programmatic SQLite initialization in `database.rs:init_schema()`. Do not base new schema work on this file.
+* **Schema & Migrations (`src/db/`):** Target SQLite schema initialization and SQL migrations live in `src/db/`.
 * `_verify/`: Untracked scratch validation workspace. Do not import or touch.
-* `target/` & `backend/target/`: Compiler output directories.
+* `target/`: Compiler output directory.
 * `.env*`: Local configuration files (never commit).
 
 ## 10. Known Gaps & Open Owner Questions
@@ -122,8 +127,8 @@ Before implementing solutions for these areas, ask the project owner:
 
 ## 12. Definition of Done
 A task is DONE only when:
-1. `cargo test --manifest-path backend/Cargo.toml` passes 100% (42/42 tests).
-2. `cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings` completes with 0 warnings.
+1. `cargo test` passes 100%.
+2. `cargo clippy --all-targets -- -D warnings` completes with 0 warnings.
 3. No unjustified `unwrap()`/`expect()` introduced.
 4. Double-entry invariants remain uncompromised.
 5. Documentation updated if public interfaces or configurations changed.
