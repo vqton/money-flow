@@ -22,3 +22,11 @@ http-body-util.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 tower.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_Security_Cryptography",
+  "Win32_System_Memory",
+  "Win32_System_Services",
+] }
