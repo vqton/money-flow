@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use crate::StoreError;
 use crate::audit::append_audit_in_tx;
+pub use crate::gl_trial_balance::{default_coa_seed, read_trial_balance};
 use crate::pool::ClientPool;
 
 /// SQLite-backed [`GlUnitOfWork`] executing each GL mutation inside `BEGIN IMMEDIATE`.

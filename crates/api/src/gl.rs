@@ -8,7 +8,7 @@ use app::gl::{
     VoucherOutput,
 };
 use axum::Json;
-use axum::extract::{FromRequestParts, Path, State};
+use axum::extract::{FromRequestParts, Path, Query, State};
 use axum::http::StatusCode;
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
@@ -27,6 +27,19 @@ pub struct GlState {
     pub auth: Arc<dyn AuthBackend>,
     /// General Ledger use-case facade.
     pub gl: Arc<dyn GlUseCases>,
+    /// Optional trial-balance read backend.
+    pub trial_balance: Option<Arc<dyn TrialBalanceBackend>>,
+}
+
+/// Read-only backend port for `GET /api/v1/companies/{id}/trial-balance`.
+pub trait TrialBalanceBackend: Send + Sync {
+    /// Returns the trial balance rows for `company_id` in `(year, month)`.
+    fn trial_balance(
+        &self,
+        company_id: CompanyId,
+        year: i32,
+        month: u8,
+    ) -> Result<Vec<domain::gl::trial_balance::TrialBalanceRow>, app::error::AppError>;
 }
 
 /// Extractor requiring a valid `Authorization: Bearer <token>` session under [`GlState`].
@@ -388,4 +401,51 @@ pub async fn reopen_period(
         },
     )?;
     Ok(Json(out.into()))
+}
+
+/// Query parameters for `GET /api/v1/companies/{id}/trial-balance`.
+#[derive(Debug, Deserialize)]
+pub struct TrialBalanceQuery {
+    /// Accounting period year.
+    pub year: i32,
+    /// Accounting period month (`1..=12`).
+    pub month: u8,
+}
+
+/// JSON DTO for a single trial balance row.
+#[derive(Debug, Serialize)]
+pub struct TrialBalanceRowDto {
+    /// Account code.
+    pub account_code: String,
+    /// Total debit turnover.
+    pub debit_total: Money,
+    /// Total credit turnover.
+    pub credit_total: Money,
+}
+
+/// `GET /api/v1/companies/{id}/trial-balance?year=YYYY&month=M`
+///
+/// # Errors
+///
+/// Returns [`ApiError`] on authentication, company membership, or storage failures.
+pub async fn get_trial_balance(
+    State(state): State<GlState>,
+    GlSession(_session): GlSession,
+    Path(company_id): Path<CompanyId>,
+    Query(query): Query<TrialBalanceQuery>,
+) -> Result<Json<Vec<TrialBalanceRowDto>>, ApiError> {
+    let backend = state
+        .trial_balance
+        .as_ref()
+        .ok_or_else(ApiError::internal)?;
+    let rows = backend.trial_balance(company_id, query.year, query.month)?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|r| TrialBalanceRowDto {
+                account_code: r.account_code,
+                debit_total: r.debit_total,
+                credit_total: r.credit_total,
+            })
+            .collect(),
+    ))
 }

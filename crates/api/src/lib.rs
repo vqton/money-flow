@@ -57,6 +57,23 @@ pub fn router_with_auth(auth: Arc<dyn AuthBackend>) -> Router {
 
 /// Builds the full Axum [`Router`] with `P1` auth/admin routes and `P2` GL routes.
 pub fn router_with_gl(auth: Arc<dyn AuthBackend>, gl: Arc<dyn GlUseCases>) -> Router {
+    build_gl_router(auth, gl, None)
+}
+
+/// Builds the full Axum [`Router`] with `P1` auth/admin routes, `P2` GL routes, and trial-balance reporting.
+pub fn router_with_gl_and_reports(
+    auth: Arc<dyn AuthBackend>,
+    gl: Arc<dyn GlUseCases>,
+    trial_balance: Arc<dyn gl::TrialBalanceBackend>,
+) -> Router {
+    build_gl_router(auth, gl, Some(trial_balance))
+}
+
+fn build_gl_router(
+    auth: Arc<dyn AuthBackend>,
+    gl: Arc<dyn GlUseCases>,
+    trial_balance: Option<Arc<dyn gl::TrialBalanceBackend>>,
+) -> Router {
     let gl_routes = Router::new()
         .route("/api/v1/companies/{id}/vouchers", post(gl::create_draft))
         .route(
@@ -75,9 +92,14 @@ pub fn router_with_gl(auth: Arc<dyn AuthBackend>, gl: Arc<dyn GlUseCases>) -> Ro
             "/api/v1/companies/{id}/periods/{y}/{m}/reopen",
             post(gl::reopen_period),
         )
+        .route(
+            "/api/v1/companies/{id}/trial-balance",
+            get(gl::get_trial_balance),
+        )
         .with_state(gl::GlState {
             auth: auth.clone(),
             gl,
+            trial_balance,
         });
 
     router_with_auth(auth).merge(gl_routes)

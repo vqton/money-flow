@@ -2,6 +2,7 @@
 
 pub mod account;
 pub mod period;
+pub mod trial_balance;
 
 use serde::{Deserialize, Serialize};
 
