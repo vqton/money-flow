@@ -48,7 +48,7 @@
 ## 5. Performance, Concurrency & Usability
 
 - **Performance & Volumes (`BR-NFR-015`):** Đáp ứng mượt mà cho công ty dịch vụ kế toán quản lý **50–200 *client companies*** trên một máy chủ *on-premise*; mỗi *client* có thể đạt **100,000+ dòng bút toán/năm**. Thời gian lập *Trial Balance* / BCTC 1 năm cho 1 *client* `< 5 giây`.
-- **Concurrency (`BR-NFR-016`):** Hỗ trợ **20–50 nhân viên** làm việc đồng thời trên mạng LAN nội bộ mà không xung đột khóa sổ hay sai lệch số dư.
+- **Concurrency (`BR-NFR-016`):** Thiết kế và nghiệm thu cho **20 nhân viên làm việc đồng thời** trên mạng LAN nội bộ mà không xung đột khóa sổ hay sai lệch số dư (khớp [ADR-0009](../adr/0009-hybrid-architecture.md)). `POC-02` đo thêm mức **50 nhân viên** làm chỉ số dự phòng (*headroom*, mang tính tham khảo — **không** phải cổng pass/fail trừ khi Vincent đặt ngưỡng riêng).
 - **Usability (`BR-NFR-017`):** Giao diện tối ưu cho kế toán viên xử lý ~10 *clients* (chuyển nhanh giữa các *clients* có nhãn màu/tên công ty rõ ràng để chống hạch toán nhầm; phím tắt nhập liệu nhanh tương đương MISA/Fast/Bravo).
 
 ---
