@@ -2,9 +2,12 @@
 
 pub mod auth;
 pub mod error;
+pub mod gl;
 pub mod health;
 
 use std::sync::Arc;
+
+use app::gl::GlUseCases;
 
 use axum::Router;
 use axum::extract::FromRequestParts;
@@ -50,4 +53,32 @@ pub fn router_with_auth(auth: Arc<dyn AuthBackend>) -> Router {
         .route("/api/v1/admin/users", post(auth::create_user))
         .route("/api/v1/admin/assignments", post(auth::assign_company))
         .with_state(auth)
+}
+
+/// Builds the full Axum [`Router`] with `P1` auth/admin routes and `P2` GL routes.
+pub fn router_with_gl(auth: Arc<dyn AuthBackend>, gl: Arc<dyn GlUseCases>) -> Router {
+    let gl_routes = Router::new()
+        .route("/api/v1/companies/{id}/vouchers", post(gl::create_draft))
+        .route(
+            "/api/v1/companies/{id}/vouchers/{vid}/post",
+            post(gl::post_voucher),
+        )
+        .route(
+            "/api/v1/companies/{id}/vouchers/{vid}/void",
+            post(gl::void_voucher),
+        )
+        .route(
+            "/api/v1/companies/{id}/periods/{y}/{m}/close",
+            post(gl::close_period),
+        )
+        .route(
+            "/api/v1/companies/{id}/periods/{y}/{m}/reopen",
+            post(gl::reopen_period),
+        )
+        .with_state(gl::GlState {
+            auth: auth.clone(),
+            gl,
+        });
+
+    router_with_auth(auth).merge(gl_routes)
 }

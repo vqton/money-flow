@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+app = { path = "../app" }
 axum.workspace = true
 domain = { path = "../domain" }
 serde.workspace = true

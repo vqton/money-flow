@@ -1,5 +1,6 @@
 //! Structured JSON `ApiError` translating [`domain::AccountingError`] to HTTP status codes.
 
+use app::AppError;
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -93,6 +94,31 @@ impl From<AccountingError> for ApiError {
                 code: "INVALID_VOUCHER",
                 message: err.to_string(),
             },
+        }
+    }
+}
+
+impl From<AppError> for ApiError {
+    fn from(err: AppError) -> Self {
+        match err {
+            AppError::Domain(inner) => inner.into(),
+            AppError::Forbidden(message) => Self::forbidden(message),
+            AppError::NotFound(message) => Self {
+                status: StatusCode::NOT_FOUND,
+                code: "NOT_FOUND",
+                message,
+            },
+            AppError::Conflict(message) => Self {
+                status: StatusCode::CONFLICT,
+                code: "CONFLICT",
+                message,
+            },
+            AppError::Validation(message) => Self {
+                status: StatusCode::BAD_REQUEST,
+                code: "VALIDATION_ERROR",
+                message,
+            },
+            AppError::Storage(_) => Self::internal(),
         }
     }
 }
