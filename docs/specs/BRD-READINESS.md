@@ -23,8 +23,8 @@
 | **CLOSE** (`12-module-close`) | 3 | 1 (`BR-CLOSE-003`) | 0 *(3 `[VERIFY]`)* | 0 | 3 | 0 | **Partial** | `BR-CLOSE-003` lacks AC; `BR-CLOSE-001` depends on `#2` (VND Phase 1). |
 | **PRAC** (`13-module-practice`) | 3 | 0 | 0 | 3 | 0 | 0 | **Ready** | `BR-PRAC-001..003` Ready (`BR-PRAC-003` & `BR-COMP-020` updated `2026-12-08` with `Luật 14/2022` + `NĐ 132/2026 Đ35a` + SBV reporting); `BR-PRAC-002` depends on `#1` (SoD). |
 | **NFR** (`14-module-nfr`) | 22 | 20 (`001..008`, `010..013`, `015..022`) | 9 (`014..022` operational) | 7 | 15 | 0 | **Partial** | 20/22 NFRs lack ACs; `BR-NFR-015/016` pending `POC-00..19` & `#5–#8`; `BR-NFR-011` needs `NĐ 330/2026` & `Luật 116/2025` alignment. |
-| **MIG** (`15-module-mig`) | 12 | 4 (`001`, `002`, `004`, `005`) | 7 (`006..012` operational) | 3 (`006`, `008`, `010`) | 8 | 0 *(1 Closed: `BR-MIG-003`)* | **Partial** | `BR-MIG-003` Closed (obsolete, `ASM-MIG-001`). `BR-MIG-006..012` added `2026-12-08` (mid-year cutover) with Given/When/Then ACs; `007`, `009`, `011`, `012` carry `Needs owner decision` items; `#4` Pilot pending. |
-| **TOTAL** | **91** | **52** | **22** | **24** | **66** | **0** *(+1 Closed)* | **Partial** | 0 modules fully `Ready` without spec-level AC authoring & owner confirmation. Check: 24 Ready + 66 Needs-clarification + 0 Blocked + 1 Closed = 91. |
+| **MIG** (`15-module-mig`) | 12 | 4 (`001`, `002`, `004`, `005`) | 7 (`006..012` operational) | 7 (`006..012`) | 4 | 0 *(1 Closed: `BR-MIG-003`)* | **Partial** | `BR-MIG-003` Closed (obsolete, `ASM-MIG-001`). `BR-MIG-006..012` Ready (`D16` locked `Q5–Q8` defaults); `001`, `002`, `004`, `005` need Given/When/Then ACs; `#4` Pilot roster pending. |
+| **TOTAL** | **91** | **52** | **22** | **28** | **62** | **0** *(+1 Closed)* | **Partial** | 0 modules fully `Ready` without spec-level AC authoring & owner confirmation. Check: 28 Ready + 62 Needs-clarification + 0 Blocked + 1 Closed = 91. |
 
 ---
 

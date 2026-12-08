@@ -161,4 +161,17 @@ Other audit corrections (e.g. TT 93/2026 mischaracterization in `16-audit-report
   1. Close `BR-MIG-003` (`TT 200 → TT 99` conversion) as **Closed – Out of scope (obsolete)** (`ASM-MIG-001`: clients still on `TT 200` must be cleaned up before import; pilot eligibility criterion).
   2. Add mid-year cutover requirements `BR-MIG-006..012` in `docs/brd/15-module-mig.md` (opening balances `2027-06-30`, YTD `2027-01..06`, legacy period close, tie-out, dry-run/atomic/idempotent `batch_id`, parallel run `11/05–25/06/2027`, cutover freeze + `Maker != Checker`), with open owner decisions logged in `docs/brd/open-items.md` §2 Q5–Q8.
 - **Affected Files:** `docs/brd/15-module-mig.md`, `docs/brd/16-audit-report.md`, `docs/brd/17-citation-audit-final.md`, `docs/brd/01-legal-matrix.md`, `docs/brd/03-module-gl.md`, `docs/brd/12-module-close.md`, `docs/brd/STATUS.md`, `docs/brd/id-map.csv`, `docs/brd/open-items.md`, `docs/specs/TRACEABILITY.csv`, `docs/specs/BRD-READINESS.md`, `docs/specs/BACKLOG.md`, `docs/specs/GLOSSARY.md`, `docs/specs/README.md`, `docs/ROADMAP.md`, `docs/pilot/PILOT_SELECTION.md`, `docs/adr/0008-pilot-client-selection.md`, `docs/CONFLICT_RESOLUTION.md`, `docs/decisions.md`.
+
+---
+
+## D16 — Lock mid-year cutover defaults (`BR-MIG-007/009/011/012`) & `POC-02` headroom
+
+- **Date:** `2026-12-08`
+- **Decision:** Lock the 5 operational defaults from `open-items.md` §2 (`Q5–Q8`) and `BR-NFR-016` / `POC-02`:
+  1. `BR-MIG-007`: Import `2027-01..06` YTD as **monthly period summaries** (balanced `Migration Voucher`s + `PAY`/`TAX` monthly/quarterly summaries); detailed legacy vouchers remain optional.
+  2. `BR-MIG-009`: Enforce strict **`0 VND` unexplained difference** (no tolerance threshold; any legacy rounding quirk is booked as an explicit rounding line in the `Migration Voucher`).
+  3. `BR-MIG-011`: **Never promote Rehearsal DB** to production; production DB receives only the final signed `batch_id` at `2027-06-30`.
+  4. `BR-MIG-012`: **No re-import after `2027-07` has posted entries**; late H1 documents go through `Late Cut-off Register` in `2027-07` keeping the original document date (and `KHBS` if tax returns change).
+  5. `BR-NFR-016` / `POC-02`: Keep **20 concurrent users** as the sole pass/fail gate; **50 users** stays informational headroom only.
+- **Affected Files:** `docs/brd/15-module-mig.md`, `docs/brd/14-module-nfr.md`, `docs/brd/open-items.md`, `docs/architecture/POC-PLAN.md`, `docs/specs/TRACEABILITY.csv`, `docs/specs/BRD-READINESS.md`, `docs/decisions.md`.
 - **Affected Files:** `docs/adr/0004-clean-restart.md`, `AGENTS.md`, `README.md`, `GEMINI.md`, `.env.example`, `DEVELOPER_GUIDELINES.md`, `docs/ROADMAP.md`, `Cargo.toml`, `src/**`, `docs/discovery/**`, `docs/CONFLICT_RESOLUTION.md`.

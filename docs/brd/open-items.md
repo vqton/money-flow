@@ -18,10 +18,7 @@
 2. **Đại lý thuế:** Công ty dịch vụ kế toán có thực hiện chức năng **Đại lý thuế** (ký trực tiếp trên tờ khai thay khách hàng) hay chỉ lập tờ khai để khách hàng tự ký nộp?
 3. **Ngưỡng phê duyệt trọng yếu (SoD):** Ngưỡng giá trị hoặc loại chứng từ nào bắt buộc phải qua **Chief Accountant** duyệt trước khi *Post*?
 4. **Phạm vi nghiệp vụ chi tiết:** Khách hàng có phát sinh ngoại tệ, nhiều kho/phương pháp tính giá xuất kho, phân bổ CCDC/TSCĐ, bảng lương BHXH, hay cổng tương tác gửi/duyệt chứng từ với khách hàng không?
-5. **`BR-MIG-007` — Mức chi tiết nạp lũy kế `2027-01..06` (`Needs owner decision`):** *Period summary* hàng tháng theo phân hệ (đề xuất) hay chứng từ chi tiết đầy đủ?
-6. **`BR-MIG-009` — Ngưỡng *Tie-out* (`Needs owner decision`):** Giữ `0 VND` không ngưỡng (khớp gate pilot) hay chấp nhận chênh lệch đã giải thích kèm biên bản ký?
-7. **`BR-MIG-011` — *Rehearsal DB* (`Needs owner decision`):** Có cho "thăng cấp" DB chạy song song thành DB production không (đề xuất: không, chỉ nạp chính thức tại `30/06/2027`)?
-8. **`BR-MIG-012` — Chứng từ chốt kỳ muộn (`Needs owner decision`):** Ngưỡng trọng yếu nào buộc nạp lại (*batch* mới) thay vì nhập ở kỳ `2027-07` giữ ngày chứng từ gốc?
+*(Các mục `Q5–Q8` về `BR-MIG-007/009/011/012` đã chốt ngày `2026-12-08` theo `D16` — xem §3 bên dưới.)*
 
 ---
 
@@ -30,3 +27,8 @@
 | ID | Nội dung | Ngày đóng | Lý do |
 |---|---|---|---|
 | `BR-MIG-003` | Chuyển đổi TT 200 → TT 99 (xung đột `Đ29` giữa `16-audit-report.md` và `17-citation-audit-final.md`) | `2026-12-08` | **Closed – Out of scope (obsolete)** (Vincent): Go-live `01/07/2027`; TT 99/2025 áp dụng từ đầu 2026 nên sổ *client* đã theo TT 99 hoặc TT 133; xem `ASM-MIG-001` trong [15-module-mig.md](15-module-mig.md). Xung đột `Đ29` không còn là mục mở. |
+| `BR-MIG-007` (`Q5`) | Mức chi tiết nạp lũy kế `2027-01..06` | `2026-12-08` | **Locked (`D16`):** Dùng *period summary* hàng tháng (*Migration Voucher*); chứng từ chi tiết là tùy chọn. |
+| `BR-MIG-009` (`Q6`) | Ngưỡng dung sai *Tie-out* | `2026-12-08` | **Locked (`D16`):** Giữ `0 VND` tuyệt đối (không ngưỡng); lệch làm tròn phải có dòng điều chỉnh tường minh trong *Migration Voucher*. |
+| `BR-MIG-011` (`Q7`) | Thăng cấp *Rehearsal DB* thành production | `2026-12-08` | **Locked (`D16`):** Không — DB production chỉ nhận duy nhất *batch* chính thức tại `30/06/2027`. |
+| `BR-MIG-012` (`Q8`) | Nạp lại vs *Late Cut-off Register* | `2026-12-08` | **Locked (`D16`):** Không nạp lại sau khi `2027-07` có phát sinh; đi qua *Late Cut-off Register* (+ `KHBS` nếu đổi tờ khai). |
+| `BR-NFR-016` / `POC-02` | Ngưỡng 50 người dùng đồng thời | `2026-12-08` | **Locked (`D16`):** Giữ `20` người dùng là cổng pass/fail duy nhất; `50` chỉ đo *headroom* tham khảo. |
