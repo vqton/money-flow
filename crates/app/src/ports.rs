@@ -33,3 +33,27 @@ pub trait AuditSink: Send + Sync {
         details: &str,
     ) -> Result<(), AccountingError>;
 }
+
+/// Result of extracting readable Markdown from an unstructured attachment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtractedDocument {
+    /// Clean Markdown text produced by the extractor.
+    pub markdown: String,
+    /// Extractor identifier (e.g. `"markitdown"`).
+    pub extractor: String,
+}
+
+/// Optional port for converting unstructured attachments (PDF/DOCX/XLSX/MSG) into Markdown.
+pub trait DocumentTextExtractor: Send + Sync {
+    /// Converts `bytes` (tagged with original `filename` for format detection) into Markdown.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::AppError::Validation`] if the filename/extension/size is invalid or
+    /// [`crate::AppError::Storage`] if the extractor backend is disabled or fails.
+    fn extract_markdown(
+        &self,
+        filename: &str,
+        bytes: &[u8],
+    ) -> Result<ExtractedDocument, crate::AppError>;
+}
