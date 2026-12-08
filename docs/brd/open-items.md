@@ -18,6 +18,10 @@
 2. **Đại lý thuế:** Công ty dịch vụ kế toán có thực hiện chức năng **Đại lý thuế** (ký trực tiếp trên tờ khai thay khách hàng) hay chỉ lập tờ khai để khách hàng tự ký nộp?
 3. **Ngưỡng phê duyệt trọng yếu (SoD):** Ngưỡng giá trị hoặc loại chứng từ nào bắt buộc phải qua **Chief Accountant** duyệt trước khi *Post*?
 4. **Phạm vi nghiệp vụ chi tiết:** Khách hàng có phát sinh ngoại tệ, nhiều kho/phương pháp tính giá xuất kho, phân bổ CCDC/TSCĐ, bảng lương BHXH, hay cổng tương tác gửi/duyệt chứng từ với khách hàng không?
+5. **`BR-MIG-007` — Mức chi tiết nạp lũy kế `2027-01..06` (`Needs owner decision`):** *Period summary* hàng tháng theo phân hệ (đề xuất) hay chứng từ chi tiết đầy đủ?
+6. **`BR-MIG-009` — Ngưỡng *Tie-out* (`Needs owner decision`):** Giữ `0 VND` không ngưỡng (khớp gate pilot) hay chấp nhận chênh lệch đã giải thích kèm biên bản ký?
+7. **`BR-MIG-011` — *Rehearsal DB* (`Needs owner decision`):** Có cho "thăng cấp" DB chạy song song thành DB production không (đề xuất: không, chỉ nạp chính thức tại `30/06/2027`)?
+8. **`BR-MIG-012` — Chứng từ chốt kỳ muộn (`Needs owner decision`):** Ngưỡng trọng yếu nào buộc nạp lại (*batch* mới) thay vì nhập ở kỳ `2027-07` giữ ngày chứng từ gốc?
 
 ---
 

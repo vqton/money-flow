@@ -105,4 +105,11 @@ OP-008,OP-008,new,open-items.md,Open question 1 - ngay Go-live
 OP-009,OP-009,new,open-items.md,Open question 2 - Dai ly thue
 OP-010,OP-010,new,open-items.md,Open question 3 - nguong phe duyet SoD
 OP-011,OP-011,new,open-items.md,Open question 4 - pham vi nghiep vu chi tiet
+BR-MIG-006,BR-MIG-006,new,15-module-mig.md,added 2026-12-08 - opening balances at 2027-06-30 snapshot
+BR-MIG-007,BR-MIG-007,new,15-module-mig.md,added 2026-12-08 - YTD 2027-01..06 import
+BR-MIG-008,BR-MIG-008,new,15-module-mig.md,added 2026-12-08 - legacy period handling
+BR-MIG-009,BR-MIG-009,new,15-module-mig.md,added 2026-12-08 - tie-out report per client
+BR-MIG-010,BR-MIG-010,new,15-module-mig.md,added 2026-12-08 - dry-run/rollback/idempotency
+BR-MIG-011,BR-MIG-011,new,15-module-mig.md,added 2026-12-08 - parallel run
+BR-MIG-012,BR-MIG-012,new,15-module-mig.md,added 2026-12-08 - cutover freeze and authorization
 (none),E-nnn,absent,,no E (edge case) IDs in repo or git history - nothing lost within repo scope; old map outside repo cannot be diffed

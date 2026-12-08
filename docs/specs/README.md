@@ -17,5 +17,5 @@ Every `SPEC-*` defines `TC-<MODULE>-nnn` cases mapped to `BR-*` and `INV-*`:
 - [TEMPLATE.md](TEMPLATE.md) — Mandatory 9-section spec template
 - [BACKLOG.md](BACKLOG.md) — Ordered spec backlog aligned with `ROADMAP.md`
 - [BRD-READINESS.md](BRD-READINESS.md) — BRD readiness review & gap counts
-- [TRACEABILITY.csv](TRACEABILITY.csv) — 84-row `BR-*` traceability matrix
+- [TRACEABILITY.csv](TRACEABILITY.csv) — 91-row `BR-*` traceability matrix
 - [GLOSSARY.md](GLOSSARY.md) — Vietnamese statutory accounting & system glossary

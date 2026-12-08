@@ -1,7 +1,7 @@
 # BRD Readiness Review (`2026-12-07`)
 
 > **Scope:** `docs/brd/00-context.md` through `17-citation-audit-final.md`, `open-items.md`, `STATUS.md`, `docs/decisions.md`.  
-> **Traceability Matrix:** [TRACEABILITY.csv](TRACEABILITY.csv) (**84 unique `BR-*` IDs**).  
+> **Traceability Matrix:** [TRACEABILITY.csv](TRACEABILITY.csv) (**91 unique `BR-*` IDs**).  
 > **Glossary:** [GLOSSARY.md](GLOSSARY.md).
 
 ---
@@ -23,21 +23,21 @@
 | **CLOSE** (`12-module-close`) | 3 | 1 (`BR-CLOSE-003`) | 0 *(3 `[VERIFY]`)* | 0 | 3 | 0 | **Partial** | `BR-CLOSE-003` lacks AC; `BR-CLOSE-001` depends on `#2` (VND Phase 1). |
 | **PRAC** (`13-module-practice`) | 3 | 0 | 0 *(2 `[VERIFY]`)* | 1 | 2 | 0 | **Partial** | `BR-PRAC-003` understates `Luật AML 14/2022` & omits `NĐ 132/2026 Đ35a`; `BR-PRAC-002` depends on `#1` (SoD). |
 | **NFR** (`14-module-nfr`) | 22 | 20 (`001..008`, `010..013`, `015..022`) | 9 (`014..022` operational) | 7 | 15 | 0 | **Partial** | 20/22 NFRs lack ACs; `BR-NFR-015/016` pending `POC-00..19` & `#5–#8`; `BR-NFR-011` needs `NĐ 330/2026` & `Luật 116/2025` alignment. |
-| **MIG** (`15-module-mig`) | 5 | 4 (`001`, `002`, `004`, `005`) | 0 | 0 | 4 | 0 *(1 Closed: `BR-MIG-003`)* | **Partial** | `BR-MIG-003` (TT 200→TT 99 conversion) **Closed – Out of scope (obsolete)** `2026-12-08` (`ASM-MIG-001`); no longer Blocked. `#4` Pilot pending. |
-| **TOTAL** | **84** | **52** | **15** | **20** | **63** | **0** *(+1 Closed)* | **Partial** | 0 modules fully `Ready` without spec-level AC authoring & owner confirmation. Check: 20 Ready + 63 Needs-clarification + 0 Blocked + 1 Closed = 84. |
+| **MIG** (`15-module-mig`) | 12 | 4 (`001`, `002`, `004`, `005`) | 7 (`006..012` operational) | 3 (`006`, `008`, `010`) | 8 | 0 *(1 Closed: `BR-MIG-003`)* | **Partial** | `BR-MIG-003` Closed (obsolete, `ASM-MIG-001`). `BR-MIG-006..012` added `2026-12-08` (mid-year cutover) with Given/When/Then ACs; `007`, `009`, `011`, `012` carry `Needs owner decision` items; `#4` Pilot pending. |
+| **TOTAL** | **91** | **52** | **22** | **23** | **67** | **0** *(+1 Closed)* | **Partial** | 0 modules fully `Ready` without spec-level AC authoring & owner confirmation. Check: 23 Ready + 67 Needs-clarification + 0 Blocked + 1 Closed = 91. |
 
 ---
 
 ## 2. Detailed Gap Analysis
 
-### 2.1 BRs Without Testable Acceptance Criteria (`52/84`)
+### 2.1 BRs Without Testable Acceptance Criteria (`52/91`)
 - `BR-COMP-001..020` (20): Compliance matrix rows cite statutes without Given/When/Then assertions.
 - `BR-NFR-001..008`, `BR-NFR-010..013`, `BR-NFR-015..022` (20): Only `BR-NFR-009` and `BR-NFR-014` have explicit ACs in `14-module-nfr.md`.
 - `BR-MIG-001`, `002`, `004`, `005` (4): `15-module-mig.md` states requirements without Given/When/Then ACs (`BR-MIG-003` Closed, AC not applicable).
 - Module gaps (8): `BR-AP-004`, `BR-CASH-004`, `BR-CLOSE-003`, `BR-COST-003`, `BR-FA-003`, `BR-FA-004`, `BR-INV-004`, `BR-TAX-003`.
 
 ### 2.2 BRs Without a Statutory Legal Source
-- Management / internal accounting rules (valid, but must be tagged `Internal/Management` rather than `[VERIFY]`): `BR-GL-003` (expense allocation), `BR-CASH-004` (loan interest day-count `365`), `BR-FA-003`, `BR-FA-004`, `BR-COST-001`, `BR-COST-002`, `BR-COST-003`, and operational NFRs `BR-NFR-014..022`.
+- Management / internal accounting rules (valid, but must be tagged `Internal/Management` rather than `[VERIFY]`): `BR-GL-003` (expense allocation), `BR-CASH-004` (loan interest day-count `365`), `BR-FA-003`, `BR-FA-004`, `BR-COST-001`, `BR-COST-002`, `BR-COST-003`, operational NFRs `BR-NFR-014..022`, and `BR-MIG-006..012` (mid-year cutover, tagged *operational requirement (no legal text)*).
 
 ### 2.3 Duplicated or Overlapping BRs
 1. `BR-NFR-001..007` (`TT 99/2025 Đ28`) overlap with `BR-COMP-002` (`TT 99 Đ28`) and `BR-NFR-009` (immutable audit log vs `BR-NFR-003/004`).
