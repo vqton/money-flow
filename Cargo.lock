@@ -923,7 +923,10 @@ dependencies = [
 name = "store-sqlite"
 version = "0.1.0"
 dependencies = [
+ "app",
+ "domain",
  "rusqlite",
+ "rust_decimal",
  "sha2",
  "tempfile",
  "testkit",

@@ -3,6 +3,7 @@
 pub mod audit;
 pub mod backup;
 pub mod connection;
+pub mod gl;
 pub mod migrate;
 pub mod pool;
 pub mod registry;
