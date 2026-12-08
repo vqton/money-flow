@@ -36,7 +36,6 @@ money-flow/
 ├── migrations/               # registry/, client/ (embedded & checksummed SQL)
 ├── tests/                    # accounting/, isolation/, sync/, crash/
 ├── poc/                      # POC-00..19 harnesses (see poc/README.md)
-├── rust-skills/              # Reusable 26-skill Rust library (see rust-skills/README.md)
 ├── docs/
 │   ├── README.md             # Master documentation index
 │   ├── BASELINE.md           # Current baseline & branch/tag inventory
