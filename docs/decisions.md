@@ -151,4 +151,14 @@ Other audit corrections (e.g. TT 93/2026 mischaracterization in `16-audit-report
 - **Date:** `2026-12-07`
 - **Decision:** Standardize target architecture as a Rust + Axum 0.8 + `rusqlite` DB-per-client (`{company_id}.db` + `registry.db`) hybrid modular monolith (`docs/adr/0009-hybrid-architecture.md`), replacing JWT (`ADR-0003` / `D1`) with Argon2id + server-side sessions in `registry.db`, adding single-writer `BEGIN IMMEDIATE`, `restore_epoch`, gapless server-assigned voucher numbering, encrypted offline drafts, and command-based Outbox/Inbox sync. *(Note: `0005-tax-agent-filing-signature.md` already uses prefix `0005`; `0009-hybrid-architecture.md` keeps the mandated name and may be renumbered to `0009` later.)*
 - **Affected Files:** `docs/adr/0009-hybrid-architecture.md`, `docs/adr/0003-server-derived-identity.md`, `AGENTS.md`, `.env.example`, `DEVELOPER_GUIDELINES.md`, `TESTING_STRATEGY.md`, `README.md`, `docs/architecture/STRUCTURE.md`, `docs/architecture/POC-PLAN.md`, `docs/ROADMAP.md`, `docs/OWNER_DECISIONS.md`, `docs/CONFLICT_RESOLUTION.md`.
+
+---
+
+## D15 — MIG scope: no TT 200 conversion; mid-year cutover
+
+- **Date:** `2026-12-08`
+- **Decision (Vincent):** Go-live is `2027-07-01` and `TT 99/2025/TT-BTC` has applied since the start of `2026`, so all client books are already under `TT 99/2025` or `TT 133/2016` at cutover.
+  1. Close `BR-MIG-003` (`TT 200 → TT 99` conversion) as **Closed – Out of scope (obsolete)** (`ASM-MIG-001`: clients still on `TT 200` must be cleaned up before import; pilot eligibility criterion).
+  2. Add mid-year cutover requirements `BR-MIG-006..012` in `docs/brd/15-module-mig.md` (opening balances `2027-06-30`, YTD `2027-01..06`, legacy period close, tie-out, dry-run/atomic/idempotent `batch_id`, parallel run `11/05–25/06/2027`, cutover freeze + `Maker != Checker`), with open owner decisions logged in `docs/brd/open-items.md` §2 Q5–Q8.
+- **Affected Files:** `docs/brd/15-module-mig.md`, `docs/brd/16-audit-report.md`, `docs/brd/17-citation-audit-final.md`, `docs/brd/01-legal-matrix.md`, `docs/brd/03-module-gl.md`, `docs/brd/12-module-close.md`, `docs/brd/STATUS.md`, `docs/brd/id-map.csv`, `docs/brd/open-items.md`, `docs/specs/TRACEABILITY.csv`, `docs/specs/BRD-READINESS.md`, `docs/specs/BACKLOG.md`, `docs/specs/GLOSSARY.md`, `docs/specs/README.md`, `docs/ROADMAP.md`, `docs/pilot/PILOT_SELECTION.md`, `docs/adr/0008-pilot-client-selection.md`, `docs/CONFLICT_RESOLUTION.md`, `docs/decisions.md`.
 - **Affected Files:** `docs/adr/0004-clean-restart.md`, `AGENTS.md`, `README.md`, `GEMINI.md`, `.env.example`, `DEVELOPER_GUIDELINES.md`, `docs/ROADMAP.md`, `Cargo.toml`, `src/**`, `docs/discovery/**`, `docs/CONFLICT_RESOLUTION.md`.
