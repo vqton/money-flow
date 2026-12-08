@@ -56,4 +56,8 @@ pub enum AccountingError {
     /// Requested period transition is a no-op (already in target state).
     #[error("accounting period is already in the requested state")]
     PeriodStateUnchanged,
+
+    /// Cash or bank outflow exceeds available balance and configured overdraft limit (`BR-CASH-001`).
+    #[error("negative cash balance on account {0}")]
+    NegativeCashBalance(String),
 }

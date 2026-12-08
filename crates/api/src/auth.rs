@@ -2,12 +2,14 @@
 
 use std::sync::Arc;
 
+use app::gl::ActorContext;
 use axum::Json;
 use axum::extract::{FromRequestParts, State};
-use axum::http::StatusCode;
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
-use domain::UserId;
+use axum::http::{HeaderMap, StatusCode};
+use domain::auth::Role;
+use domain::{CompanyId, UserId};
 use serde::{Deserialize, Serialize};
 
 use crate::ApiError;
@@ -45,6 +47,54 @@ pub trait AuthBackend: Send + Sync {
     /// Assigns a user's role for a tenant `company_id` (`SystemAdmin` only).
     fn assign_company(&self, user_id: UserId, company_id: &str, role: &str)
     -> Result<(), ApiError>;
+
+    /// Looks up a user's assigned RBAC [`Role`] for a tenant `company_id`, returning `None` if unassigned.
+    fn user_company_role(
+        &self,
+        user_id: UserId,
+        company_id: CompanyId,
+    ) -> Result<Option<Role>, ApiError>;
+}
+
+/// Extracts and verifies a `Bearer <token>` session from HTTP request headers.
+pub(crate) fn extract_bearer_session(
+    headers: &HeaderMap,
+    auth: &dyn AuthBackend,
+) -> Result<SessionContext, ApiError> {
+    let header = headers
+        .get(AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| ApiError::unauthorized("missing authorization header"))?;
+    let token = header
+        .strip_prefix("Bearer ")
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .ok_or_else(|| ApiError::unauthorized("invalid bearer token"))?;
+    auth.resolve_session(token)
+}
+
+/// Resolves a server-derived [`ActorContext`] for `company_id`, rejecting `SystemAdmin` and
+/// users not assigned to `company_id` with `403 Forbidden`.
+pub(crate) fn resolve_company_actor(
+    auth: &dyn AuthBackend,
+    session: &SessionContext,
+    company_id: CompanyId,
+) -> Result<ActorContext, ApiError> {
+    if session.is_system_admin {
+        return Err(ApiError::forbidden(
+            "system admin cannot access tenant accounting operations",
+        ));
+    }
+    match auth.user_company_role(session.user_id, company_id)? {
+        None | Some(Role::SystemAdmin) => {
+            Err(ApiError::forbidden("user is not assigned to this company"))
+        }
+        Some(role) => Ok(ActorContext {
+            company_id,
+            user_id: session.user_id,
+            role,
+        }),
+    }
 }
 
 /// Extractor requiring a valid `Authorization: Bearer <token>` session.
@@ -58,17 +108,7 @@ impl FromRequestParts<Arc<dyn AuthBackend>> for RequireSession {
         parts: &mut Parts,
         state: &Arc<dyn AuthBackend>,
     ) -> Result<Self, Self::Rejection> {
-        let header = parts
-            .headers
-            .get(AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .ok_or_else(|| ApiError::unauthorized("missing authorization header"))?;
-        let token = header
-            .strip_prefix("Bearer ")
-            .map(str::trim)
-            .filter(|t| !t.is_empty())
-            .ok_or_else(|| ApiError::unauthorized("invalid bearer token"))?;
-        let ctx = state.resolve_session(token)?;
+        let ctx = extract_bearer_session(&parts.headers, state.as_ref())?;
         Ok(Self(ctx))
     }
 }

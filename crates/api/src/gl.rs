@@ -3,22 +3,19 @@
 use std::sync::Arc;
 
 use app::gl::{
-    ActorContext, ClosePeriodInput, CreateDraftInput, CreateDraftLineInput, GlUseCases,
-    PeriodOutput, PostVoucherInput, ReopenPeriodInput, StoredVoucherLine, VoidVoucherInput,
-    VoucherOutput,
+    ClosePeriodInput, CreateDraftInput, CreateDraftLineInput, GlUseCases, PeriodOutput,
+    PostVoucherInput, ReopenPeriodInput, StoredVoucherLine, VoidVoucherInput, VoucherOutput,
 };
 use axum::Json;
 use axum::extract::{FromRequestParts, Path, Query, State};
 use axum::http::StatusCode;
-use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
-use domain::auth::Role;
 use domain::gl::VoucherStatus;
 use domain::{CompanyId, Money, UserId, VoucherId};
 use serde::{Deserialize, Serialize};
 
 use crate::ApiError;
-use crate::auth::{AuthBackend, SessionContext};
+use crate::auth::{AuthBackend, SessionContext, extract_bearer_session, resolve_company_actor};
 
 /// Shared state for GL HTTP routes.
 #[derive(Clone)]
@@ -53,31 +50,8 @@ impl FromRequestParts<GlState> for GlSession {
         parts: &mut Parts,
         state: &GlState,
     ) -> Result<Self, Self::Rejection> {
-        let header = parts
-            .headers
-            .get(AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .ok_or_else(|| ApiError::unauthorized("missing authorization header"))?;
-        let token = header
-            .strip_prefix("Bearer ")
-            .map(str::trim)
-            .filter(|t| !t.is_empty())
-            .ok_or_else(|| ApiError::unauthorized("invalid bearer token"))?;
-        let ctx = state.auth.resolve_session(token)?;
+        let ctx = extract_bearer_session(&parts.headers, state.auth.as_ref())?;
         Ok(Self(ctx))
-    }
-}
-
-fn actor_from_session(company_id: CompanyId, session: &SessionContext) -> ActorContext {
-    let role = if session.is_system_admin {
-        Role::SystemAdmin
-    } else {
-        Role::ChiefAccountant
-    };
-    ActorContext {
-        company_id,
-        user_id: session.user_id,
-        role,
     }
 }
 
@@ -284,6 +258,7 @@ pub async fn create_draft(
     Path(company_id): Path<CompanyId>,
     Json(req): Json<CreateDraftRequest>,
 ) -> Result<(StatusCode, Json<VoucherResponse>), ApiError> {
+    let actor = resolve_company_actor(state.auth.as_ref(), &session, company_id)?;
     let mut lines = Vec::with_capacity(req.lines.len());
     for line in req.lines {
         let debit = Money::parse_exact(&line.debit)?;
@@ -309,7 +284,6 @@ pub async fn create_draft(
         });
     }
 
-    let actor = actor_from_session(company_id, &session);
     let out = state.gl.create_draft(
         actor,
         CreateDraftInput {
@@ -334,7 +308,7 @@ pub async fn post_voucher(
     GlSession(session): GlSession,
     Path((company_id, voucher_id)): Path<(CompanyId, VoucherId)>,
 ) -> Result<Json<VoucherResponse>, ApiError> {
-    let actor = actor_from_session(company_id, &session);
+    let actor = resolve_company_actor(state.auth.as_ref(), &session, company_id)?;
     let out = state
         .gl
         .post_voucher(actor, PostVoucherInput { voucher_id })?;
@@ -352,7 +326,7 @@ pub async fn void_voucher(
     Path((company_id, voucher_id)): Path<(CompanyId, VoucherId)>,
     Json(req): Json<VoidVoucherRequest>,
 ) -> Result<Json<VoucherResponse>, ApiError> {
-    let actor = actor_from_session(company_id, &session);
+    let actor = resolve_company_actor(state.auth.as_ref(), &session, company_id)?;
     let out = state.gl.void_voucher(
         actor,
         VoidVoucherInput {
@@ -373,7 +347,7 @@ pub async fn close_period(
     GlSession(session): GlSession,
     Path((company_id, year, month)): Path<(CompanyId, i32, u8)>,
 ) -> Result<Json<PeriodResponse>, ApiError> {
-    let actor = actor_from_session(company_id, &session);
+    let actor = resolve_company_actor(state.auth.as_ref(), &session, company_id)?;
     let out = state
         .gl
         .close_period(actor, ClosePeriodInput { year, month })?;
@@ -391,7 +365,7 @@ pub async fn reopen_period(
     Path((company_id, year, month)): Path<(CompanyId, i32, u8)>,
     Json(req): Json<ReopenPeriodRequest>,
 ) -> Result<Json<PeriodResponse>, ApiError> {
-    let actor = actor_from_session(company_id, &session);
+    let actor = resolve_company_actor(state.auth.as_ref(), &session, company_id)?;
     let out = state.gl.reopen_period(
         actor,
         ReopenPeriodInput {
@@ -430,10 +404,11 @@ pub struct TrialBalanceRowDto {
 /// Returns [`ApiError`] on authentication, company membership, or storage failures.
 pub async fn get_trial_balance(
     State(state): State<GlState>,
-    GlSession(_session): GlSession,
+    GlSession(session): GlSession,
     Path(company_id): Path<CompanyId>,
     Query(query): Query<TrialBalanceQuery>,
 ) -> Result<Json<Vec<TrialBalanceRowDto>>, ApiError> {
+    let _actor = resolve_company_actor(state.auth.as_ref(), &session, company_id)?;
     let backend = state
         .trial_balance
         .as_ref()

@@ -1,11 +1,9 @@
-//! SQLite implementation of `app::gl::ports::{GlUnitOfWork, GlTx}` (`SPEC-GL-001`).
+//! Transaction-scoped SQLite implementation of `app::gl::ports::GlTx`.
 
 use std::sync::Arc;
 
 use app::error::AppError;
-use app::gl::ports::{
-    CompanyGlConfig, GlTx, GlUnitOfWork, StoredPeriod, StoredVoucher, StoredVoucherLine,
-};
+use app::gl::ports::{CompanyGlConfig, GlTx, StoredPeriod, StoredVoucher, StoredVoucherLine};
 use app::ports::Clock;
 use domain::gl::VoucherStatus;
 use domain::gl::account::AccountingRegime;
@@ -14,54 +12,11 @@ use domain::{CompanyId, Money, UserId, VoucherId};
 use rusqlite::{OptionalExtension, Transaction, params};
 use uuid::Uuid;
 
-use crate::StoreError;
 use crate::audit::append_audit_in_tx;
-pub use crate::gl_trial_balance::{default_coa_seed, read_trial_balance};
-use crate::pool::ClientPool;
 
-/// SQLite-backed [`GlUnitOfWork`] executing each GL mutation inside `BEGIN IMMEDIATE`.
-pub struct SqliteGlUnitOfWork {
-    pool: Arc<ClientPool>,
-    clock: Arc<dyn Clock>,
-}
-
-impl SqliteGlUnitOfWork {
-    /// Creates a [`SqliteGlUnitOfWork`] backed by `pool` and server `clock`.
-    #[must_use]
-    pub fn new(pool: Arc<ClientPool>, clock: Arc<dyn Clock>) -> Self {
-        Self { pool, clock }
-    }
-}
-
-impl GlUnitOfWork for SqliteGlUnitOfWork {
-    fn execute<T, F>(&self, company_id: CompanyId, f: F) -> Result<T, AppError>
-    where
-        F: FnOnce(&mut dyn GlTx) -> Result<T, AppError> + Send + 'static,
-        T: Send + 'static,
-    {
-        let writer = self
-            .pool
-            .writer(&company_id.0.to_string())
-            .map_err(|e| AppError::Storage(e.to_string()))?;
-        let clock = Arc::clone(&self.clock);
-
-        writer
-            .write_immediate(move |tx| {
-                let mut gl_tx = SqliteGlTx { tx, clock };
-                f(&mut gl_tx).map_err(|e| StoreError::ChecksumMismatch {
-                    version: -1,
-                    name: "app_error".to_owned(),
-                    expected: String::new(),
-                    actual: e.to_string(),
-                })
-            })
-            .map_err(|e| AppError::Storage(e.to_string()))
-    }
-}
-
-struct SqliteGlTx<'a> {
-    tx: &'a Transaction<'a>,
-    clock: Arc<dyn Clock>,
+pub(super) struct SqliteGlTx<'a> {
+    pub(super) tx: &'a Transaction<'a>,
+    pub(super) clock: Arc<dyn Clock>,
 }
 
 fn storage_err(err: impl std::fmt::Display) -> AppError {
@@ -503,44 +458,4 @@ impl GlTx for SqliteGlTx<'_> {
             .map_err(storage_err)?;
         Ok(())
     }
-}
-
-/// Seeds `company_gl_config` and initial COA `accounts` in `{company_id}.db`.
-pub fn seed_company_gl(
-    pool: &ClientPool,
-    company_id: CompanyId,
-    regime: AccountingRegime,
-    functional_currency: &str,
-    approval_threshold: Option<Money>,
-    accounts: &[(&str, &str, &str)],
-) -> Result<(), StoreError> {
-    let cid = company_id.0.to_string();
-    let regime_str = match regime {
-        AccountingRegime::Tt99_2025 => "TT99_2025",
-        AccountingRegime::Tt133_2016 => "TT133_2016",
-    }
-    .to_owned();
-    let currency = functional_currency.to_owned();
-    let thresh = approval_threshold.map(|m| m.to_string());
-    let owned_accounts: Vec<(String, String, String)> = accounts
-        .iter()
-        .map(|(c, n, nb)| ((*c).to_owned(), (*n).to_owned(), (*nb).to_owned()))
-        .collect();
-
-    let writer = pool.writer(&cid)?;
-    writer.write_immediate(move |tx| {
-        tx.execute(
-            "INSERT OR REPLACE INTO company_gl_config (company_id, regime, functional_currency, approval_threshold)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![cid, regime_str, currency, thresh],
-        )?;
-        for (code, name, nb) in owned_accounts {
-            tx.execute(
-                "INSERT OR IGNORE INTO accounts (company_id, code, name, normal_balance)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![cid, code, name, nb],
-            )?;
-        }
-        Ok(())
-    })
 }

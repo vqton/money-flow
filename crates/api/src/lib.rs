@@ -1,12 +1,14 @@
 //! HTTP interface crate: Axum router, DTOs, error mapping, and server-derived `Actor` extractor (`ADR-0003`).
 
 pub mod auth;
+pub mod cash;
 pub mod error;
 pub mod gl;
 pub mod health;
 
 use std::sync::Arc;
 
+use app::cash::CashUseCases;
 use app::gl::GlUseCases;
 
 use axum::Router;
@@ -67,6 +69,17 @@ pub fn router_with_gl_and_reports(
     trial_balance: Arc<dyn gl::TrialBalanceBackend>,
 ) -> Router {
     build_gl_router(auth, gl, Some(trial_balance))
+}
+
+/// Builds the full Axum [`Router`] with auth/admin, GL, trial-balance reporting, and Cash & Bank routes.
+pub fn router_with_gl_reports_and_cash(
+    auth: Arc<dyn AuthBackend>,
+    gl: Arc<dyn GlUseCases>,
+    trial_balance: Arc<dyn gl::TrialBalanceBackend>,
+    cash: Arc<dyn CashUseCases>,
+) -> Router {
+    let cash_routes = cash::cash_router(auth.clone(), cash);
+    build_gl_router(auth, gl, Some(trial_balance)).merge(cash_routes)
 }
 
 fn build_gl_router(

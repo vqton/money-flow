@@ -54,6 +54,22 @@ impl Role {
     }
 }
 
+impl std::str::FromStr for Role {
+    type Err = AccountingError;
+
+    fn from_str(raw: &str) -> Result<Self, Self::Err> {
+        match raw.trim() {
+            "FirmOwner" => Ok(Self::FirmOwner),
+            "ChiefAccountant" => Ok(Self::ChiefAccountant),
+            "ClientAccountant" => Ok(Self::ClientAccountant),
+            "JuniorDataEntry" => Ok(Self::JuniorDataEntry),
+            "SystemAdmin" => Ok(Self::SystemAdmin),
+            "Auditor" => Ok(Self::Auditor),
+            _ => Err(AccountingError::TenantMismatch),
+        }
+    }
+}
+
 /// Voucher lifecycle operation subject to `SoD` threshold checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VoucherOp {
@@ -89,4 +105,30 @@ pub fn validate_maker_checker(maker_id: UserId, checker_id: UserId) -> Result<()
         return Err(AccountingError::TenantMismatch);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn role_from_str_parses_all_variants_and_rejects_unknown() {
+        assert_eq!("FirmOwner".parse::<Role>(), Ok(Role::FirmOwner));
+        assert_eq!(
+            " ChiefAccountant ".parse::<Role>(),
+            Ok(Role::ChiefAccountant)
+        );
+        assert_eq!(
+            "ClientAccountant".parse::<Role>(),
+            Ok(Role::ClientAccountant)
+        );
+        assert_eq!("JuniorDataEntry".parse::<Role>(), Ok(Role::JuniorDataEntry));
+        assert_eq!("SystemAdmin".parse::<Role>(), Ok(Role::SystemAdmin));
+        assert_eq!("Auditor".parse::<Role>(), Ok(Role::Auditor));
+        assert_eq!(
+            "UnknownRole".parse::<Role>(),
+            Err(AccountingError::TenantMismatch)
+        );
+        assert_eq!("".parse::<Role>(), Err(AccountingError::TenantMismatch));
+    }
 }

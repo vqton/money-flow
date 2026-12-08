@@ -1,9 +1,11 @@
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use app::error::AppError;
 use app::gl::GlUseCases;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use domain::auth::Role;
 use domain::gl::trial_balance::TrialBalanceRow;
 use domain::{CompanyId, Money, UserId};
 use tower::ServiceExt;
@@ -13,7 +15,32 @@ use api::auth::{AuthBackend, SessionContext};
 use api::gl::TrialBalanceBackend;
 use api::router_with_gl_and_reports;
 
-struct StubAuth(SessionContext);
+#[derive(Default)]
+struct StubAuth {
+    sessions: Mutex<HashMap<String, SessionContext>>,
+    roles: Mutex<HashMap<(UserId, CompanyId), Role>>,
+}
+
+impl StubAuth {
+    fn seed_session(&self, token: &str, user_id: UserId, is_system_admin: bool) {
+        self.sessions.lock().expect("lock").insert(
+            token.to_owned(),
+            SessionContext {
+                session_id: format!("sess-{token}"),
+                user_id,
+                is_system_admin,
+            },
+        );
+    }
+
+    fn seed_company_role(&self, user_id: UserId, company_id: CompanyId, role: Role) {
+        self.roles
+            .lock()
+            .expect("lock")
+            .insert((user_id, company_id), role);
+    }
+}
+
 impl AuthBackend for StubAuth {
     fn login(
         &self,
@@ -22,8 +49,13 @@ impl AuthBackend for StubAuth {
     ) -> Result<(String, UserId, String), api::ApiError> {
         unimplemented!()
     }
-    fn resolve_session(&self, _token: &str) -> Result<SessionContext, api::ApiError> {
-        Ok(self.0.clone())
+    fn resolve_session(&self, token: &str) -> Result<SessionContext, api::ApiError> {
+        self.sessions
+            .lock()
+            .expect("lock")
+            .get(token)
+            .cloned()
+            .ok_or_else(|| api::ApiError::unauthorized("invalid session"))
     }
     fn revoke_session(&self, _token: &str) -> Result<(), api::ApiError> {
         unimplemented!()
@@ -43,6 +75,18 @@ impl AuthBackend for StubAuth {
         _role: &str,
     ) -> Result<(), api::ApiError> {
         unimplemented!()
+    }
+    fn user_company_role(
+        &self,
+        user_id: UserId,
+        company_id: CompanyId,
+    ) -> Result<Option<Role>, api::ApiError> {
+        Ok(self
+            .roles
+            .lock()
+            .expect("lock")
+            .get(&(user_id, company_id))
+            .copied())
     }
 }
 
@@ -107,11 +151,9 @@ impl TrialBalanceBackend for StubTrialBalance {
 async fn get_trial_balance_returns_200_with_rows() {
     let cid = CompanyId(Uuid::new_v4());
     let uid = UserId(Uuid::new_v4());
-    let auth = Arc::new(StubAuth(SessionContext {
-        session_id: "sess-1".to_owned(),
-        user_id: uid,
-        is_system_admin: false,
-    }));
+    let auth = Arc::new(StubAuth::default());
+    auth.seed_session("tok", uid, false);
+    auth.seed_company_role(uid, cid, Role::Auditor);
     let app = router_with_gl_and_reports(auth, Arc::new(StubGl), Arc::new(StubTrialBalance));
 
     let req = Request::builder()
@@ -126,4 +168,67 @@ async fn get_trial_balance_returns_200_with_rows() {
 
     let resp = app.oneshot(req).await.expect("resp");
     assert_eq!(resp.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn get_trial_balance_rejects_unauth_system_admin_and_unassigned() {
+    let cid = CompanyId(Uuid::new_v4());
+    let other_cid = CompanyId(Uuid::new_v4());
+    let admin_uid = UserId(Uuid::new_v4());
+    let outsider_uid = UserId(Uuid::new_v4());
+
+    let auth = Arc::new(StubAuth::default());
+    auth.seed_session("tok-admin", admin_uid, true);
+    auth.seed_company_role(admin_uid, cid, Role::ChiefAccountant);
+    auth.seed_session("tok-outsider", outsider_uid, false);
+    auth.seed_company_role(outsider_uid, other_cid, Role::ChiefAccountant);
+
+    let app = router_with_gl_and_reports(auth, Arc::new(StubGl), Arc::new(StubTrialBalance));
+    let uri = format!(
+        "/api/v1/companies/{}/trial-balance?year=2027&month=7",
+        cid.0
+    );
+
+    // Unauthenticated -> 401
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(&uri)
+                .body(Body::empty())
+                .expect("req"),
+        )
+        .await
+        .expect("resp");
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+
+    // SystemAdmin -> 403
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(&uri)
+                .header("Authorization", "Bearer tok-admin")
+                .body(Body::empty())
+                .expect("req"),
+        )
+        .await
+        .expect("resp");
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    // Unassigned user -> 403
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(&uri)
+                .header("Authorization", "Bearer tok-outsider")
+                .body(Body::empty())
+                .expect("req"),
+        )
+        .await
+        .expect("resp");
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
 }
