@@ -83,7 +83,7 @@ money-flow/
 | **10** | **CLOSE** | [12-module-close.md](../brd/12-module-close.md) | `domain/close` + `app/close` (`closing`, `reports`) | `P7` |
 | **11** | **PRACTICE** | [13-module-practice.md](../brd/13-module-practice.md) | `domain/practice` + `app/practice` (`firm`, `clients`, `aml`, `work_queue`) | `P1`, `P7` |
 | **12** | **NFR** | [14-module-nfr.md](../brd/14-module-nfr.md) | `store-sqlite`, `api`, `sync`, `apps/server` | `P1`, `P8` |
-| **13** | **MIG** | [15-module-mig.md](../brd/15-module-mig.md) | `domain/mig` + `app/mig` + `apps/tools` | `P9` |
+| **13** | **MIG** | [15-module-mig.md](../brd/15-module-mig.md) | `domain/mig` + `app/mig` + `apps/tools` *(mid-year cutover 30/06/2027, no TT 200 conversion, `ASM-MIG-001`)* | `P9` |
 
 ---
 

@@ -73,7 +73,7 @@ flowchart LR
 1. **Quản lý tải nhân sự & Phí dịch vụ (`BR-PRAC-001`):**
    - *Ví dụ:* Nhân viên A phụ trách 10 *clients*, tổng phí dịch vụ tháng = `10 × 5,000,000 = 50,000,000 VND`. Nếu phát sinh dịch vụ ngoài phạm vi (ví dụ: hoàn thuế GTGT, phí `15,000,000 VND`), hệ thống ghi nhận *Out-of-scope Fee* để *Firm Owner* theo dõi doanh thu thực tế theo từng *client*.
 2. **Cảnh báo Deadline Calendar (`BR-PRAC-002`):** Tổng hợp toàn bộ hạn nộp VAT, CIT, PIT, BCTC của tất cả *clients* trên một màn hình điều phối; tự động cảnh báo trước `7 / 3 / 1` ngày và tô đỏ nếu quá hạn.
-3. **AML Compliance & Reporting (`BR-PRAC-003` — `Luật Phòng, chống rửa tiền 14/2022/QH15 Điều 4.2.d, 9.3.d, 24–26, 38`):** Công ty kinh doanh dịch vụ kế toán là **đối tượng báo cáo**; hệ thống phải hỗ trợ lưu quy định nội bộ PCRT (Điều 24), hồ sơ KYC khách hàng (Điều 9.3.d), gắn cờ giao dịch giá trị lớn / giao dịch đáng ngờ để lập **báo cáo gửi Ngân hàng Nhà nước Việt Nam** (Điều 25–26), và lưu trữ tối thiểu **05 năm** (Điều 38).
+3. **AML Compliance & Reporting (`BR-PRAC-003` — `Luật Phòng, chống rửa tiền 14/2022/QH15 Điều 4.2.d, 9.3.d, 24–26, 38` & `NĐ 132/2026/NĐ-CP Điều 3 / Điều 35a`):** Công ty kinh doanh dịch vụ kế toán là **đối tượng báo cáo**; hệ thống phải hỗ trợ lưu quy định nội bộ PCRT (Điều 24), hồ sơ KYC & phân loại rủi ro khách hàng (Điều 9.3.d; `NĐ 132/2026 Đ35a.1`), gắn cờ giao dịch giá trị lớn / giao dịch đáng ngờ để lập **báo cáo gửi Ngân hàng Nhà nước Việt Nam (SBV)** (Điều 25–26; không báo cáo bị phạt theo `NĐ 132/2026 Đ35a.5`), giám sát giao dịch đặc biệt (`Đ35a.4`), và lưu trữ bảo mật tối thiểu **05 năm** (Điều 38; `Đ35a.2.c`). *(Lưu ý: phạt tổ chức gấp `02` lần mức phạt cá nhân theo `NĐ 132/2026 Đ2 / Đ6.2`.)*
 
 ---
 
@@ -119,8 +119,10 @@ flowchart LR
 
 - **BR-PRAC-001 (MUST):** Hệ thống **MUST** cô lập tuyệt đối dữ liệu theo `company_id`; nhân viên chỉ truy cập được đúng danh sách *clients* được phân công.
   - *AC (Negative):* **Given** Nhân viên A được gán *Clients 1–10*, **When** Nhân viên A gọi API/mở màn hình của *Client 11*, **Then** hệ thống từ chối (`403 Forbidden`) và ghi *Audit Log*.
+  - *Related BRs:* ↔ `BR-NFR-008`, `BR-COMP-002`. **Authoritative for implementation & tests: `BR-PRAC-001`** (tenant `company_id` isolation, `POC-03`).
 - **BR-PRAC-002 (MUST):** Quy trình *Maker-Checker* **MUST** chặn người lập (*Maker*) tự phê duyệt (*Checker*) trên cùng một *Work Queue Item*.
   - *AC (Negative):* **Given** Nhân viên A là *Maker* của tờ khai VAT tháng 11 *Client 1*, **When** Nhân viên A bấm *Approve (Checker)*, **Then** hệ thống từ chối (`SOD_VIOLATION`).
+  - *Related BRs:* ↔ `BR-NFR-008`, `BR-COMP-002`. **Authoritative for implementation & tests: `BR-PRAC-002`** (`Maker != Checker`, [ADR-0006](../adr/0006-sod-approval-threshold.md)).
 - **BR-PRAC-003 (MUST):** Khi thực hiện *Staff Offboarding*, quyền truy cập của nhân sự đó **MUST** bị thu hồi tức thì và có chức năng chuyển giao hàng loạt *clients* sang người mới.
   - *AC:* **Given** Nhân viên A nghỉ việc, **When** *Firm Owner* bấm *Offboard & Reassign to Nhân viên B*, **Then** Nhân viên A không thể đăng nhập/xem dữ liệu nữa, và Nhân viên B thấy đủ 10 *clients* trong *Deadline Calendar*.
 
@@ -128,5 +130,5 @@ flowchart LR
 
 ## 12. Open Questions & Verified Baseline
 
-- **Đã xác minh (`2026-12-07`):** **Luật Kế toán 88/2015/QH13 Điều 57–66** & **NĐ 174/2016/NĐ-CP** (điều kiện kinh doanh dịch vụ kế toán, tiêu chuẩn người hành nghề); **Luật Phòng, chống rửa tiền 14/2022/QH15 Điều 4.2.d, 9.3.d, 24–26, 38** (KYC, quy định nội bộ, báo cáo NHNN, lưu trữ 05 năm).
+- **Đã xác minh (`2026-12-07`):** **Luật Kế toán 88/2015/QH13 Điều 57–66** & **NĐ 174/2016/NĐ-CP** (điều kiện kinh doanh dịch vụ kế toán, tiêu chuẩn người hành nghề); **Luật Phòng, chống rửa tiền 14/2022/QH15 Điều 4.2.d, 9.3.d, 24–26, 38** (KYC, quy định nội bộ, báo cáo NHNN/SBV, lưu trữ 05 năm) & **NĐ 132/2026/NĐ-CP Điều 3 / Điều 35a** (bổ sung Mục 8 xử phạt VPHC về PCRT trong kinh doanh dịch vụ kế toán; tổ chức phạt gấp `02` lần cá nhân theo `Đ6.2`).
 - **Open Question:** Khi thực hiện *Exit Export* cho khách hàng rời đi, hệ thống có cần tự động khóa/lưu trữ (*Archive*) *tenant* đó ở chế độ *Read-only* vĩnh viễn để phục vụ thanh tra thuế sau này không?

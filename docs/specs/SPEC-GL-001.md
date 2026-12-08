@@ -13,7 +13,7 @@
   - **Voucher Lifecycle** (`DRAFT → POSTED → VOIDED`, non-destructive, `Maker != Checker` SoD), **Double-Entry Validation** (`Decimal`), **Gap-Free Server-Assigned Numbering**.
   - **Opening Balances**, **Trial Balance / Account Balances**, **Multi-Currency Transaction Columns** (`currency_code`, `orig_amount`, `fx_rate`, `amount_vnd`), and atomic **`audit_logs`**.
 - **Out of Scope:**
-  - Subledger operational workflows (`CASH` 5M check, `INV` costing, `AP`/`AR`, `FA`, `PAY`, `TAX` returns, `CLOSE` 4-step statutory FS, `MIG` `TT 200→99` conversion) — covered by their own specs (`BACKLOG.md`).
+  - Subledger operational workflows (`CASH` 5M check, `INV` costing, `AP`/`AR`, `FA`, `PAY`, `TAX` returns, `CLOSE` 4-step statutory FS, `MIG` mid-year cutover import) — covered by their own specs (`BACKLOG.md`).
   - Multi-entity group consolidation beyond intra-company branches (`03-module-gl.md` §1).
 - **BRD & Legal Sources (`TRACEABILITY.csv`):**
   - `BR-GL-001..004` (`docs/brd/03-module-gl.md`), `BR-COMP-001..003`, `BR-COMP-014`, `BR-COMP-018` (`docs/brd/01-legal-matrix.md`), `BR-NFR-001..004`, `BR-NFR-008..009`, `BR-NFR-020` (`docs/brd/14-module-nfr.md`), `docs/brd/02-foundation.md`.

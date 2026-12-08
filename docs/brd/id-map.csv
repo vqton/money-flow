@@ -80,7 +80,7 @@ BR-FA-003,BR-FA-003,same,08-module-fa.md,user decision - keep FA prefix
 BR-FA-004,BR-FA-004,same,08-module-fa.md,user decision - keep FA prefix
 BR-MIG-001,BR-MIG-001,same,15-module-mig.md,user decision - keep MIG prefix
 BR-MIG-002,BR-MIG-002,same,15-module-mig.md,user decision - keep MIG prefix
-BR-MIG-003,BR-MIG-003,same,15-module-mig.md,user decision - keep MIG prefix; referenced in 16/17 audit docs
+BR-MIG-003,BR-MIG-003,same,15-module-mig.md,user decision - keep MIG prefix; referenced in 16/17 audit docs; CLOSED 2026-12-08 as Out of scope (obsolete) - ID retained never reuse
 BR-MIG-004,BR-MIG-004,same,15-module-mig.md,user decision - keep MIG prefix
 BR-MIG-005,BR-MIG-005,same,15-module-mig.md,user decision - keep MIG prefix
 (none),BR-COA-nnn,reserved,,0 IDs currently - COA prefix empty
@@ -105,4 +105,11 @@ OP-008,OP-008,new,open-items.md,Open question 1 - ngay Go-live
 OP-009,OP-009,new,open-items.md,Open question 2 - Dai ly thue
 OP-010,OP-010,new,open-items.md,Open question 3 - nguong phe duyet SoD
 OP-011,OP-011,new,open-items.md,Open question 4 - pham vi nghiep vu chi tiet
+BR-MIG-006,BR-MIG-006,new,15-module-mig.md,added 2026-12-08 - opening balances at 2027-06-30 snapshot
+BR-MIG-007,BR-MIG-007,new,15-module-mig.md,added 2026-12-08 - YTD 2027-01..06 import
+BR-MIG-008,BR-MIG-008,new,15-module-mig.md,added 2026-12-08 - legacy period handling
+BR-MIG-009,BR-MIG-009,new,15-module-mig.md,added 2026-12-08 - tie-out report per client
+BR-MIG-010,BR-MIG-010,new,15-module-mig.md,added 2026-12-08 - dry-run/rollback/idempotency
+BR-MIG-011,BR-MIG-011,new,15-module-mig.md,added 2026-12-08 - parallel run
+BR-MIG-012,BR-MIG-012,new,15-module-mig.md,added 2026-12-08 - cutover freeze and authorization
 (none),E-nnn,absent,,no E (edge case) IDs in repo or git history - nothing lost within repo scope; old map outside repo cannot be diffed

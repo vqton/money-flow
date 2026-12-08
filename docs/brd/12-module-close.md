@@ -11,7 +11,7 @@
   - Đối chiếu phân hệ (*Reconciliations*: Cash, AP, AR, INV, FA, TAX vs. GL) & *Trial Balance*.
   - Khóa kỳ & Mở lại kỳ có kiểm soát (*Lock & Controlled Reopen*).
   - Bộ BCTC: **Statement of Financial Position** (Báo cáo tình hình tài chính / Bảng cân đối kế toán), **Income Statement**, **Cash Flow Statement** (Trực tiếp & Gián tiếp), **Notes** (Thuyết minh BCTC).
-  - Trình bày lại số liệu so sánh khi chuyển chế độ (*Comparatives Restated for the New Regime* — ví dụ TT 200/2014 → TT 99/2025).
+  - Trình bày lại số liệu so sánh khi chuyển chế độ (*Comparatives Restated for the New Regime* — ví dụ TT 133/2016 ↔ TT 99/2025; ví dụ TT 200/2014 → TT 99/2025 không còn áp dụng, xem `ASM-MIG-001`).
   - Chữ ký & Ngày phê duyệt (*Signatures & Approval Date*), theo dõi hạn nộp BCTC năm **90 ngày** (xác nhận theo loại hình doanh nghiệp `[VERIFY]`).
   - *Drill-down* từ mọi chỉ tiêu BCTC đến chứng từ gốc; *Formula Editor* có lịch sử phiên bản (*Version History*).
 - **Out of Scope:**
@@ -65,7 +65,7 @@ flowchart LR
 1. **Đánh giá lại FX cuối kỳ (`BR-CLOSE-001`):**
    - *Ví dụ:* Cuối năm `31/12/2026`, số dư TK tiền gửi USD là `10,000 USD` (giá trị ghi sổ = `250,000,000 VND`). Tỷ giá mua của ngân hàng thương mại tại `31/12/2026` = `25,300 VND/USD` → Giá trị đánh giá lại = `253,000,000 VND`. Chênh lệch lãi tỷ giá chưa thực hiện = `3,000,000 VND`.
    - *Tax vs. Accounting:* Ghi nhận lãi `3,000,000 VND` vào TK 413 và kết chuyển vào doanh thu tài chính (`515`) theo chế độ kế toán; khi tính CIT, loại trừ phần lãi/lỗ đánh giá lại chưa thực hiện của tiền/phải thu theo quy định thuế hiện hành `[VERIFY]`.
-2. **Trình bày lại số liệu so sánh (*Comparatives Restated*) (`BR-CLOSE-002`):** Khi *client* chuyển từ **TT 200/2014** sang **TT 99/2025** ở năm tài chính mới, cột "Số đầu năm / Năm trước" trên BCTC mới phải được ánh xạ (*reclassified*) theo cấu trúc chỉ tiêu của **TT 99/2025** kèm thuyết minh đối chiếu.
+2. **Trình bày lại số liệu so sánh (*Comparatives Restated*) (`BR-CLOSE-002`):** Khi *client* chuyển chế độ (TT 133/2016 ↔ TT 99/2025, `BR-MIG-004`) ở năm tài chính mới *(trường hợp TT 200/2014 → TT 99/2025 không còn áp dụng — `ASM-MIG-001`)*, cột "Số đầu năm / Năm trước" trên BCTC mới phải được ánh xạ (*reclassified*) theo cấu trúc chỉ tiêu của **TT 99/2025** kèm thuyết minh đối chiếu.
 3. **Hạn nộp BCTC năm 90 ngày (`BR-CLOSE-003` — `Luật Kế toán 88/2015/QH13 Điều 29.3`):** Với năm tài chính kết thúc `31/12/2026`, hạn nộp **90 ngày** là `31/03/2027` (hệ thống tự động tính & cảnh báo trước 15/7/1 ngày).
 
 ---

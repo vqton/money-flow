@@ -1,7 +1,7 @@
 # BRD Readiness Review (`2026-12-07`)
 
 > **Scope:** `docs/brd/00-context.md` through `17-citation-audit-final.md`, `open-items.md`, `STATUS.md`, `docs/decisions.md`.  
-> **Traceability Matrix:** [TRACEABILITY.csv](TRACEABILITY.csv) (**84 unique `BR-*` IDs**).  
+> **Traceability Matrix:** [TRACEABILITY.csv](TRACEABILITY.csv) (**91 unique `BR-*` IDs**).  
 > **Glossary:** [GLOSSARY.md](GLOSSARY.md).
 
 ---
@@ -21,23 +21,23 @@
 | **TAX** (`10-module-tax`) | 3 | 1 (`BR-TAX-003`) | 0 *(2 `[VERIFY]`)* | 1 | 2 | 0 | **Partial** | `BR-TAX-003` (CIT bands/1B exempt/30% cut) lacks explicit AC; blocked on Owner Decision `#3` (Tax-Agent signature). |
 | **COST** (`11-module-cost`) | 3 | 1 (`BR-COST-003`) | 2 (`001`, `002`) | 1 | 2 | 0 | **Partial** | `BR-COST-001..002` are management accounting rules; `BR-COST-003` lacks AC. |
 | **CLOSE** (`12-module-close`) | 3 | 1 (`BR-CLOSE-003`) | 0 *(3 `[VERIFY]`)* | 0 | 3 | 0 | **Partial** | `BR-CLOSE-003` lacks AC; `BR-CLOSE-001` depends on `#2` (VND Phase 1). |
-| **PRAC** (`13-module-practice`) | 3 | 0 | 0 *(2 `[VERIFY]`)* | 1 | 2 | 0 | **Partial** | `BR-PRAC-003` understates `Luật AML 14/2022` & omits `NĐ 132/2026 Đ35a`; `BR-PRAC-002` depends on `#1` (SoD). |
+| **PRAC** (`13-module-practice`) | 3 | 0 | 0 | 3 | 0 | 0 | **Ready** | `BR-PRAC-001..003` Ready (`BR-PRAC-003` & `BR-COMP-020` updated `2026-12-08` with `Luật 14/2022` + `NĐ 132/2026 Đ35a` + SBV reporting); `BR-PRAC-002` depends on `#1` (SoD). |
 | **NFR** (`14-module-nfr`) | 22 | 20 (`001..008`, `010..013`, `015..022`) | 9 (`014..022` operational) | 7 | 15 | 0 | **Partial** | 20/22 NFRs lack ACs; `BR-NFR-015/016` pending `POC-00..19` & `#5–#8`; `BR-NFR-011` needs `NĐ 330/2026` & `Luật 116/2025` alignment. |
-| **MIG** (`15-module-mig`) | 5 | 5 (`001..005`) | 0 *(2 `[VERIFY]`)* | 0 | 4 | 1 | **Blocked** | **CRITICAL:** `BR-MIG-003` blocked by `17-citation-audit-final.md` (`TT 99/2025 Đ29` wrong article for TT 200→99); `#4` Pilot pending. |
-| **TOTAL** | **84** | **53** | **15** | **20** | **63** | **1** | **Partial** | 0 modules fully `Ready` without spec-level AC authoring & owner confirmation. |
+| **MIG** (`15-module-mig`) | 12 | 4 (`001`, `002`, `004`, `005`) | 7 (`006..012` operational) | 7 (`006..012`) | 4 | 0 *(1 Closed: `BR-MIG-003`)* | **Partial** | `BR-MIG-003` Closed (obsolete, `ASM-MIG-001`). `BR-MIG-006..012` Ready (`D16` locked `Q5–Q8` defaults); `001`, `002`, `004`, `005` need Given/When/Then ACs; `#4` Pilot roster pending. |
+| **TOTAL** | **91** | **52** | **22** | **28** | **62** | **0** *(+1 Closed)* | **Partial** | 0 modules fully `Ready` without spec-level AC authoring & owner confirmation. Check: 28 Ready + 62 Needs-clarification + 0 Blocked + 1 Closed = 91. |
 
 ---
 
 ## 2. Detailed Gap Analysis
 
-### 2.1 BRs Without Testable Acceptance Criteria (`53/84`)
+### 2.1 BRs Without Testable Acceptance Criteria (`52/91`)
 - `BR-COMP-001..020` (20): Compliance matrix rows cite statutes without Given/When/Then assertions.
 - `BR-NFR-001..008`, `BR-NFR-010..013`, `BR-NFR-015..022` (20): Only `BR-NFR-009` and `BR-NFR-014` have explicit ACs in `14-module-nfr.md`.
-- `BR-MIG-001..005` (5): `15-module-mig.md` §11 states requirements without Given/When/Then ACs.
+- `BR-MIG-001`, `002`, `004`, `005` (4): `15-module-mig.md` states requirements without Given/When/Then ACs (`BR-MIG-003` Closed, AC not applicable).
 - Module gaps (8): `BR-AP-004`, `BR-CASH-004`, `BR-CLOSE-003`, `BR-COST-003`, `BR-FA-003`, `BR-FA-004`, `BR-INV-004`, `BR-TAX-003`.
 
 ### 2.2 BRs Without a Statutory Legal Source
-- Management / internal accounting rules (valid, but must be tagged `Internal/Management` rather than `[VERIFY]`): `BR-GL-003` (expense allocation), `BR-CASH-004` (loan interest day-count `365`), `BR-FA-003`, `BR-FA-004`, `BR-COST-001`, `BR-COST-002`, `BR-COST-003`, and operational NFRs `BR-NFR-014..022`.
+- Management / internal accounting rules (valid, but must be tagged `Internal/Management` rather than `[VERIFY]`): `BR-GL-003` (expense allocation), `BR-CASH-004` (loan interest day-count `365`), `BR-FA-003`, `BR-FA-004`, `BR-COST-001`, `BR-COST-002`, `BR-COST-003`, operational NFRs `BR-NFR-014..022`, and `BR-MIG-006..012` (mid-year cutover, tagged *operational requirement (no legal text)*).
 
 ### 2.3 Duplicated or Overlapping BRs
 1. `BR-NFR-001..007` (`TT 99/2025 Đ28`) overlap with `BR-COMP-002` (`TT 99 Đ28`) and `BR-NFR-009` (immutable audit log vs `BR-NFR-003/004`).
@@ -47,12 +47,12 @@
 5. `BR-COMP-014` (FX) overlaps with `BR-GL-002` and `BR-CLOSE-001`.
 
 ### 2.4 Contradictions Against Downloaded Legal Texts & Audit Reports
-1. **CRITICAL — `BR-MIG-003` (`TT 99/2025 Đ29` balance conversion):** `docs/brd/16-audit-report.md` §1 row 3 states `Đ29.1` specifies `138->2281`, `2413->2414`, `338->332`, `441/466->4118`, whereas `docs/brd/17-citation-audit-final.md` Table B line 47 flags `BR-MIG-003` as **`wrong article` (CRITICAL)**, stating `TT 99/2025 Đ29` has no conversion appendix and mapping must be custom-designed. **Resolution needed before `SPEC-MIG-001`:** Verify `TT 99/2025 Đ29` directly in `Official_text/01-accounting/TT-99-2025-TT-BTC_Che-do-ke-toan-DN.pdf` and design explicit mapping table.
-2. **AML Understatement (`BR-COMP-020` & `BR-PRAC-003`):** `13-module-practice.md` only flags suspicious items to Firm Owner, understating `Luật 14/2022/QH15 Đ4.2.d, 24–26, 38` (internal AML rules, SBV reporting, 5-year retention) and omitting `NĐ 132/2026/NĐ-CP Đ35a` (AML penalties in accounting services).
-3. **PIT Threshold Drift (`BR-COMP-008` / `09-module-pay.md`):** `TT 87/2026/TT-BTC Đ3` (`≤ 3,000,000 VND/month` dependant income) and `NĐ 253/2026/NĐ-CP` (`10%` casual withholding from `≥ 5,000,000 VND/time`) must be reflected in `PAY` date-effective config instead of legacy `1M`/`2M` assumptions.
-4. **Concurrency Target Mismatch (`BR-NFR-016` vs `ADR-0009`):** `BR-NFR-016` states `20–50` concurrent LAN users, while [ADR-0009](../adr/0009-hybrid-architecture.md) & `POC-01/02` target `20` concurrent users. Must align threshold during `P0` POC.
+1. ~~**CRITICAL — `BR-MIG-003` (`TT 99/2025 Đ29` balance conversion):** conflict between `16-audit-report.md` and `17-citation-audit-final.md`.~~ **Moot — closed `2026-12-08`:** `BR-MIG-003` is *Out of scope (obsolete)* (`ASM-MIG-001`); no `TT 200→99` conversion is built, so no `Đ29` verification or mapping table is required before `SPEC-MIG-001`.
+2. ~~**AML Understatement (`BR-COMP-020` & `BR-PRAC-003`):**~~ **Resolved `2026-12-08`:** Updated `BR-COMP-020` (`01-legal-matrix.md`) and `BR-PRAC-003` (`13-module-practice.md`) with SBV reporting duties (`Luật 14/2022 Đ25–26`) and `NĐ 132/2026 Đ3 / Đ35a` penalties (2× for organizations per `Đ6.2`).
+3. ~~**PIT Threshold Drift (`BR-COMP-008` / `09-module-pay.md`):**~~ **Resolved `2026-12-08`:** Verified against `Official_text/` and updated `BR-COMP-008` (`01-legal-matrix.md`) and `09-module-pay.md` (`BR-PAY-001`, §5, §12) with `TT 87/2026 Đ3.1` (`≤ 3,000,000 VND/month` dependant income) and `NĐ 253/2026 Đ50.2` (`10%` casual withholding from `≥ 5,000,000 VND/time`).
+4. ~~**Concurrency Target Mismatch (`BR-NFR-016` vs `ADR-0009`):**~~ **Resolved `2026-12-08`:** `BR-NFR-016` aligned to `20` concurrent users for design/acceptance; `POC-02` additionally measures `50` as informational headroom (not a pass/fail gate unless Vincent sets a threshold).
 5. **Attached Base Texts Resolved (`2026-12-07`):** `16/VBHN-BTC` (`2022_609 + 610_16-VBHN-BTC.pdf`, text-layer consolidating `TT 48/2019` + `TT 24/2022`) and `Luật BHYT 25/2008/QH12` (`.pdf` + `.doc`) are now attached in `Official_text/`, resolving the earlier `NOT FOUND` base-text gaps for `BR-AR-003`, `BR-INV-004`, and `BR-COMP-012`.
-6. **Repealed Statutes Guard (`BR-COMP-017`):** `Luật 116/2025/QH15 Đ44` repealed `Luật ATTTM 86/2015` and `Luật ANM 24/2018` effective `01/07/2026`; specs must cite `Luật 116/2025` + `NĐ 330/2026`.
+6. ~~**Repealed Statutes Guard (`BR-COMP-017`):**~~ **Resolved `2026-12-08`:** `BR-COMP-017` (`01-legal-matrix.md`) now cites `Luật 116/2025/QH15` + `NĐ 330/2026/NĐ-CP` and explicitly marks `Luật ATTTM 86/2015` & `Luật ANM 24/2018` as *repealed effective `01/07/2026` per `Luật 116/2025 Đ44.2`*.
 
 ### 2.5 Ambiguous Terms Requiring Glossary Entry
 See [GLOSSARY.md](GLOSSARY.md) (`Vốn chủ sở hữu` / `TK 4118`, `TK 154` vs `621/622/627`, `Chênh lệch tạm thời` vs `vĩnh viễn`, `Mức tham chiếu`, `ACCEPTED` vs `POSTED_CENTRALLY`, `restore_epoch`, `Maker != Checker`, `Quy chế hạch toán kế toán`).

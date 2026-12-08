@@ -19,7 +19,7 @@
 | **P6** | **Modules `TAX` / `PAY` (Parallel Statutory Track):** VAT `8%→10%`, CIT `15/17/20%`, `READY_TO_SIGN` XML, BHXH `41/2024` + PIT `109/2025` | `SPEC-TAX/PAY-001` (`29/03/2027`) | `05/04/2027 – 28/04/2027` | `P4` (parallel w/ `P5` tail) | `#3` (`< 01/03/2027`) | **Scheduled** |
 | **P7** | **Module `CLOSE` + `PRACTICE` Completion:** 4-step close, `B 01-DN`..`B 09-DN` (90-day), work queue, AML (`NĐ 132/2026 Đ35a`), offboarding | `SPEC-CLOSE/PRAC-001` (`22/04/2027`) | `29/04/2027 – 14/05/2027` | `P5`, `P6` | — | **Scheduled** |
 | **P8** | **E-Invoice (Online-Only) + Full Offline Sync:** `NĐ 254/2026`, `TT 91/2026`, Outbox/Inbox, `restore_epoch`, encrypted drafts | `SPEC-EINV/SYNC-001` (`08/05/2027`) | `15/05/2027 – 31/05/2027` | `P1`, `P4` | `#6` (`< POC-05`), `#8` (`< POC-07`), `#7` (`< P1`) | **Scheduled** |
-| **P9** | **Module `MIG`, Hardening, Backup/Restore Drill & Parallel Run / UAT:** `TT 200→99`, `NĐ 356/2025` & `Luật 116/2025`, `0 VND` tie-out | `SPEC-MIG-001` (`24/04/2027` — **BLOCKED** `BR-MIG-003`) | `01/05/2027 – 25/06/2027` (Go-Live `01/07/2027`) | `P6`, `P7`, `P8` | `#4` Pilot roster (`< 01/05/2027`, target `01/04`) | **Scheduled** |
+| **P9** | **Module `MIG`, Hardening, Backup/Restore Drill & Parallel Run / UAT:** mid-year cutover (opening balances `30/06/2027`, `ASM-MIG-001`), `NĐ 356/2025` & `Luật 116/2025`, `0 VND` tie-out | `SPEC-MIG-001` (`24/04/2027`) | `01/05/2027 – 25/06/2027` (Go-Live `01/07/2027`) | `P6`, `P7`, `P8` | `#4` Pilot roster (`< 01/05/2027`, target `01/04`) | **Scheduled** |
 
 ---
 

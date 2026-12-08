@@ -1,5 +1,7 @@
 # Independent Citation Audit — Final Consolidated Report
 
+> **Note (2026-12-08):** The `BR-MIG-003` / TT 99 `Đ29` "wrong article" finding below (and its conflict with `16-audit-report.md`) is moot — `BR-MIG-003` was closed as *Out of scope (obsolete)*; findings are kept unchanged for history.
+
 **Auditor:** Independent (did not author the BRD)
 **Date:** 2026-11-30
 **Scope:** All legal citations in `docs/brd/01-legal-matrix.md` + module documents, verified against the 45 files attached in `docs/brd/` (primary text only; briefings/PwC guides are not accepted as evidence).

@@ -31,6 +31,8 @@ Select **3 to 5 pilot client companies** satisfying **all four** cells across th
 
 *Minimum qualifying score:* **≥ 70 / 100**.
 
+*Eligibility gate (`ASM-MIG-001`):* a candidate's books must already be kept under `TT 99/2025` or `TT 133/2016`. A client still on `TT 200/2014` must be cleaned up before import and is not eligible until then.
+
 ---
 
 ## 3. Backward Schedule from `01/07/2027` Go-Live
@@ -38,7 +40,7 @@ Select **3 to 5 pilot client companies** satisfying **all four** cells across th
 | Target Date | Milestone | Owner | Exit Artifact |
 |---|---|---|---|
 | **`< 01/05/2027`** | Lock 3–5 anonymized pilot slots (`PILOT-01..05`) | Vincent | Signed offline pilot roster |
-| **`01/05/2027 – 10/05/2027`** | Extract & validate opening balances; execute `TT 200 → TT 99 Đ29.1` mapping (`MIG`) | Tech + *Client-facing Accountant* | Zero-imbalance opening trial balance |
+| **`01/05/2027 – 10/05/2027`** | Extract & validate opening balances; map legacy COA to `TT 99/2025` or `TT 133/2016` COA (`MIG`; source already on TT 99/TT 133 per `ASM-MIG-001`, no TT 200 conversion) | Tech + *Client-facing Accountant* | Zero-imbalance opening trial balance |
 | **`11/05/2027 – 20/06/2027`** | **Parallel Run (Month 05/2027 & partial 06/2027):** dual-entry in legacy + `money-flow` | *Client-facing Accountant* + *Chief Accountant* | Tie-out report per pilot |
 | **`21/06/2027 – 25/06/2027`** | **Go/No-Go Review** & UAT Sign-off | Vincent + *Chief Accountant* | UAT Sign-off (`15-module-mig.md` §11) |
 | **`30/06/2027`** | Freeze legacy entry, final cutover snapshot & backup | Tech / System Admin | Verified SQLite backup + SHA-256 |
