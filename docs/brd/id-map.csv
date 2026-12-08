@@ -80,7 +80,7 @@ BR-FA-003,BR-FA-003,same,08-module-fa.md,user decision - keep FA prefix
 BR-FA-004,BR-FA-004,same,08-module-fa.md,user decision - keep FA prefix
 BR-MIG-001,BR-MIG-001,same,15-module-mig.md,user decision - keep MIG prefix
 BR-MIG-002,BR-MIG-002,same,15-module-mig.md,user decision - keep MIG prefix
-BR-MIG-003,BR-MIG-003,same,15-module-mig.md,user decision - keep MIG prefix; referenced in 16/17 audit docs
+BR-MIG-003,BR-MIG-003,same,15-module-mig.md,user decision - keep MIG prefix; referenced in 16/17 audit docs; CLOSED 2026-12-08 as Out of scope (obsolete) - ID retained never reuse
 BR-MIG-004,BR-MIG-004,same,15-module-mig.md,user decision - keep MIG prefix
 BR-MIG-005,BR-MIG-005,same,15-module-mig.md,user decision - keep MIG prefix
 (none),BR-COA-nnn,reserved,,0 IDs currently - COA prefix empty

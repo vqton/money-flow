@@ -14,7 +14,7 @@
 1. **Anonymized Selection Framework:** Establish [PILOT_SELECTION.md](../pilot/PILOT_SELECTION.md) defining:
    - Weighted scoring criteria (Regime & Industry coverage, data cleanliness, transaction volume, client sponsor readiness, VAT/payroll complexity).
    - Mandatory **Regime × Industry matrix coverage** (minimum 1 `TT 99/2025` + 1 `TT 133/2016`; minimum 1 `Trading/INV` + 1 `Services/COST`).
-   - Backward milestone schedule from **`01/07/2027`** (selection lock `< 01/05/2027`, opening balance & `TT 200→99 Đ29.1` migration `05/2027`, parallel run `05–06/2027`, go/no-go gate `25/06/2027`).
+   - Backward milestone schedule from **`01/07/2027`** (selection lock `< 01/05/2027`, opening balance & legacy-COA mapping to `TT 99`/`TT 133` `05/2027` (no TT 200 conversion, `ASM-MIG-001`), parallel run `05–06/2027`, go/no-go gate `25/06/2027`).
    - Hard **Go/No-Go criteria** (`0 VND` trial-balance & subledger tie-out, zero P0/S1 defects, 100% `audit_logs` completeness, UAT sign-off).
 2. **Confidentiality:** Vincent records actual client-code mappings offline/securely; only anonymized slot IDs (`PILOT-01`..`PILOT-05`) are tracked in project docs.
 

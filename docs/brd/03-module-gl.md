@@ -10,7 +10,7 @@
   - *Accounting Currency* (VND hoặc ngoại tệ đủ điều kiện & quy đổi ra VND).
   - *Chart of Accounts (COA)* có kiểm soát tài khoản chi tiết/tùy chỉnh + lưu trữ **Quy chế/Chính sách kế toán nội bộ** (*Internal Accounting Policy Document*) theo yêu cầu của TT 99/2025 `[VERIFY]`.
   - *Analytic Dimensions* (khoản mục phí, bộ phận, hợp đồng, dự án, đối tượng).
-  - *Opening Balances* (số dư đầu kỳ & chuyển đổi từ TT 200/2014).
+  - *Opening Balances* (số dư đầu kỳ; không có chuyển đổi từ TT 200/2014 — `ASM-MIG-001`).
   - *Manual & Recurring Journals*, *Allocations* (phân bổ chi phí trả trước/chi phí chung).
   - *Branches & Intercompany Elimination* (hạch toán chi nhánh phụ thuộc/độc lập & loại trừ nội bộ).
   - *Error Correction after Posting* (điều chỉnh/hủy không xóa vật lý), *Numbering*, *Books* (Sổ cái, Nhật ký chung), *Closing Entries*.
@@ -137,5 +137,5 @@ flowchart LR
 
 ## 12. Open Questions & Verified Baseline
 
-- **Đã xác minh (`2026-12-07`):** **TT 99/2025/TT-BTC** Điều 11.2 (Quy chế hạch toán kế toán), Điều 17 (hệ thống BCTC `B 01-DN`..`B 09-DN`), Điều 5 (thay đổi đơn vị tiền tệ), Điều 29.1 (chuyển đổi số dư tài khoản); **Luật 67/2025/QH15** & **NĐ 320/2025/NĐ-CP** (chênh lệch tỷ giá).
+- **Đã xác minh (`2026-12-07`):** **TT 99/2025/TT-BTC** Điều 11.2 (Quy chế hạch toán kế toán), Điều 17 (hệ thống BCTC `B 01-DN`..`B 09-DN`), Điều 5 (thay đổi đơn vị tiền tệ), Điều 29.1 (chuyển đổi số dư tài khoản; không còn dùng cho `MIG` — `BR-MIG-003` Closed 2026-12-08); **Luật 67/2025/QH15** & **NĐ 320/2025/NĐ-CP** (chênh lệch tỷ giá).
 - **Open Question:** *Client company* có nhu cầu sử dụng **đồng tiền hạch toán là ngoại tệ** ngay trong Phase 1 hay chỉ hỗ trợ **VND** trước và mở rộng ở Phase 2?

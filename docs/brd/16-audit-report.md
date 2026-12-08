@@ -1,5 +1,7 @@
 # Independent Audit Report — BRD Legal Citation Verification
 
+> **Note (2026-12-08):** The `BR-MIG-003` / TT 99 `Đ29` finding below (and its conflict with `17-citation-audit-final.md`) is moot — `BR-MIG-003` was closed as *Out of scope (obsolete)*; findings are kept unchanged for history.
+
 **Auditor Role:** Independent Auditor (did not author the BRD)  
 **Audit Date:** `2026-12-07`  
 **Audit Scope:** All legal citations across `docs/brd/01-legal-matrix.md` through `docs/brd/15-module-mig.md` checked against the official texts in `docs/brd/Official_text/` (expanded in F1 on `2026-12-07` from 42 to **57 official texts/extracts + 1 local OCR reference**; see [INDEX.md](Official_text/INDEX.md) and [legal-impact-F1.md](legal-impact-F1.md)). Secondary consulting/law-firm notes and drafts in `_secondary-notes-and-drafts/` are excluded.

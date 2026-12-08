@@ -18,3 +18,11 @@
 2. **Đại lý thuế:** Công ty dịch vụ kế toán có thực hiện chức năng **Đại lý thuế** (ký trực tiếp trên tờ khai thay khách hàng) hay chỉ lập tờ khai để khách hàng tự ký nộp?
 3. **Ngưỡng phê duyệt trọng yếu (SoD):** Ngưỡng giá trị hoặc loại chứng từ nào bắt buộc phải qua **Chief Accountant** duyệt trước khi *Post*?
 4. **Phạm vi nghiệp vụ chi tiết:** Khách hàng có phát sinh ngoại tệ, nhiều kho/phương pháp tính giá xuất kho, phân bổ CCDC/TSCĐ, bảng lương BHXH, hay cổng tương tác gửi/duyệt chứng từ với khách hàng không?
+
+---
+
+## 3. Đã đóng (Closed Items)
+
+| ID | Nội dung | Ngày đóng | Lý do |
+|---|---|---|---|
+| `BR-MIG-003` | Chuyển đổi TT 200 → TT 99 (xung đột `Đ29` giữa `16-audit-report.md` và `17-citation-audit-final.md`) | `2026-12-08` | **Closed – Out of scope (obsolete)** (Vincent): Go-live `01/07/2027`; TT 99/2025 áp dụng từ đầu 2026 nên sổ *client* đã theo TT 99 hoặc TT 133; xem `ASM-MIG-001` trong [15-module-mig.md](15-module-mig.md). Xung đột `Đ29` không còn là mục mở. |

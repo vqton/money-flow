@@ -31,7 +31,7 @@ money-flow/
 │       ├── costing_budget/          # costing + budget
 │       ├── close_reports/           # reports + statutory 4-step close workflow
 │       ├── practice/                # firm_management + client_management (incl. work queue, AML, offboarding)
-│       └── migration/               # MIG (TT 200->99 Art. 29, opening balance, regime switch, exit export)
+│       └── migration/               # MIG (mid-year cutover: opening balance 30/06/2027, YTD import, tie-out, regime switch, exit export; no TT 200 conversion)
 ├── frontend/                        # React + TypeScript + Ant Design + TanStack Query (PWA default)
 ├── desktop/                         # Optional Tauri 2 + local SQLite shell (ONLY if Owner Decision #7 requires it)
 ├── migrations/
@@ -71,4 +71,4 @@ money-flow/
 | **10** | **CLOSE** | [12-module-close.md](../brd/12-module-close.md) | `modules/close_reports` (`reports`, `closing`) | 4-step closing, FX revaluation, 90-day statutory FS (`B 01-DN`..`B 09-DN`), period lock enforcement (`PERIOD_CLOSED` for stale sync commands) |
 | **11** | **PRACTICE** | [13-module-practice.md](../brd/13-module-practice.md) | `modules/practice` (`firm_management`, `client_management`) | Onboarding, fees, doc collection, deadline calendar, **work queue**, **Maker-Checker**, **AML (`Luật 14/2022` & `NĐ 132/2026 Đ35a`)**, **offboarding & exit export**; registry sync via outbox |
 | **12** | **NFR** | [14-module-nfr.md](../brd/14-module-nfr.md) | `infrastructure/{authentication, authorization, backup, logging, synchronization}` | Argon2id + sessions (`registry.db`), SoD (`ADR-0006`), immutable `audit_logs`, encrypted backups (`RPO 24h`/`RTO 4h`), offline draft encryption & remote wipe, `NĐ 356/2025` 2d/15d SLA, `Luật 116/2025` |
-| **13** | **MIG** | [15-module-mig.md](../brd/15-module-mig.md) | `modules/migration` *(new)* | Import/export, `TT 200→99 Đ29.1` conversion, regime switch, paper receipt cutoff (`NĐ 254 Đ44.2`), parallel run, `01/07/2027` cutover ([PILOT_SELECTION.md](../pilot/PILOT_SELECTION.md)) |
+| **13** | **MIG** | [15-module-mig.md](../brd/15-module-mig.md) | `modules/migration` *(new)* | Import/export, mid-year cutover (opening balances `30/06/2027`, YTD import, tie-out; no TT 200 conversion, `ASM-MIG-001`), regime switch, paper receipt cutoff (`NĐ 254 Đ44.2`), parallel run, `01/07/2027` cutover ([PILOT_SELECTION.md](../pilot/PILOT_SELECTION.md)) |
