@@ -36,6 +36,7 @@ tower = { version = "0.5", features = ["util"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4", "serde"] }
+windows-sys = "0.61"
 
 # Dev profile tuned for fast Windows PDB linking & low RAM usage.
 # Production [profile.release] defaults remain completely untouched.

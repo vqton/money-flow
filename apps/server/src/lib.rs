@@ -1,7 +1,9 @@
 //! Composition root library for the `money-flow` HTTP server (`apps/server`).
 
 pub mod auth_store;
+pub mod dpapi;
 pub mod markitdown;
+pub mod win_service;
 
 use std::env;
 use std::net::SocketAddr;

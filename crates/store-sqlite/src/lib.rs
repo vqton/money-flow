@@ -38,6 +38,10 @@ pub enum StoreError {
     #[error("writer actor channel closed")]
     WriterClosed,
 
+    /// Shared group `COMMIT` (or `BEGIN IMMEDIATE`) failed, so no write in the batch is durable.
+    #[error("group commit failed: {0}")]
+    GroupCommitFailed(String),
+
     /// Network share / UNC paths are forbidden for SQLite databases (`AGENTS.md` §4.9).
     #[error("network share / UNC paths are forbidden for SQLite databases")]
     NetworkPathForbidden,
