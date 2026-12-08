@@ -3,10 +3,10 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
 ## Operational Notes (Windows / PowerShell)
 - Execute `cargo` commands from the repository root (`cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`).
 - Toolchain binaries reside in `D:\rust\cargo\bin`.
-- Use `read_file` with explicit `StartLine`/`EndLine` ranges for targeted inspection, and `codegraph_explore` (passing `projectPath: "d:/money-flow"`) when `.codegraph/` is present (run `codegraph sync` after adding/moving files).
+- Use `read_file` with explicit `StartLine`/`EndLine` ranges for targeted inspection, and `codegraph_explore` (passing `projectPath: "d:/money-flow"`) when `.codegraph/` is present (always run `codegraph sync` after completing tasks).
 - Workspace skills live in `.agents/skills/` (including `caveman`, `caveman-commit`, `caveman-compress`, `karpathy-guidelines`, and `rust-*` — follow `karpathy-guidelines` as a core coding principle).
 - **Communication:** Always keep **caveman** (`full`) mode active in chat using [caveman](.agents/skills/caveman/SKILL.md), and always format commit messages using [caveman-commit](.agents/skills/caveman-commit/SKILL.md) (write normal prose inside code/docs/specs).
-- **Execution Loop (`Principle → Skill`):** Follow `PLAN → THINK → DO → CHECK → DISTILL` and **TDD (`Red → Green → Refactor`)** on every task:
+- **Execution Loop (`Principle → Skill`):** Follow `PLAN → THINK → DO → CHECK → DISTILL ➔ (DONE) ➔ EVOLVE` and **TDD (`Red → Green → Refactor`)** on every task:
   1. **PLAN:** State ordered steps and scope (backend API first, `frontend/` later).
   2. **THINK:** Inspect state/files, apply `karpathy-guidelines` + SOLID, and load matching skills in `.agents/skills/` (`rust-*`, `caveman-commit`, etc.) before editing.
   3. **DO:** Write failing test(s) first (**Red**), then make the smallest surgical change to pass (**Green**), then refactor.
