@@ -1,6 +1,7 @@
 //! Composition root library for the `money-flow` HTTP server (`apps/server`).
 
 pub mod auth_store;
+pub mod markitdown;
 
 use std::env;
 use std::net::SocketAddr;
@@ -23,6 +24,7 @@ use store_sqlite::registry::RegistryStore;
 use thiserror::Error;
 
 use crate::auth_store::RegistryAuthBackend;
+use crate::markitdown::{MarkitdownConfig, SubprocessMarkitdownExtractor};
 
 /// Startup and configuration errors for `apps/server`.
 #[derive(Debug, Error)]
@@ -67,6 +69,8 @@ pub struct ServerConfig {
     pub log_format: String,
     /// First month of the fiscal year in `1..=12` (`FISCAL_YEAR_START_MONTH`, default `1`).
     pub fiscal_year_start_month: u8,
+    /// Optional `markitdown` CLI sidecar configuration.
+    pub markitdown: MarkitdownConfig,
 }
 
 impl ServerConfig {
@@ -103,6 +107,17 @@ impl ServerConfig {
         let log_dir = get("LOG_DIR").unwrap_or_else(|| "./logs".to_owned());
         let log_format = get("LOG_FORMAT").unwrap_or_else(|| "pretty".to_owned());
         let fiscal_year_start_month = parse_lookup(&get, "FISCAL_YEAR_START_MONTH", 1_u8)?;
+        let markitdown_defaults = MarkitdownConfig::default();
+        let markitdown = MarkitdownConfig {
+            enabled: parse_lookup(&get, "MARKITDOWN_ENABLED", markitdown_defaults.enabled)?,
+            bin: get("MARKITDOWN_BIN").unwrap_or(markitdown_defaults.bin),
+            timeout_ms: parse_lookup(
+                &get,
+                "MARKITDOWN_TIMEOUT_MS",
+                markitdown_defaults.timeout_ms,
+            )?,
+            max_bytes: parse_lookup(&get, "MARKITDOWN_MAX_BYTES", markitdown_defaults.max_bytes)?,
+        };
 
         if !(1..=12).contains(&fiscal_year_start_month) {
             return Err(ServerError::Config(
@@ -124,6 +139,7 @@ impl ServerConfig {
             log_dir,
             log_format,
             fiscal_year_start_month,
+            markitdown,
         })
     }
 
@@ -213,11 +229,26 @@ impl api::gl::TrialBalanceBackend for SqliteTrialBalanceBackend {
     }
 }
 
-/// Builds the full Axum [`Router`] (auth, GL, trial balance, and Cash & Bank) from opened stores.
+/// Builds the full Axum [`Router`] (auth, GL, trial balance, Cash & Bank, and disabled document extractor) from opened stores.
 pub fn build_app_from_stores(
     registry: RegistryStore,
     client_pool: Arc<ClientPool>,
     session_ttl: u64,
+) -> Router {
+    build_app_from_stores_with_markitdown(
+        registry,
+        client_pool,
+        session_ttl,
+        MarkitdownConfig::default(),
+    )
+}
+
+/// Builds the full Axum [`Router`] with explicit [`MarkitdownConfig`].
+pub fn build_app_from_stores_with_markitdown(
+    registry: RegistryStore,
+    client_pool: Arc<ClientPool>,
+    session_ttl: u64,
+    markitdown_cfg: MarkitdownConfig,
 ) -> Router {
     let auth_backend: Arc<dyn api::auth::AuthBackend> =
         Arc::new(RegistryAuthBackend::new(registry, session_ttl));
@@ -228,8 +259,16 @@ pub fn build_app_from_stores(
         Arc::new(SqliteTrialBalanceBackend::new(Arc::clone(&client_pool)));
     let cash_uow = SqliteCashUnitOfWork::new(client_pool, Arc::clone(&clock));
     let cash_service: Arc<dyn CashUseCases> = Arc::new(CashService::new(cash_uow, clock));
+    let extractor: Arc<dyn app::ports::DocumentTextExtractor> =
+        Arc::new(SubprocessMarkitdownExtractor::new(markitdown_cfg));
 
-    api::router_with_gl_reports_and_cash(auth_backend, gl_service, trial_balance, cash_service)
+    api::router_with_gl_reports_cash_and_documents(
+        auth_backend,
+        gl_service,
+        trial_balance,
+        cash_service,
+        extractor,
+    )
 }
 
 /// Opens `RegistryStore` and `ClientPool` from `cfg` and returns the wired Axum [`Router`].
@@ -247,10 +286,11 @@ pub fn build_app_router(cfg: &ServerConfig) -> Result<Router, ServerError> {
         32,
         sqlite_cfg,
     )?);
-    Ok(build_app_from_stores(
+    Ok(build_app_from_stores_with_markitdown(
         registry,
         client_pool,
         cfg.session_ttl,
+        cfg.markitdown.clone(),
     ))
 }
 
