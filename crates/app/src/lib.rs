@@ -6,4 +6,4 @@ pub mod gl;
 pub mod ports;
 
 pub use error::AppError;
-pub use ports::{AuditSink, Clock, Sequencer};
+pub use ports::{AuditSink, Clock, DocumentTextExtractor, ExtractedDocument, Sequencer};

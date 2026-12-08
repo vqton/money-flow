@@ -2,6 +2,7 @@
 
 pub mod auth;
 pub mod cash;
+pub mod documents;
 pub mod error;
 pub mod gl;
 pub mod health;
@@ -80,6 +81,18 @@ pub fn router_with_gl_reports_and_cash(
 ) -> Router {
     let cash_routes = cash::cash_router(auth.clone(), cash);
     build_gl_router(auth, gl, Some(trial_balance)).merge(cash_routes)
+}
+
+/// Builds the full Axum [`Router`] with auth/admin, GL, reports, Cash & Bank, and document intake.
+pub fn router_with_gl_reports_cash_and_documents(
+    auth: Arc<dyn AuthBackend>,
+    gl: Arc<dyn GlUseCases>,
+    trial_balance: Arc<dyn gl::TrialBalanceBackend>,
+    cash: Arc<dyn CashUseCases>,
+    extractor: Arc<dyn app::ports::DocumentTextExtractor>,
+) -> Router {
+    let doc_routes = documents::documents_router(auth.clone(), extractor);
+    router_with_gl_reports_and_cash(auth, gl, trial_balance, cash).merge(doc_routes)
 }
 
 fn build_gl_router(

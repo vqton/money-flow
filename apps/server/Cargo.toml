@@ -11,6 +11,7 @@ axum.workspace = true
 domain = { path = "../../crates/domain" }
 sha2.workspace = true
 store-sqlite = { path = "../../crates/store-sqlite" }
+tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
@@ -20,5 +21,4 @@ uuid.workspace = true
 [dev-dependencies]
 http-body-util.workspace = true
 serde_json.workspace = true
-tempfile.workspace = true
 tower.workspace = true
