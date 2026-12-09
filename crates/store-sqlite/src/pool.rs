@@ -3,13 +3,12 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::Connection;
 use uuid::Uuid;
 
 use crate::StoreError;
-use crate::connection::{SqliteConfig, open_connection};
+use crate::connection::{SqliteConfig, open_connection, open_reader};
 use crate::migrate::{CLIENT_MIGRATIONS, run_migrations};
 use crate::writer::WriterActor;
 
@@ -105,11 +104,7 @@ impl ClientPool {
         drop(init_conn);
 
         let writer = Arc::new(WriterActor::spawn(db_path.clone(), self.cfg)?);
-        let rconn = Connection::open_with_flags(
-            &db_path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )?;
-        rconn.busy_timeout(Duration::from_millis(self.cfg.busy_timeout_ms))?;
+        let rconn = open_reader(&db_path, &self.cfg)?;
         let reader = Arc::new(Mutex::new(rconn));
 
         guard.order.push_back(uuid);

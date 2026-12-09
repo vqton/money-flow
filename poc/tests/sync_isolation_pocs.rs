@@ -1,8 +1,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
-use store_sqlite::connection::{SqliteConfig, open_connection};
+use rusqlite::{Connection, OptionalExtension, params};
+use store_sqlite::connection::{SqliteConfig, open_connection, open_reader};
 use store_sqlite::writer::WriterActor;
 use tempfile::tempdir;
 
@@ -28,14 +28,7 @@ async fn poc_02_mixed_load_across_50_client_dbs() {
                 Ok(())
             })
             .expect("seed");
-        let rconn = Connection::open_with_flags(
-            &p,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )
-        .expect("open reader");
-        rconn
-            .busy_timeout(std::time::Duration::from_millis(5_000))
-            .expect("busy timeout");
+        let rconn = open_reader(&p, &SqliteConfig::default()).expect("open reader");
         actors.push(actor);
         readers.push(Arc::new(Mutex::new(rconn)));
     }
