@@ -35,7 +35,7 @@ impl<R, A> Clone for SetupReportsState<R, A> {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 pub struct UpdateSettingsRequest {
     pub regime: String,
     pub costing_method: String,
@@ -43,7 +43,7 @@ pub struct UpdateSettingsRequest {
     pub fiscal_year_start_month: i64,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ts_rs::TS)]
 pub struct CompanySettingsDto {
     pub regime: &'static str,
     pub costing_method: &'static str,
@@ -73,25 +73,25 @@ impl From<CompanySettings> for CompanySettingsDto {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 pub struct OpeningBalanceLineDto {
     pub account_code: String,
     pub debit: String,
     pub credit: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 pub struct ImportOpeningBalancesRequest {
     pub cutover_date: String,
     pub lines: Vec<OpeningBalanceLineDto>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ts_rs::TS)]
 pub struct ImportOpeningBalancesResponse {
     pub total_tie_out: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ts_rs::TS)]
 pub struct B01DnDto {
     pub total_assets: String,
     pub total_liabilities_and_equity: String,
@@ -106,7 +106,7 @@ impl From<B01DnSummary> for B01DnDto {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ts_rs::TS)]
 pub struct B02DnDto {
     pub total_revenue: String,
     pub total_expense: String,

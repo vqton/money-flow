@@ -36,7 +36,7 @@ impl<R: ApRepo + Send + Sync + 'static, A: AuditSink + Send + Sync + 'static> Cl
 }
 
 /// Request to create a supplier.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 pub struct CreateSupplierRequest {
     pub tax_code: String,
     pub name: String,
@@ -47,7 +47,7 @@ pub struct CreateSupplierRequest {
 }
 
 /// Supplier response DTO.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ts_rs::TS)]
 pub struct SupplierDto {
     pub id: i64,
     pub tax_code: String,
@@ -71,7 +71,7 @@ impl From<Supplier> for SupplierDto {
 }
 
 /// Request to create a draft vendor bill.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 pub struct CreateBillRequest {
     pub supplier_id: i64,
     pub bill_no: String,
@@ -80,7 +80,7 @@ pub struct CreateBillRequest {
 }
 
 /// Request to post a vendor bill with 3-way match inputs.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 pub struct PostBillRequest {
     pub po_qty: String,
     pub gr_qty: String,
@@ -90,13 +90,13 @@ pub struct PostBillRequest {
 }
 
 /// Request to void a vendor bill.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 pub struct VoidBillRequest {
     pub reason: String,
 }
 
 /// Vendor bill response DTO.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ts_rs::TS)]
 pub struct VendorBillDto {
     pub id: i64,
     pub supplier_id: i64,
@@ -126,13 +126,13 @@ impl From<VendorBill> for VendorBillDto {
 }
 
 /// Aging query parameters.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 pub struct AgingQuery {
     pub as_of: String,
 }
 
 /// Aging row DTO.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ts_rs::TS)]
 pub struct ApAgingDto {
     pub supplier_id: i64,
     pub bill_id: i64,

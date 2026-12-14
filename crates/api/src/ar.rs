@@ -37,7 +37,7 @@ impl<R: ArRepo + Send + Sync + 'static, A: AuditSink + Send + Sync + 'static> Cl
 }
 
 /// Request to create a customer.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 pub struct CreateCustomerRequest {
     pub tax_code: String,
     pub name: String,
@@ -46,7 +46,7 @@ pub struct CreateCustomerRequest {
 }
 
 /// Customer response DTO.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ts_rs::TS)]
 pub struct CustomerDto {
     pub id: i64,
     pub tax_code: String,
@@ -70,7 +70,7 @@ impl From<Customer> for CustomerDto {
 }
 
 /// Request to create a draft sales invoice.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 pub struct CreateInvoiceRequest {
     pub customer_id: i64,
     pub invoice_no: String,
@@ -81,13 +81,13 @@ pub struct CreateInvoiceRequest {
 }
 
 /// Request to void a sales invoice.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 pub struct VoidInvoiceRequest {
     pub reason: String,
 }
 
 /// Sales invoice response DTO.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ts_rs::TS)]
 pub struct SalesInvoiceDto {
     pub id: i64,
     pub customer_id: i64,
@@ -122,13 +122,13 @@ impl From<SalesInvoice> for SalesInvoiceDto {
 }
 
 /// Aging query parameters.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 pub struct ArAgingQuery {
     pub as_of: String,
 }
 
 /// Aging row DTO.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ts_rs::TS)]
 pub struct ArAgingDto {
     pub customer_id: i64,
     pub invoice_id: i64,
