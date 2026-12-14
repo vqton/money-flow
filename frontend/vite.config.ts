@@ -12,6 +12,9 @@ export default defineConfig({
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
       },
+      devOptions: {
+        enabled: true,
+      },
       manifest: {
         name: 'money-flow',
         short_name: 'money-flow',
@@ -19,6 +22,10 @@ export default defineConfig({
         display: 'standalone',
         theme_color: '#0f172a',
         background_color: '#ffffff',
+        icons: [
+          { src: '/icon.svg', sizes: '192x192', type: 'image/svg+xml' },
+          { src: '/icon.svg', sizes: '512x512', type: 'image/svg+xml' },
+        ],
       },
     }),
   ],
