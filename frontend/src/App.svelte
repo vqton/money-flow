@@ -4,8 +4,13 @@
   import CashView from './views/CashView.svelte';
   import ApArView from './views/ApArView.svelte';
   import CloseTaxEinvView from './views/CloseTaxEinvView.svelte';
+  import InvFaCostView from './views/InvFaCostView.svelte';
+  import TaxPayView from './views/TaxPayView.svelte';
+  import PracticeView from './views/PracticeView.svelte';
+  import OpeningBalancesView from './views/OpeningBalancesView.svelte';
+  import AdminView from './views/AdminView.svelte';
 
-  type Tab = 'gl' | 'cash' | 'apar' | 'close' | 'setup' | 'reports';
+  type Tab = 'gl' | 'cash' | 'apar' | 'inv' | 'tax' | 'practice' | 'close' | 'opening' | 'setup' | 'reports' | 'admin';
 
   interface VoucherLine {
     account_code: string;
@@ -215,13 +220,18 @@
       </div>
     </section>
   {:else}
-    <nav style="display: flex; gap: 0.5rem; margin: 1rem 0;">
-      <button onclick={() => (activeTab = 'gl')}>GL Voucher Grid</button>
+    <nav style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0;">
+      <button onclick={() => (activeTab = 'gl')}>GL</button>
       <button onclick={() => (activeTab = 'cash')}>Cash</button>
       <button onclick={() => (activeTab = 'apar')}>AP / AR</button>
+      <button onclick={() => (activeTab = 'inv')}>INV / FA / Cost</button>
+      <button onclick={() => (activeTab = 'tax')}>Tax / Pay</button>
+      <button onclick={() => (activeTab = 'practice')}>Practice</button>
       <button onclick={() => (activeTab = 'close')}>Close / E-Inv</button>
+      <button onclick={() => (activeTab = 'opening')}>Opening</button>
       <button onclick={() => (activeTab = 'setup')}>Setup</button>
       <button onclick={() => { activeTab = 'reports'; void loadReports(); }}>Reports</button>
+      <button onclick={() => (activeTab = 'admin')}>Admin</button>
     </nav>
 
     {#if activeTab === 'gl'}
@@ -263,8 +273,18 @@
       <CashView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
     {:else if activeTab === 'apar'}
       <ApArView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
+    {:else if activeTab === 'inv'}
+      <InvFaCostView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
+    {:else if activeTab === 'tax'}
+      <TaxPayView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
+    {:else if activeTab === 'practice'}
+      <PracticeView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
     {:else if activeTab === 'close'}
       <CloseTaxEinvView {token} {companyId} {online} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
+    {:else if activeTab === 'opening'}
+      <OpeningBalancesView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
+    {:else if activeTab === 'admin'}
+      <AdminView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
     {:else if activeTab === 'setup'}
       <section style="display: flex; flex-direction: column; gap: 0.5rem; max-width: 360px;">
         <label>Regime: <select bind:value={regime}><option value="TT99">TT 99/2025</option><option value="TT133">TT 133/2016</option></select></label>
