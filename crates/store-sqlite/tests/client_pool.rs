@@ -21,9 +21,9 @@ fn lru_pool_evicts_oldest_and_preserves_data() {
     let dir = tempdir().expect("tempdir");
     let pool = ClientPool::new(dir.path(), 2, SqliteConfig::default()).expect("pool");
 
-    let c1 = "11111111-1111-4111-8111-111111111111";
-    let c2 = "22222222-2222-4222-8222-222222222222";
-    let c3 = "33333333-3333-4333-8333-333333333333";
+    let c1 = "0101234567";
+    let c2 = "0201234567";
+    let c3 = "0301234567";
 
     for cid in [c1, c2, c3] {
         let w = pool.writer(cid).expect("writer");
@@ -58,7 +58,7 @@ fn registry_registers_and_finds_company() {
     let reg = RegistryStore::open(&dir.path().join("registry.db"), &SqliteConfig::default())
         .expect("open registry");
 
-    let cid = "11111111-1111-4111-8111-111111111111";
+    let cid = "0101234567";
     reg.register_company(cid, "PILOT-01", "Pilot One Co.", "2026-12-07T00:00:00Z")
         .expect("register");
 

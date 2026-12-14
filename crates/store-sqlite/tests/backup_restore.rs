@@ -7,7 +7,7 @@ use tempfile::tempdir;
 fn backup_database_runs_vacuum_into_and_verifies_integrity() {
     let dir = tempdir().expect("tempdir");
     let pool = ClientPool::new(dir.path(), 2, SqliteConfig::default()).expect("pool");
-    let cid = "11111111-1111-4111-8111-111111111111";
+    let cid = "0101234567";
 
     // Ensure DB exists and has schema_metadata
     let _ = pool.writer(cid).expect("writer");
@@ -28,7 +28,7 @@ fn backup_database_runs_vacuum_into_and_verifies_integrity() {
 fn bump_restore_epoch_increments_atomically() {
     let dir = tempdir().expect("tempdir");
     let pool = ClientPool::new(dir.path(), 2, SqliteConfig::default()).expect("pool");
-    let cid = "11111111-1111-4111-8111-111111111111";
+    let cid = "0101234567";
 
     let w = pool.writer(cid).expect("writer");
     let r = pool.reader(cid).expect("reader");
