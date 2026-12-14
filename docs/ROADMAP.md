@@ -10,8 +10,8 @@
 
 | Phase | Scope & Modules | Spec Gate (`Due Date`) | Proposed Dates | Dependencies | Blocking Owner Decision(s) | Status |
 |---|---|---|---|---|---|---|
-| **P0** | **Architecture POC (`POC-00..POC-19`)** (`rusqlite` vs SQLx, 20-user WAL, sync, crash, FD limits, encryption) | [POC-PLAN.md](architecture/POC-PLAN.md) | `08/12/2026 – 04/01/2027` | Clean repo | `#5` (OS), `#6` (Max offline), `#7` (PWA vs Tauri), `#8` (Multi-offline) | **Next (At Risk)** |
-| **P1** | **Platform Foundation:** Argon2id + sessions (`registry.db`), DB-per-client actor (`BEGIN IMMEDIATE`), fleet migrator, RBAC/SoD, `PRACTICE` core | `SPEC-FND-001..004` (`29/12/2026` — **AT RISK**) | `05/01/2027 – 22/01/2027` | `P0` Go | `#5` (`< P1`), `#7` (`< P1`), `#1` (`< 15/01/2027`) | **Scheduled** |
+| **P0** | **Architecture POC (`POC-00..POC-19`)** (`rusqlite` vs SQLx, 20-user WAL, sync, crash, FD limits, encryption) | [POC-PLAN.md](architecture/POC-PLAN.md) | `08/12/2026 – 04/01/2027` | Clean repo | `#5` (Cross-platform), `#6` (7d), `#7` (Backend/API first), `#8` (Optimistic `CONFLICT`) | **Done (Go; `POC-10` deferred to `frontend/`)** |
+| **P1** | **Platform Foundation:** Argon2id + sessions (`registry.db`), DB-per-client actor (`BEGIN IMMEDIATE`), fleet migrator, RBAC/SoD, `PRACTICE` core | `SPEC-FND-001..004` (`29/12/2026` — **AT RISK**) | `05/01/2027 – 22/01/2027` | `P0` Go | `#1` (`< 15/01/2027`) | **Next** |
 | **P2** | **Accounting Core Foundation:** Fiscal year, `TT 99/2025` & `TT 133/2016` COA, Art. 11.2 policy doc, periods, opening balances | [SPEC-GL-001](specs/SPEC-GL-001.md) (`16/01/2027`) | `23/01/2027 – 05/02/2027` | `P1` | `#2` Functional currency (`< 15/01/2027`) | **Scheduled** |
 | **P3** | **Module `GL` + Immutable `audit_logs` + Gapless Voucher Numbering** | [SPEC-GL-001](specs/SPEC-GL-001.md) (`16/01/2027`) | `06/02/2027 – 19/02/2027` | `P2` | `#1` SoD (`< 15/01/2027`) | **Scheduled** |
 | **P4** | **Modules `CASH` / `bank` / `AP` / `AR` (core):** `≥ 5M` non-cash, `30% EBITDA`, 3-way match, `NĐ 254 Đ9.2` | `SPEC-CASH/AP/AR-001` (`13/02/2027`) | `20/02/2027 – 14/03/2027` | `P3` | `#3` Tax-Agent (`< 01/03/2027`) | **Scheduled** |
