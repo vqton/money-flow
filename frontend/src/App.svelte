@@ -16,6 +16,22 @@
   }
 
   let online = $state(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  let storagePersisted = $state<boolean | null>(null);
+  let storageWarning = $state('');
+
+  $effect(() => {
+    if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+      void navigator.storage.persist().then(async (ok) => {
+        storagePersisted = ok;
+        const est = await navigator.storage.estimate?.();
+        if (!ok) {
+          storageWarning = 'Storage not persisted; sync before closing browser.';
+        } else if (est?.quota && est.usage && est.usage / est.quota >= 0.85) {
+          storageWarning = 'Offline storage >= 85% full; sync and clear old cache.';
+        }
+      });
+    }
+  });
   let token = $state<string | null>(null);
   let username = $state('');
   let password = $state('');
@@ -164,8 +180,19 @@
         <input placeholder="Company UUID" bind:value={companyId} style="padding: 0.25rem 0.5rem; width: 260px;" />
       {/if}
     </div>
-    <span style="font-weight: 600; color: {online ? '#15803d' : '#b45309'};">{online ? 'ONLINE' : 'OFFLINE'}</span>
+    <span style="font-weight: 600; color: {online ? '#15803d' : '#b45309'};">
+      {online ? 'ONLINE' : 'OFFLINE'}
+      {#if storagePersisted !== null}
+        ({storagePersisted ? 'PERSISTED' : 'EPHEMERAL'})
+      {/if}
+    </span>
   </header>
+
+  {#if storageWarning}
+    <div role="alert" style="background: #fef3c7; color: #92400e; padding: 0.5rem 0.75rem; margin-top: 0.75rem;">
+      {storageWarning}
+    </div>
+  {/if}
 
   {#if errorMsg}
     <div role="alert" aria-live="assertive" style="background: #fee2e2; color: #991b1b; padding: 0.5rem 0.75rem; margin-top: 0.75rem;">
