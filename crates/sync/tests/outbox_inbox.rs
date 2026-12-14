@@ -158,7 +158,7 @@ fn tc_sync_001_state_machine_valid_and_invalid_transitions() {
 
 #[test]
 fn tc_sync_002_five_times_uuid_replay_idempotency() {
-    let company_id = CompanyId(uuid_n(1));
+    let company_id = CompanyId::new("0101234501");
     let actor = UserId(uuid_n(10));
     let cmd_uuid = uuid_n(100);
     let entity_id = uuid_n(200);
@@ -218,7 +218,7 @@ fn tc_sync_002_five_times_uuid_replay_idempotency() {
 
 #[test]
 fn tc_sync_003_accepted_is_not_posted_centrally() {
-    let company_id = CompanyId(uuid_n(2));
+    let company_id = CompanyId::new("0101234502");
     let actor = UserId(uuid_n(20));
     let cmd_uuid = uuid_n(101);
     let entity_id = uuid_n(201);
@@ -275,7 +275,7 @@ fn tc_sync_003_accepted_is_not_posted_centrally() {
 
 #[test]
 fn tc_sync_004_optimistic_version_conflict_and_central_lifecycle_guard() {
-    let company_id = CompanyId(uuid_n(3));
+    let company_id = CompanyId::new("0101234503");
     let actor_a = UserId(uuid_n(30));
     let actor_b = UserId(uuid_n(31));
     let entity_id = uuid_n(300);
@@ -474,7 +474,7 @@ fn tc_sync_004_optimistic_version_conflict_and_central_lifecycle_guard() {
 
 #[test]
 fn tc_sync_006_closed_period_rejects_offline_sync() {
-    let company_id = CompanyId(uuid_n(4));
+    let company_id = CompanyId::new("0101234504");
     let actor = UserId(uuid_n(40));
 
     let store = InMemorySyncStore::new();
@@ -522,7 +522,7 @@ fn tc_sync_006_closed_period_rejects_offline_sync() {
 
 #[test]
 fn tc_sync_007_client_clock_skew_ignored_and_actor_spoofing_rejected() {
-    let company_id = CompanyId(uuid_n(5));
+    let company_id = CompanyId::new("0101234505");
     let real_actor = UserId(uuid_n(50));
     let spoofed_actor = UserId(uuid_n(51));
 
@@ -627,8 +627,8 @@ fn tc_sync_007_client_clock_skew_ignored_and_actor_spoofing_rejected() {
 
 #[test]
 fn tc_sync_010_tenant_mismatch_and_validation_failures() {
-    let company_a = CompanyId(uuid_n(6));
-    let company_b = CompanyId(uuid_n(7));
+    let company_a = CompanyId::new("0101234506");
+    let company_b = CompanyId::new("0101234507");
     let actor = UserId(uuid_n(60));
 
     let store = InMemorySyncStore::new();
@@ -700,7 +700,7 @@ fn tc_sync_010_tenant_mismatch_and_validation_failures() {
 
 #[test]
 fn protocol_models_round_trip_with_exact_decimal_strings() {
-    let company_id = CompanyId(uuid_n(11));
+    let company_id = CompanyId::new("0101234511");
     let actor = UserId(uuid_n(12));
     let cmd = make_draft_cmd(
         uuid_n(13),

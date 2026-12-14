@@ -79,7 +79,7 @@ fn draft_cmd(
 
 #[test]
 fn tc_sync_005_restore_epoch_bump_returns_resync_required_and_resyncs() {
-    let company_id = CompanyId(uuid_n(9));
+    let company_id = CompanyId::new("0101234509");
     let actor = UserId(uuid_n(90));
     let device_id = "workstation-01";
 
