@@ -10,6 +10,21 @@ cd frontend; npm install; cd ..
 ```
 *(If `cargo` is not on `PATH`, `dev.ps1` prepends `D:\rust\cargo\bin` automatically.)*
 
+## Verify Backend & Frontend
+```powershell
+# Backend
+$env:PATH = "D:\rust\cargo\bin;$env:PATH"
+cargo fmt --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+
+# Frontend
+cd frontend
+npm run check
+npm test
+npm run build
+```
+
 ## Completed in This Session
 1. **Tax Code (`MST`) as `CompanyId` PK**: `crates/domain/src/ids.rs` (`Copy` 16-byte ASCII) + `crates/store-sqlite/src/pool.rs` (`{tax_code}.db`).
 2. **Day-0 Bootstrap & Setup**: `GET /api/v1/auth/bootstrap-status`, `POST /api/v1/auth/bootstrap` (`apps/server/src/auth_store.rs`), and `setup_reports_router` mounted in `apps/server/src/lib.rs`.
