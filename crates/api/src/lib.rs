@@ -1,5 +1,7 @@
 //! HTTP interface crate: Axum router, DTOs, error mapping, and server-derived `Actor` extractor (`ADR-0003`).
 
+pub mod ap;
+pub mod ar;
 pub mod auth;
 pub mod cash;
 pub mod documents;

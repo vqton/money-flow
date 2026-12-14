@@ -1,5 +1,7 @@
 //! SQLite persistence adapter (`rusqlite`, DB-per-client, single writer actor, embedded migrations).
 
+pub mod ap_repo;
+pub mod ar_repo;
 pub mod audit;
 pub mod backup;
 pub mod cash;
