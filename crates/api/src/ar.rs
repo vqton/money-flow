@@ -268,6 +268,22 @@ async fn void_invoice<R: ArRepo + Send + Sync + 'static, A: AuditSink + Send + S
     Ok(Json(updated.into()))
 }
 
+fn parse_ymd_days(s: &str) -> Option<i64> {
+    let mut parts = s.trim().split('-');
+    let y: i64 = parts.next()?.parse().ok()?;
+    let m: i64 = parts.next()?.parse().ok()?;
+    let d: i64 = parts.next()?.parse().ok()?;
+    if parts.next().is_some() || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    let y = y - i64::from(m <= 2);
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some(era * 146_097 + doe - 719_468)
+}
+
 async fn get_aging<R: ArRepo + Send + Sync + 'static, A: AuditSink + Send + Sync + 'static>(
     State(state): State<ArApiState<R, A>>,
     headers: HeaderMap,
@@ -276,11 +292,15 @@ async fn get_aging<R: ArRepo + Send + Sync + 'static, A: AuditSink + Send + Sync
 ) -> Result<Json<Vec<ArAgingDto>>, ApiError> {
     let session = extract_bearer_session(&headers, state.auth.as_ref())?;
     let _ = resolve_company_actor(state.auth.as_ref(), &session, company_id)?;
+    let as_of_days = parse_ymd_days(&q.as_of)
+        .ok_or_else(|| app::AppError::Validation("as_of must be YYYY-MM-DD".into()))?;
     let svc = ArService {
         repo: state.repo.as_ref(),
         audit: state.audit.as_ref(),
     };
-    let rows = svc.aging(company_id, |due| if q.as_of.as_str() > due { 1 } else { 0 })?;
+    let rows = svc.aging(company_id, |due| {
+        parse_ymd_days(due).map_or(0, |d| as_of_days - d)
+    })?;
     Ok(Json(
         rows.into_iter()
             .map(|r| ArAgingDto {
