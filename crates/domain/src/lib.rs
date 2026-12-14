@@ -4,9 +4,12 @@ pub mod ap;
 pub mod ar;
 pub mod auth;
 pub mod cash;
+pub mod cost;
 pub mod error;
+pub mod fa;
 pub mod gl;
 pub mod ids;
+pub mod inv;
 pub mod money;
 
 pub use error::AccountingError;
