@@ -16,16 +16,36 @@ use uuid::Uuid;
 pub struct RegistryAuthBackend {
     registry: Mutex<RegistryStore>,
     session_ttl_secs: u64,
+    demo_enabled: bool,
 }
 
 impl RegistryAuthBackend {
-    /// Wraps an opened [`RegistryStore`] with `session_ttl_secs`.
+    /// Wraps an opened [`RegistryStore`] with `session_ttl_secs` (`demo_enabled` defaults to `false`).
     #[must_use]
     pub fn new(registry: RegistryStore, session_ttl_secs: u64) -> Self {
         Self {
             registry: Mutex::new(registry),
             session_ttl_secs,
+            demo_enabled: false,
         }
+    }
+
+    /// Enables or disables 1-click Demo Mode.
+    #[must_use]
+    pub fn with_demo_enabled(mut self, enabled: bool) -> Self {
+        self.demo_enabled = enabled;
+        self
+    }
+}
+
+fn demo_username_for_role(role: Option<&str>) -> Result<&'static str, ApiError> {
+    match role.unwrap_or("SystemAdmin").trim() {
+        "SystemAdmin" => Ok("demo_admin"),
+        "ChiefAccountant" => Ok("demo_accountant"),
+        "Auditor" => Ok("demo_viewer"),
+        other => Err(ApiError::from(AppError::Validation(format!(
+            "unsupported demo role '{other}'"
+        )))),
     }
 }
 
@@ -165,6 +185,91 @@ impl AuthBackend for RegistryAuthBackend {
                 .map_err(|_| ApiError::internal()),
             None => Ok(None),
         }
+    }
+
+    fn is_demo_enabled(&self) -> bool {
+        self.demo_enabled
+    }
+
+    fn demo_login(&self, role: Option<&str>) -> Result<(String, UserId, String), ApiError> {
+        if !self.demo_enabled {
+            return Err(ApiError::forbidden("demo mode disabled"));
+        }
+        let target_username = demo_username_for_role(role)?;
+        let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
+        let user = reg
+            .find_user_by_username(target_username)
+            .map_err(|_| ApiError::internal())?
+            .ok_or_else(|| {
+                ApiError::from(AppError::NotFound(
+                    "DEMO_NOT_SEEDED: run tools seed-demo first".to_owned(),
+                ))
+            })?;
+        let user_id = UserId(uuid::Uuid::parse_str(&user.id).map_err(|_| ApiError::internal())?);
+        let token = uuid::Uuid::new_v4().to_string();
+        let token_hash = sha256_hex(&token);
+        let now = now_epoch_secs();
+        let expires = now.saturating_add(self.session_ttl_secs);
+        let expires_str = format!("{expires:020}");
+        reg.create_session(
+            &uuid::Uuid::new_v4().to_string(),
+            &user.id,
+            &token_hash,
+            &format!("{now:020}"),
+            &expires_str,
+        )
+        .map_err(|_| ApiError::internal())?;
+        Ok((token, user_id, expires_str))
+    }
+
+    fn demo_switch_role(
+        &self,
+        current_session_id: &str,
+        current_user_id: UserId,
+        role: &str,
+    ) -> Result<(String, UserId, String), ApiError> {
+        if !self.demo_enabled {
+            return Err(ApiError::forbidden("demo mode disabled"));
+        }
+        let target_username = demo_username_for_role(Some(role))?;
+        let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
+        let current_uid_str = current_user_id.0.to_string();
+        let is_demo_user = ["demo_admin", "demo_accountant", "demo_viewer"]
+            .iter()
+            .any(|uname| {
+                reg.find_user_by_username(uname)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|u| u.id == current_uid_str)
+            });
+        if !is_demo_user {
+            return Err(ApiError::forbidden("not a demo session"));
+        }
+        let now = now_epoch_secs();
+        let _ = reg.revoke_session(current_session_id, &format!("{now:020}"));
+
+        let user = reg
+            .find_user_by_username(target_username)
+            .map_err(|_| ApiError::internal())?
+            .ok_or_else(|| {
+                ApiError::from(AppError::NotFound(
+                    "DEMO_NOT_SEEDED: run tools seed-demo first".to_owned(),
+                ))
+            })?;
+        let user_id = UserId(uuid::Uuid::parse_str(&user.id).map_err(|_| ApiError::internal())?);
+        let token = uuid::Uuid::new_v4().to_string();
+        let token_hash = sha256_hex(&token);
+        let expires = now.saturating_add(self.session_ttl_secs);
+        let expires_str = format!("{expires:020}");
+        reg.create_session(
+            &uuid::Uuid::new_v4().to_string(),
+            &user.id,
+            &token_hash,
+            &format!("{now:020}"),
+            &expires_str,
+        )
+        .map_err(|_| ApiError::internal())?;
+        Ok((token, user_id, expires_str))
     }
 }
 

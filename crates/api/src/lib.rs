@@ -2,7 +2,9 @@
 
 pub mod ap;
 pub mod ar;
+pub mod audit_logs;
 pub mod auth;
+pub mod bank_reconcile;
 pub mod cash;
 pub mod close_practice;
 pub mod documents;
@@ -11,6 +13,7 @@ pub mod error;
 pub mod gl;
 pub mod health;
 pub mod inv_fa_cost;
+pub mod master_data;
 pub mod setup_reports;
 pub mod tax_pay;
 
@@ -60,6 +63,11 @@ pub fn router_with_auth(auth: Arc<dyn AuthBackend>) -> Router {
         .route("/api/v1/auth/bootstrap-status", get(auth::bootstrap_status))
         .route("/api/v1/auth/bootstrap", post(auth::bootstrap_admin))
         .route("/api/v1/auth/login", post(auth::login))
+        .route("/api/v1/auth/demo-login", post(auth::demo_login))
+        .route(
+            "/api/v1/auth/demo-switch-role",
+            post(auth::demo_switch_role),
+        )
         .route("/api/v1/auth/logout", post(auth::logout))
         .route("/api/v1/auth/me", get(auth::me))
         .route("/api/v1/admin/users", post(auth::create_user))

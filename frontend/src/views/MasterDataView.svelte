@@ -1,4 +1,12 @@
 <script lang="ts">
+  import { apiRequest, ApiClientError } from '../api/client';
+
+  interface Props {
+    token: string | null;
+    companyId: string;
+  }
+  let { token, companyId }: Props = $props();
+
   interface MasterItem {
     code: string;
     name: string;
@@ -6,49 +14,63 @@
 
   let subTab = $state<'coa' | 'partners' | 'items'>('coa');
   let search = $state('');
-
-  let coa = $state<MasterItem[]>([
-    { code: '1111', name: 'Tiền Việt Nam (Cash VND)' },
-    { code: '1121', name: 'Tiền gửi ngân hàng VND (Bank VND)' },
-    { code: '131', name: 'Phải thu của khách hàng (AR)' },
-    { code: '156', name: 'Hàng hóa (Merchandise)' },
-    { code: '331', name: 'Phải trả cho người bán (AP)' },
-    { code: '511', name: 'Doanh thu bán hàng (Revenue)' },
-    { code: '642', name: 'Chi phí quản lý doanh nghiệp (G&A)' },
-  ]);
-
-  let partners = $state<MasterItem[]>([
-    { code: 'KH001', name: 'Công ty TNHH Alpha' },
-    { code: 'NCC01', name: 'Nhà cung cấp Beta' },
-  ]);
-
-  let items = $state<MasterItem[]>([
-    { code: 'VT001', name: 'Hàng hóa A' },
-    { code: 'VT002', name: 'Dịch vụ tư vấn' },
-  ]);
-
+  let rows = $state<MasterItem[]>([]);
+  let errorMsg = $state('');
   let newCode = $state('');
   let newName = $state('');
 
+  async function loadMasterData() {
+    if (!token || !companyId) return;
+    errorMsg = '';
+    try {
+      rows = await apiRequest<MasterItem[]>(`/api/v1/master-data/${subTab}`, {
+        token,
+        companyId,
+      });
+    } catch (e) {
+      errorMsg = e instanceof ApiClientError ? `${e.body.code}: ${e.body.message}` : 'Failed to load master data';
+    }
+  }
+
+  $effect(() => {
+    void subTab;
+    void companyId;
+    void token;
+    void loadMasterData();
+  });
+
   let activeList = $derived(
-    (subTab === 'coa' ? coa : subTab === 'partners' ? partners : items).filter(
-      (x) => x.code.toLowerCase().includes(search.toLowerCase()) || x.name.toLowerCase().includes(search.toLowerCase()),
+    rows.filter(
+      (x) =>
+        x.code.toLowerCase().includes(search.toLowerCase()) ||
+        x.name.toLowerCase().includes(search.toLowerCase()),
     ),
   );
 
-  function addItem() {
-    if (!newCode.trim() || !newName.trim()) return;
-    const entry = { code: newCode.trim(), name: newName.trim() };
-    if (subTab === 'coa') coa = [...coa, entry];
-    else if (subTab === 'partners') partners = [...partners, entry];
-    else items = [...items, entry];
-    newCode = '';
-    newName = '';
+  async function addItem() {
+    if (!token || !companyId || !newCode.trim() || !newName.trim()) return;
+    errorMsg = '';
+    try {
+      await apiRequest(`/api/v1/master-data/${subTab}`, {
+        method: 'POST',
+        token,
+        companyId,
+        body: { code: newCode.trim(), name: newName.trim() },
+      });
+      newCode = '';
+      newName = '';
+      await loadMasterData();
+    } catch (e) {
+      errorMsg = e instanceof ApiClientError ? `${e.body.code}: ${e.body.message}` : 'Failed to save item';
+    }
   }
 </script>
 
 <section>
   <h2 style="margin-top: 0;">Danh mục (Master Data)</h2>
+  {#if errorMsg}
+    <p style="color: #b91c1c; font-size: 0.875rem;">{errorMsg}</p>
+  {/if}
   <div style="display: flex; gap: 0.5rem; margin-bottom: 0.75rem;">
     <button onclick={() => (subTab = 'coa')}>Tài khoản (CoA)</button>
     <button onclick={() => (subTab = 'partners')}>Khách hàng / NCC</button>

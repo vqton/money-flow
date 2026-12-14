@@ -1,4 +1,8 @@
-//! Maintenance CLI operations (`migrate`, `backup`, `integrity-check`).
+//! Maintenance CLI operations (`migrate`, `backup`, `integrity-check`, `seed-demo`).
+
+pub mod seed_demo;
+
+pub use seed_demo::{DEMO_COMPANY_ID, run_seed_demo};
 
 use std::path::{Path, PathBuf};
 

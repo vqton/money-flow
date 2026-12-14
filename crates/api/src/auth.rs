@@ -64,6 +64,26 @@ pub trait AuthBackend: Send + Sync {
         user_id: UserId,
         company_id: CompanyId,
     ) -> Result<Option<Role>, ApiError>;
+
+    /// Returns whether demo mode is enabled.
+    fn is_demo_enabled(&self) -> bool {
+        false
+    }
+
+    /// Logs in as a demo user (`SystemAdmin` | `ChiefAccountant` | `Auditor`) when demo mode is enabled.
+    fn demo_login(&self, _role: Option<&str>) -> Result<(String, UserId, String), ApiError> {
+        Err(ApiError::forbidden("demo mode disabled"))
+    }
+
+    /// Switches an active demo session to another demo role.
+    fn demo_switch_role(
+        &self,
+        _current_session_id: &str,
+        _current_user_id: UserId,
+        _role: &str,
+    ) -> Result<(String, UserId, String), ApiError> {
+        Err(ApiError::forbidden("demo mode disabled"))
+    }
 }
 
 /// Extracts and verifies a `Bearer <token>` session from HTTP request headers.
@@ -248,6 +268,8 @@ pub async fn create_user(
 pub struct BootstrapStatusResponse {
     /// Whether an initial admin user already exists.
     pub initialized: bool,
+    /// Whether 1-click Demo Mode is enabled.
+    pub demo_enabled: bool,
 }
 
 /// `POST /api/v1/auth/bootstrap` request payload.
@@ -264,7 +286,11 @@ pub async fn bootstrap_status(
     State(auth): State<Arc<dyn AuthBackend>>,
 ) -> Result<Json<BootstrapStatusResponse>, ApiError> {
     let initialized = auth.is_initialized()?;
-    Ok(Json(BootstrapStatusResponse { initialized }))
+    let demo_enabled = auth.is_demo_enabled();
+    Ok(Json(BootstrapStatusResponse {
+        initialized,
+        demo_enabled,
+    }))
 }
 
 /// `POST /api/v1/auth/bootstrap` handler.
@@ -284,4 +310,77 @@ pub async fn assign_company(
 ) -> Result<StatusCode, ApiError> {
     auth.assign_company(req.user_id, &req.company_id, &req.role)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /api/v1/auth/demo-login` request payload.
+#[derive(Debug, Deserialize)]
+pub struct DemoLoginRequest {
+    /// Optional target demo role (`SystemAdmin` | `ChiefAccountant` | `Auditor`). Defaults to `SystemAdmin`.
+    pub role: Option<String>,
+}
+
+/// `POST /api/v1/auth/demo-switch-role` request payload.
+#[derive(Debug, Deserialize)]
+pub struct DemoSwitchRoleRequest {
+    /// Target demo role (`SystemAdmin` | `ChiefAccountant` | `Auditor`).
+    pub role: String,
+}
+
+/// `POST /api/v1/auth/demo-login` handler.
+pub async fn demo_login(
+    State(auth): State<Arc<dyn AuthBackend>>,
+    body: Option<Json<DemoLoginRequest>>,
+) -> Result<Json<LoginResponse>, ApiError> {
+    let role = body.and_then(|Json(r)| r.role);
+    let (token, user_id, expires_at) = auth.demo_login(role.as_deref())?;
+    Ok(Json(LoginResponse {
+        token,
+        user_id,
+        expires_at,
+    }))
+}
+
+/// `POST /api/v1/auth/demo-switch-role` handler.
+pub async fn demo_switch_role(
+    State(auth): State<Arc<dyn AuthBackend>>,
+    headers: axum::http::HeaderMap,
+    Json(req): Json<DemoSwitchRoleRequest>,
+) -> Result<Json<LoginResponse>, ApiError> {
+    let bearer = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.strip_prefix("Bearer "))
+        .ok_or_else(|| ApiError::unauthorized("missing bearer token"))?;
+    let session = auth.resolve_session(bearer)?;
+    let (token, user_id, expires_at) =
+        auth.demo_switch_role(&session.session_id, session.user_id, &req.role)?;
+    Ok(Json(LoginResponse {
+        token,
+        user_id,
+        expires_at,
+    }))
+}
+
+/// Extracts verified `(SessionContext, CompanyId, Role)` from `Authorization: Bearer` and `X-Company-Id` headers.
+pub fn extract_tenant(
+    auth: &dyn AuthBackend,
+    headers: &axum::http::HeaderMap,
+) -> Result<(SessionContext, CompanyId, Role), ApiError> {
+    let bearer = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.strip_prefix("Bearer "))
+        .ok_or_else(|| ApiError::unauthorized("missing bearer token"))?;
+    let session = auth.resolve_session(bearer)?;
+    let cid_raw = headers
+        .get("x-company-id")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| ApiError::unauthorized("missing X-Company-Id header"))?;
+    let company_id = CompanyId::new(cid_raw);
+    let role = auth
+        .user_company_role(session.user_id, company_id)?
+        .ok_or_else(|| ApiError::forbidden("user is not assigned to this company"))?;
+    Ok((session, company_id, role))
 }

@@ -4,7 +4,7 @@ use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use tools::{run_backup, run_integrity_check, run_migrate};
+use tools::{run_backup, run_integrity_check, run_migrate, run_seed_demo};
 use tracing_subscriber::EnvFilter;
 
 fn main() -> ExitCode {
@@ -30,12 +30,15 @@ fn main() -> ExitCode {
         Some("integrity-check") => run_integrity_check(&reg_path, &client_dir).map(|n| {
             tracing::info!(checked_dbs = n, "integrity check passed");
         }),
+        Some("seed-demo") => run_seed_demo(&reg_path, &client_dir).map(|seeded| {
+            tracing::info!(seeded, "seed-demo complete");
+        }),
         Some(other) => {
-            tracing::warn!(command = %other, "unknown command; expected migrate | backup | integrity-check");
+            tracing::warn!(command = %other, "unknown command; expected migrate | backup | integrity-check | seed-demo");
             return ExitCode::FAILURE;
         }
         None => {
-            tracing::info!("usage: tools <migrate|backup|integrity-check>");
+            tracing::info!("usage: tools <migrate|backup|integrity-check|seed-demo>");
             return ExitCode::SUCCESS;
         }
     };

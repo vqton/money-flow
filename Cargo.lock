@@ -1101,11 +1101,16 @@ dependencies = [
 name = "tools"
 version = "0.1.0"
 dependencies = [
+ "app",
+ "domain",
+ "rusqlite",
+ "rust_decimal",
  "store-sqlite",
  "tempfile",
  "thiserror",
  "tracing",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]

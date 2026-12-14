@@ -2,6 +2,9 @@ if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
     $env:PATH = "D:\rust\cargo\bin;$env:PATH"
 }
 
+$env:DEMO_MODE = "true"
+cargo run -p tools -- seed-demo | Out-Null
+
 $backend = Start-Process -FilePath "cargo" -ArgumentList "run", "-p", "server" -NoNewWindow -PassThru
 $frontend = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "npm", "--prefix", "frontend", "run", "dev" -NoNewWindow -PassThru
 

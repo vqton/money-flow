@@ -59,6 +59,41 @@
   let activeTab = $state<Tab>('dashboard');
   let statusMsg = $state('');
   let errorMsg = $state('');
+  let demoEnabled = $state(false);
+  let isDemo = $state(false);
+  let demoRole = $state<'SystemAdmin' | 'ChiefAccountant' | 'Auditor'>('SystemAdmin');
+  let demoScenariosOpen = $state(false);
+
+  const DEMO_SCENARIOS: Array<{ title: string; detail: string; tab: Tab }> = [
+    {
+      title: '1. Chung tu Tien mat & Ngan hang',
+      detail: 'Xem PT/PC/BC da hach toan hoac lap chung tu kep moi (TK 1111/1121).',
+      tab: 'gl',
+    },
+    {
+      title: '2. Cong no Phai thu (131) & Doanh thu (5111)',
+      detail: 'Kiem tra hoa don HD-DEMO-001 va but toan thu tien BC-DEMO-001.',
+      tab: 'apar',
+    },
+    {
+      title: '3. Can doi Phat sinh & Khoa ky 2026-12',
+      detail: 'Doi chieu tong No = tong Co va thu nghiem khoa ky ke toan.',
+      tab: 'closetax',
+    },
+    {
+      title: '4. Bao cao Tai chinh & Phan quyen RBAC',
+      detail: 'Xem B01-DN/B02-DN va doi vai tro Auditor (chi xem) vs ChiefAccountant.',
+      tab: 'reports',
+    },
+  ];
+
+  if (typeof window !== 'undefined') {
+    apiRequest<{ initialized: boolean; demo_enabled?: boolean }>('/api/v1/auth/bootstrap-status')
+      .then((res) => {
+        demoEnabled = Boolean(res.demo_enabled);
+      })
+      .catch(() => {});
+  }
 
   // GL Voucher Grid state
   let voucherDate = $state('2026-12-14');
@@ -90,12 +125,51 @@
         body: { username, password },
       });
       token = res.token;
+      isDemo = false;
       if (!companyId) {
         needsOnboarding = true;
       }
       statusMsg = `Logged in as ${username}`;
     } catch (e) {
       errorMsg = e instanceof ApiClientError ? `${e.body.code}: ${e.body.message}` : 'Login failed';
+    }
+  }
+
+  async function demoLogin() {
+    errorMsg = '';
+    try {
+      const res = await apiRequest<{ token: string }>('/api/v1/auth/demo-login', {
+        method: 'POST',
+        body: { role: 'SystemAdmin' },
+      });
+      token = res.token;
+      isDemo = true;
+      demoRole = 'SystemAdmin';
+      companyId = '0312345678';
+      if (!companies.some((c) => c.id === '0312345678')) {
+        companies = [{ id: '0312345678', name: 'Demo Viet Nam (0312345678)' }, ...companies];
+      }
+      needsOnboarding = false;
+      activeTab = 'dashboard';
+      statusMsg = 'Demo Mode active (SystemAdmin)';
+    } catch (e) {
+      errorMsg = e instanceof ApiClientError ? `${e.body.code}: ${e.body.message}` : 'Demo login failed';
+    }
+  }
+
+  async function switchDemoRole(nextRole: 'SystemAdmin' | 'ChiefAccountant' | 'Auditor') {
+    errorMsg = '';
+    try {
+      const res = await apiRequest<{ token: string }>('/api/v1/auth/demo-switch-role', {
+        method: 'POST',
+        token,
+        body: { role: nextRole },
+      });
+      token = res.token;
+      demoRole = nextRole;
+      statusMsg = `Switched demo role to ${nextRole}`;
+    } catch (e) {
+      errorMsg = e instanceof ApiClientError ? `${e.body.code}: ${e.body.message}` : 'Role switch failed';
     }
   }
 
@@ -242,6 +316,11 @@
           <input class="rounded-lg border border-[#CED0D4] bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1877F2]" placeholder={t('username')} bind:value={username} />
           <input class="rounded-lg border border-[#CED0D4] bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1877F2]" type="password" placeholder={t('password')} bind:value={password} />
           <button onclick={login} class="mt-1 w-full rounded-lg bg-[#1877F2] px-4 py-2 text-sm font-semibold text-white hover:bg-[#166FE5] transition cursor-pointer">{t('login')}</button>
+          {#if demoEnabled}
+            <button onclick={demoLogin} class="w-full rounded-lg border border-[#1877F2] bg-[#E7F3FF] px-4 py-2 text-sm font-semibold text-[#1877F2] hover:bg-[#DBEAFE] transition cursor-pointer">
+              Dung thu Demo (1-Click)
+            </button>
+          {/if}
           <button onclick={() => (showBootstrap = true)} class="text-sm text-[#1877F2] hover:underline bg-transparent border-none cursor-pointer py-1">
             Day-0 Setup (Create First Admin)
           </button>
@@ -266,6 +345,50 @@
       onError={(m) => (errorMsg = m)}
     />
   {:else}
+    {#if isDemo}
+      <div class="mt-2 mb-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-950 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-amber-600 px-2 py-0.5 text-xs font-bold text-white">DEMO MODE</span>
+          <span>MST <strong>0312345678</strong> (TT99)</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="text-xs font-medium">
+            Vai tro:
+            <select
+              class="ml-1 rounded border border-amber-300 bg-white px-2 py-1 text-xs"
+              value={demoRole}
+              onchange={(e) => switchDemoRole((e.currentTarget as HTMLSelectElement).value as 'SystemAdmin' | 'ChiefAccountant' | 'Auditor')}
+            >
+              <option value="SystemAdmin">SystemAdmin</option>
+              <option value="ChiefAccountant">ChiefAccountant</option>
+              <option value="Auditor">Auditor (Read-only)</option>
+            </select>
+          </label>
+          <button
+            onclick={() => (demoScenariosOpen = !demoScenariosOpen)}
+            class="rounded border border-amber-400 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+          >
+            4 Kich ban Review {demoScenariosOpen ? '▲' : '▼'}
+          </button>
+        </div>
+      </div>
+      {#if demoScenariosOpen}
+        <div class="mb-3 grid grid-cols-1 md:grid-cols-2 gap-2 rounded-lg border border-amber-200 bg-white p-3">
+          {#each DEMO_SCENARIOS as sc}
+            <button
+              onclick={() => {
+                activeTab = sc.tab;
+                demoScenariosOpen = false;
+              }}
+              class="text-left rounded-md border border-[#E4E6EB] p-2.5 hover:border-[#1877F2] hover:bg-[#F0F2F5] transition cursor-pointer bg-white"
+            >
+              <div class="text-xs font-semibold text-[#1877F2]">{sc.title}</div>
+              <div class="text-xs text-[#65676B] mt-0.5">{sc.detail}</div>
+            </button>
+          {/each}
+        </div>
+      {/if}
+    {/if}
     <div style="display: flex; gap: 0.75rem; align-items: center; margin-top: 0.75rem; flex-wrap: wrap;">
       <label>{t('company')}:
         <select bind:value={companyId}>
@@ -358,9 +481,9 @@
     {:else if activeTab === 'admin'}
       <AdminView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
     {:else if activeTab === 'master'}
-      <MasterDataView />
+      <MasterDataView {token} {companyId} />
     {:else if activeTab === 'bank'}
-      <BankReconcileView />
+      <BankReconcileView {token} {companyId} />
     {:else if activeTab === 'setup'}
       <section style="display: flex; flex-direction: column; gap: 0.5rem; max-width: 360px;">
         <label>Regime: <select bind:value={regime}><option value="TT99">TT 99/2025</option><option value="TT133">TT 133/2016</option></select></label>

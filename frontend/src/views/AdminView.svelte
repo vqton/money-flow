@@ -72,10 +72,27 @@
     }
   }
   let auditFilter = $state('');
-  let auditLogs = $state([
-    { ts: '2026-12-14 14:00', actor: 'admin', action: 'BOOTSTRAP', target: 'registry.db' },
-    { ts: '2026-12-14 14:02', actor: 'admin', action: 'COMPANY_SETTINGS', target: 'C001 (TT99)' },
-  ]);
+  let auditLogs = $state<Array<{ ts: string; actor: string; action: string; target: string }>>([]);
+
+  async function loadAuditLogs() {
+    if (!token || !companyId) return;
+    try {
+      const q = auditFilter.trim() ? `?q=${encodeURIComponent(auditFilter.trim())}` : '';
+      auditLogs = await apiRequest(`/api/v1/admin/audit-logs${q}`, {
+        token,
+        companyId,
+      });
+    } catch (e) {
+      onError(e instanceof ApiClientError ? `${e.body.code}: ${e.body.message}` : 'Load audit logs failed');
+    }
+  }
+
+  $effect(() => {
+    void token;
+    void companyId;
+    void auditFilter;
+    void loadAuditLogs();
+  });
 </script>
 
 <section style="display: flex; flex-direction: column; gap: 1rem; max-width: 500px;">

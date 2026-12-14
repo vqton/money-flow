@@ -3,6 +3,7 @@
 pub mod auth_store;
 pub mod dpapi;
 pub mod markitdown;
+pub mod ops_backends;
 pub mod win_service;
 
 use std::env;
@@ -252,21 +253,27 @@ pub fn build_app_from_stores_with_markitdown(
     session_ttl: u64,
     markitdown_cfg: MarkitdownConfig,
 ) -> Router {
+    let demo_enabled = std::env::var("DEMO_MODE")
+        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "1"))
+        .unwrap_or(false);
     let auth_backend: Arc<dyn api::auth::AuthBackend> =
-        Arc::new(RegistryAuthBackend::new(registry, session_ttl));
+        Arc::new(RegistryAuthBackend::new(registry, session_ttl).with_demo_enabled(demo_enabled));
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let gl_uow = SqliteGlUnitOfWork::new(Arc::clone(&client_pool), Arc::clone(&clock));
     let gl_service: Arc<dyn GlUseCases> = Arc::new(GlService::new(gl_uow, Arc::clone(&clock)));
     let trial_balance: Arc<dyn api::gl::TrialBalanceBackend> =
         Arc::new(SqliteTrialBalanceBackend::new(Arc::clone(&client_pool)));
     let cash_uow = SqliteCashUnitOfWork::new(Arc::clone(&client_pool), Arc::clone(&clock));
-    let cash_service: Arc<dyn CashUseCases> = Arc::new(CashService::new(cash_uow, clock));
+    let cash_service: Arc<dyn CashUseCases> =
+        Arc::new(CashService::new(cash_uow, Arc::clone(&clock)));
     let extractor: Arc<dyn app::ports::DocumentTextExtractor> =
         Arc::new(SubprocessMarkitdownExtractor::new(markitdown_cfg));
     let module_repo = Arc::new(store_sqlite::pool_repos::PoolModuleRepo {
         pool: Arc::clone(&client_pool),
     });
-    let module_audit = Arc::new(store_sqlite::pool_repos::PoolAuditSink { pool: client_pool });
+    let module_audit = Arc::new(store_sqlite::pool_repos::PoolAuditSink {
+        pool: Arc::clone(&client_pool),
+    });
 
     api::router_with_gl_reports_cash_and_documents(
         Arc::clone(&auth_backend),
@@ -291,6 +298,30 @@ pub fn build_app_from_stores_with_markitdown(
             repo: Arc::clone(&module_repo),
             audit: Arc::clone(&module_audit),
         },
+    ))
+    .merge(api::master_data::master_data_router(
+        Arc::clone(&auth_backend),
+        Arc::new(ops_backends::MasterDataAdapter(
+            store_sqlite::master_data_repo::SqliteMasterDataRepo::new(
+                Arc::clone(&client_pool),
+                Arc::clone(&clock),
+            ),
+        )),
+    ))
+    .merge(api::bank_reconcile::bank_reconcile_router(
+        Arc::clone(&auth_backend),
+        Arc::new(ops_backends::BankReconcileAdapter(
+            store_sqlite::bank_reconcile_repo::SqliteBankReconcileRepo::new(
+                Arc::clone(&client_pool),
+                Arc::clone(&clock),
+            ),
+        )),
+    ))
+    .merge(api::audit_logs::audit_logs_router(
+        Arc::clone(&auth_backend),
+        Arc::new(ops_backends::AuditLogsAdapter(
+            store_sqlite::audit_repo::SqliteAuditRepo::new(Arc::clone(&client_pool)),
+        )),
     ))
     .merge(api::inv_fa_cost::inv_fa_cost_router(
         api::inv_fa_cost::InvFaCostState {

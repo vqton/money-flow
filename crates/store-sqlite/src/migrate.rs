@@ -107,6 +107,11 @@ pub const CLIENT_MIGRATIONS: &[Migration] = &[
         name: "0013_company_settings_opening",
         sql: include_str!("../../../migrations/client/0013_company_settings_opening.sql"),
     },
+    Migration {
+        version: 14,
+        name: "0015_partners",
+        sql: include_str!("../../../migrations/client/0015_partners.sql"),
+    },
 ];
 
 /// Computes lowercase hex SHA-256 checksum for `sql`.
