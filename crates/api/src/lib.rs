@@ -8,6 +8,7 @@ pub mod documents;
 pub mod error;
 pub mod gl;
 pub mod health;
+pub mod inv_fa_cost;
 
 use std::sync::Arc;
 
