@@ -1,11 +1,17 @@
 //! HTTP interface crate: Axum router, DTOs, error mapping, and server-derived `Actor` extractor (`ADR-0003`).
 
+pub mod ap;
+pub mod ar;
 pub mod auth;
 pub mod cash;
+pub mod close_practice;
 pub mod documents;
+pub mod einv;
 pub mod error;
 pub mod gl;
 pub mod health;
+pub mod inv_fa_cost;
+pub mod tax_pay;
 
 use std::sync::Arc;
 

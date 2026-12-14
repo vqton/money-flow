@@ -82,6 +82,26 @@ pub const CLIENT_MIGRATIONS: &[Migration] = &[
         name: "0008_ap_ar_core",
         sql: include_str!("../../../migrations/client/0008_ap_ar_core.sql"),
     },
+    Migration {
+        version: 9,
+        name: "0009_inv_fa_cost",
+        sql: include_str!("../../../migrations/client/0009_inv_fa_cost.sql"),
+    },
+    Migration {
+        version: 10,
+        name: "0010_tax_pay",
+        sql: include_str!("../../../migrations/client/0010_tax_pay.sql"),
+    },
+    Migration {
+        version: 11,
+        name: "0011_close_practice",
+        sql: include_str!("../../../migrations/client/0011_close_practice.sql"),
+    },
+    Migration {
+        version: 12,
+        name: "0012_einv",
+        sql: include_str!("../../../migrations/client/0012_einv.sql"),
+    },
 ];
 
 /// Computes lowercase hex SHA-256 checksum for `sql`.

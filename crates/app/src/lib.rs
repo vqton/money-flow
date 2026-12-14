@@ -3,9 +3,13 @@
 pub mod ap;
 pub mod ar;
 pub mod cash;
+pub mod close_practice;
+pub mod einv;
 pub mod error;
 pub mod gl;
+pub mod inv_fa_cost;
 pub mod ports;
+pub mod tax_pay;
 
 pub use error::AppError;
 pub use ports::{AuditSink, Clock, DocumentTextExtractor, ExtractedDocument, Sequencer};

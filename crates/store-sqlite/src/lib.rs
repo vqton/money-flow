@@ -1,15 +1,21 @@
 //! SQLite persistence adapter (`rusqlite`, DB-per-client, single writer actor, embedded migrations).
 
+pub mod ap_repo;
+pub mod ar_repo;
 pub mod audit;
 pub mod backup;
 pub mod cash;
+pub mod close_practice_repo;
 pub mod connection;
+pub mod einv_repo;
 pub mod gl;
 pub mod gl_trial_balance;
+pub mod inv_fa_cost_repo;
 pub mod migrate;
 pub mod pool;
 pub mod registry;
 pub mod sync;
+pub mod tax_pay_repo;
 pub mod writer;
 
 use thiserror::Error;
