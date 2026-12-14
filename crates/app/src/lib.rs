@@ -1,5 +1,7 @@
 //! Application layer: use-cases and port traits (`ADR-0010`: depends only on `domain`).
 
+pub mod ap;
+pub mod ar;
 pub mod cash;
 pub mod error;
 pub mod gl;

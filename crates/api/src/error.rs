@@ -99,6 +99,16 @@ impl From<AccountingError> for ApiError {
                 code: "INVALID_VOUCHER",
                 message: err.to_string(),
             },
+            AccountingError::ThreeWayMatchMismatch => Self {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                code: "THREE_WAY_MATCH_MISMATCH",
+                message: err.to_string(),
+            },
+            AccountingError::CreditLimitExceeded => Self {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                code: "CREDIT_LIMIT_EXCEEDED",
+                message: err.to_string(),
+            },
         }
     }
 }
