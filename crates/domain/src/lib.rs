@@ -4,6 +4,7 @@ pub mod ap;
 pub mod ar;
 pub mod auth;
 pub mod cash;
+pub mod close;
 pub mod cost;
 pub mod error;
 pub mod fa;
@@ -12,6 +13,7 @@ pub mod ids;
 pub mod inv;
 pub mod money;
 pub mod pay;
+pub mod practice;
 pub mod tax;
 
 pub use error::AccountingError;
