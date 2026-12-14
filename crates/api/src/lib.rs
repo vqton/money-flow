@@ -4,6 +4,7 @@ pub mod ap;
 pub mod ar;
 pub mod auth;
 pub mod cash;
+pub mod close_practice;
 pub mod documents;
 pub mod error;
 pub mod gl;

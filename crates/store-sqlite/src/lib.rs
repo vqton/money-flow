@@ -5,6 +5,7 @@ pub mod ar_repo;
 pub mod audit;
 pub mod backup;
 pub mod cash;
+pub mod close_practice_repo;
 pub mod connection;
 pub mod gl;
 pub mod gl_trial_balance;
