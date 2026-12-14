@@ -184,10 +184,7 @@ async fn get_trial_balance_rejects_unauth_system_admin_and_unassigned() {
     auth.seed_company_role(outsider_uid, other_cid, Role::ChiefAccountant);
 
     let app = router_with_gl_and_reports(auth, Arc::new(StubGl), Arc::new(StubTrialBalance));
-    let uri = format!(
-        "/api/v1/companies/{}/trial-balance?year=2027&month=7",
-        cid
-    );
+    let uri = format!("/api/v1/companies/{}/trial-balance?year=2027&month=7", cid);
 
     // Unauthenticated -> 401
     let resp = app
