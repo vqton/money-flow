@@ -13,6 +13,7 @@ pub mod gl_trial_balance;
 pub mod inv_fa_cost_repo;
 pub mod migrate;
 pub mod pool;
+pub mod pool_repos;
 pub mod registry;
 pub mod sync;
 pub mod tax_pay_repo;

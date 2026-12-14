@@ -259,18 +259,56 @@ pub fn build_app_from_stores_with_markitdown(
     let gl_service: Arc<dyn GlUseCases> = Arc::new(GlService::new(gl_uow, Arc::clone(&clock)));
     let trial_balance: Arc<dyn api::gl::TrialBalanceBackend> =
         Arc::new(SqliteTrialBalanceBackend::new(Arc::clone(&client_pool)));
-    let cash_uow = SqliteCashUnitOfWork::new(client_pool, Arc::clone(&clock));
+    let cash_uow = SqliteCashUnitOfWork::new(Arc::clone(&client_pool), Arc::clone(&clock));
     let cash_service: Arc<dyn CashUseCases> = Arc::new(CashService::new(cash_uow, clock));
     let extractor: Arc<dyn app::ports::DocumentTextExtractor> =
         Arc::new(SubprocessMarkitdownExtractor::new(markitdown_cfg));
+    let module_repo = Arc::new(store_sqlite::pool_repos::PoolModuleRepo {
+        pool: Arc::clone(&client_pool),
+    });
+    let module_audit = Arc::new(store_sqlite::pool_repos::PoolAuditSink { pool: client_pool });
 
     api::router_with_gl_reports_cash_and_documents(
-        auth_backend,
+        Arc::clone(&auth_backend),
         gl_service,
         trial_balance,
         cash_service,
         extractor,
     )
+    .merge(api::ap::ap_router(api::ap::ApApiState {
+        auth: Arc::clone(&auth_backend),
+        repo: Arc::clone(&module_repo),
+        audit: Arc::clone(&module_audit),
+    }))
+    .merge(api::ar::ar_router(api::ar::ArApiState {
+        auth: Arc::clone(&auth_backend),
+        repo: Arc::clone(&module_repo),
+        audit: Arc::clone(&module_audit),
+    }))
+    .merge(api::inv_fa_cost::inv_fa_cost_router(
+        api::inv_fa_cost::InvFaCostState {
+            auth: Arc::clone(&auth_backend),
+            repo: Arc::clone(&module_repo),
+            audit: Arc::clone(&module_audit),
+        },
+    ))
+    .merge(api::tax_pay::tax_pay_router(api::tax_pay::TaxPayState {
+        auth: Arc::clone(&auth_backend),
+        repo: Arc::clone(&module_repo),
+        audit: Arc::clone(&module_audit),
+    }))
+    .merge(api::close_practice::close_practice_router(
+        api::close_practice::ClosePracticeState {
+            auth: Arc::clone(&auth_backend),
+            repo: Arc::clone(&module_repo),
+            audit: Arc::clone(&module_audit),
+        },
+    ))
+    .merge(api::einv::einv_router(api::einv::EInvState {
+        auth: auth_backend,
+        repo: module_repo,
+        audit: module_audit,
+    }))
 }
 
 /// Opens `RegistryStore` and `ClientPool` from `cfg` and returns the wired Axum [`Router`].
