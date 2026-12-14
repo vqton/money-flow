@@ -12,6 +12,7 @@ pub mod fa;
 pub mod gl;
 pub mod ids;
 pub mod inv;
+pub mod mig;
 pub mod money;
 pub mod pay;
 pub mod practice;
