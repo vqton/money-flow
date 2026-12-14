@@ -9,6 +9,7 @@ pub mod error;
 pub mod gl;
 pub mod inv_fa_cost;
 pub mod ports;
+pub mod setup_reports;
 pub mod tax_pay;
 
 pub use error::AppError;

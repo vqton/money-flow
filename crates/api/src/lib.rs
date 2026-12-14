@@ -11,6 +11,7 @@ pub mod error;
 pub mod gl;
 pub mod health;
 pub mod inv_fa_cost;
+pub mod setup_reports;
 pub mod tax_pay;
 
 use std::sync::Arc;

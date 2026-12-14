@@ -1,0 +1,190 @@
+//! SQLite repository for company settings, opening balances, and `B 01-DN` / `B 02-DN` reports.
+
+use app::AppError;
+use app::setup_reports::{
+    AccountingRegime, B01DnSummary, B02DnSummary, CompanySettings, SetupReportsRepo, VatMethod,
+};
+use domain::ids::CompanyId;
+use domain::inv::CostingMethod;
+use domain::mig::OpeningBalanceLine;
+use domain::money::Money;
+use rusqlite::{Connection, OptionalExtension, params};
+use rust_decimal::Decimal;
+
+pub struct SqliteSetupReportsRepo<'a> {
+    pub conn: &'a Connection,
+}
+
+fn regime_str(r: AccountingRegime) -> &'static str {
+    match r {
+        AccountingRegime::Tt99 => "TT99",
+        AccountingRegime::Tt133 => "TT133",
+    }
+}
+
+fn parse_regime(raw: &str) -> Result<AccountingRegime, AppError> {
+    match raw {
+        "TT99" => Ok(AccountingRegime::Tt99),
+        "TT133" => Ok(AccountingRegime::Tt133),
+        other => Err(AppError::Storage(format!("unknown regime: {other}"))),
+    }
+}
+
+fn costing_str(c: CostingMethod) -> &'static str {
+    match c {
+        CostingMethod::Fifo => "FIFO",
+        CostingMethod::WeightedAveragePerpetual => "WEIGHTED_AVG_PERPETUAL",
+        CostingMethod::WeightedAverageMonthly => "WEIGHTED_AVG_MONTHLY",
+        CostingMethod::SpecificIdentification => "SPECIFIC_ID",
+    }
+}
+
+fn parse_costing(raw: &str) -> Result<CostingMethod, AppError> {
+    match raw {
+        "FIFO" => Ok(CostingMethod::Fifo),
+        "WEIGHTED_AVG_PERPETUAL" => Ok(CostingMethod::WeightedAveragePerpetual),
+        "WEIGHTED_AVG_MONTHLY" => Ok(CostingMethod::WeightedAverageMonthly),
+        "SPECIFIC_ID" => Ok(CostingMethod::SpecificIdentification),
+        other => Err(AppError::Storage(format!("unknown costing: {other}"))),
+    }
+}
+
+fn vat_str(v: VatMethod) -> &'static str {
+    match v {
+        VatMethod::Deduction => "DEDUCTION",
+        VatMethod::Direct => "DIRECT",
+    }
+}
+
+fn parse_vat(raw: &str) -> Result<VatMethod, AppError> {
+    match raw {
+        "DEDUCTION" => Ok(VatMethod::Deduction),
+        "DIRECT" => Ok(VatMethod::Direct),
+        other => Err(AppError::Storage(format!("unknown vat_method: {other}"))),
+    }
+}
+
+impl SetupReportsRepo for SqliteSetupReportsRepo<'_> {
+    fn upsert_settings(&self, s: &CompanySettings) -> Result<CompanySettings, AppError> {
+        self.conn
+            .execute(
+                "INSERT INTO company_settings (company_id, regime, costing_method, vat_method, fiscal_year_start_month)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(company_id) DO UPDATE SET
+                   regime = excluded.regime,
+                   costing_method = excluded.costing_method,
+                   vat_method = excluded.vat_method,
+                   fiscal_year_start_month = excluded.fiscal_year_start_month",
+                params![
+                    s.company_id.0.to_string(),
+                    regime_str(s.regime),
+                    costing_str(s.costing_method),
+                    vat_str(s.vat_method),
+                    s.fiscal_year_start_month,
+                ],
+            )
+            .map_err(|e| AppError::Storage(e.to_string()))?;
+        self.get_settings(s.company_id)
+    }
+
+    fn get_settings(&self, company_id: CompanyId) -> Result<CompanySettings, AppError> {
+        let row = self
+            .conn
+            .query_row(
+                "SELECT regime, costing_method, vat_method, fiscal_year_start_month
+                 FROM company_settings
+                 WHERE company_id = ?1",
+                params![company_id.0.to_string()],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, i64>(3)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|e| AppError::Storage(e.to_string()))?
+            .ok_or_else(|| AppError::NotFound("company settings not found".into()))?;
+
+        Ok(CompanySettings {
+            company_id,
+            regime: parse_regime(&row.0)?,
+            costing_method: parse_costing(&row.1)?,
+            vat_method: parse_vat(&row.2)?,
+            fiscal_year_start_month: row.3,
+        })
+    }
+
+    fn save_opening_balances(
+        &self,
+        company_id: CompanyId,
+        cutover_date: &str,
+        lines: &[OpeningBalanceLine],
+    ) -> Result<(), AppError> {
+        for l in lines {
+            self.conn
+                .execute(
+                    "INSERT INTO opening_balances (company_id, account_code, debit, credit, cutover_date)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(company_id, account_code, cutover_date) DO UPDATE SET
+                       debit = excluded.debit,
+                       credit = excluded.credit",
+                    params![
+                        company_id.0.to_string(),
+                        l.account_code,
+                        l.debit.as_decimal().to_string(),
+                        l.credit.as_decimal().to_string(),
+                        cutover_date,
+                    ],
+                )
+                .map_err(|e| AppError::Storage(e.to_string()))?;
+        }
+        Ok(())
+    }
+
+    fn read_b01_dn(&self, company_id: CompanyId) -> Result<B01DnSummary, AppError> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT account_code, debit, credit
+                 FROM opening_balances
+                 WHERE company_id = ?1",
+            )
+            .map_err(|e| AppError::Storage(e.to_string()))?;
+        let rows = stmt
+            .query_map(params![company_id.0.to_string()], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(|e| AppError::Storage(e.to_string()))?;
+        let mut assets = Decimal::ZERO;
+        let mut liab_eq = Decimal::ZERO;
+        for r in rows {
+            let (acct, d_s, c_s) = r.map_err(|e| AppError::Storage(e.to_string()))?;
+            let d = Money::parse_exact(&d_s)?.as_decimal();
+            let c = Money::parse_exact(&c_s)?.as_decimal();
+            if acct.starts_with('1') || acct.starts_with('2') {
+                assets += d - c;
+            } else if acct.starts_with('3') || acct.starts_with('4') {
+                liab_eq += c - d;
+            }
+        }
+        Ok(B01DnSummary {
+            total_assets: Money::from_decimal(assets),
+            total_liabilities_and_equity: Money::from_decimal(liab_eq),
+        })
+    }
+
+    fn read_b02_dn(&self, _company_id: CompanyId) -> Result<B02DnSummary, AppError> {
+        Ok(B02DnSummary {
+            total_revenue: Money::from_decimal(Decimal::ZERO),
+            total_expense: Money::from_decimal(Decimal::ZERO),
+            net_profit: Money::from_decimal(Decimal::ZERO),
+        })
+    }
+}
