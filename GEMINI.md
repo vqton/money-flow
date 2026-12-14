@@ -10,6 +10,7 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
 - **Skill Hygiene:** Keep `rust-*` skills in `C:\Users\QuangTon\.gemini\config\skills\rust-skills\` linked via git-ignored `.agents/skills/rust-*` junctions; **never** remove or modify Oracle/APEX skills (`apex`, `db`, `fusion`, `graal`, `oci`) in `~/.gemini/`, `~/.claude/`, or `~/.codex/`.
 - **Communication:** Always keep **caveman** (`full`) mode active in chat using [caveman](.agents/skills/caveman/SKILL.md), and always format commit messages using [caveman-commit](.agents/skills/caveman-commit/SKILL.md) (write normal prose inside code/docs/specs).
 - **Caveman Skills (`.agents/skills/`):** `/caveman [lite|full|ultra|off]` (terse chat), `/caveman-commit` (compressed commits), `/caveman-compress <file>` (compress memory/docs w/ backup), `caveman-explore` (cold-start `path:line` search), `/caveman-review` (1-line-per-finding diff/PR review).
+- **Superpowers (non-overlapping):** `systematic-debugging` (root-cause fix for test/CI/SQLite failures), `finishing-a-development-branch` (pre-merge gate).
 - **Execution Loop (`Principle → Skill`):** Follow `PLAN → THINK → DO → CHECK → DISTILL ➔ (DONE) ➔ EVOLVE` and **TDD (`Red → Green → Refactor`)** on every task:
   1. **PLAN:** State ordered steps and scope (backend API first, `frontend/` later).
   2. **THINK:** Inspect state/files, apply `karpathy-guidelines` + SOLID, and load matching skills in `.agents/skills/` (`rust-*`, `caveman-commit`, etc.) before editing.

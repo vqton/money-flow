@@ -6,6 +6,7 @@ pub mod auth;
 pub mod cash;
 pub mod close_practice;
 pub mod documents;
+pub mod einv;
 pub mod error;
 pub mod gl;
 pub mod health;

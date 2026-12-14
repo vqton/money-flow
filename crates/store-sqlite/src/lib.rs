@@ -7,6 +7,7 @@ pub mod backup;
 pub mod cash;
 pub mod close_practice_repo;
 pub mod connection;
+pub mod einv_repo;
 pub mod gl;
 pub mod gl_trial_balance;
 pub mod inv_fa_cost_repo;
