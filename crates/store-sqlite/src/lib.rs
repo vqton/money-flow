@@ -13,6 +13,7 @@ pub mod migrate;
 pub mod pool;
 pub mod registry;
 pub mod sync;
+pub mod tax_pay_repo;
 pub mod writer;
 
 use thiserror::Error;

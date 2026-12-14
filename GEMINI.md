@@ -2,7 +2,9 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
 
 ## Operational Notes (Windows / PowerShell)
 - Execute `cargo` commands from the repository root (`cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`).
-- Toolchain binaries reside in `D:\rust\cargo\bin`.
+- Toolchain binaries reside in `D:\rust\cargo\bin` (if `cargo` is not on the subshell `PATH`, prefix `$env:PATH = "D:\rust\cargo\bin;$env:PATH"`).
+- **Finish Before Next:** Complete the active vertical slice (`spec -> domain -> app -> store-sqlite -> api -> test -> codegraph sync -> commit`) before starting the next phase.
+- **Simple PKs:** Use `INTEGER PRIMARY KEY AUTOINCREMENT` for internal table PKs; avoid UUIDs where not required for distributed sync.
 - Use `read_file` with explicit `StartLine`/`EndLine` ranges for targeted inspection, and `codegraph_explore` (passing `projectPath: "d:/money-flow"`) when `.codegraph/` is present (always run `codegraph sync` after completing tasks).
 - Workspace skills live in `.agents/skills/` (including `caveman`, `caveman-commit`, `caveman-compress`, `karpathy-guidelines`, and `rust-*` — follow `karpathy-guidelines` as a core coding principle).
 - **Skill Hygiene:** Keep `rust-*` skills in `C:\Users\QuangTon\.gemini\config\skills\rust-skills\` linked via git-ignored `.agents/skills/rust-*` junctions; **never** remove or modify Oracle/APEX skills (`apex`, `db`, `fusion`, `graal`, `oci`) in `~/.gemini/`, `~/.claude/`, or `~/.codex/`.
