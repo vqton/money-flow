@@ -77,6 +77,11 @@ pub const CLIENT_MIGRATIONS: &[Migration] = &[
         name: "0007_ledger_immutability_triggers",
         sql: include_str!("../../../migrations/client/0007_ledger_immutability_triggers.sql"),
     },
+    Migration {
+        version: 8,
+        name: "0008_ap_ar_core",
+        sql: include_str!("../../../migrations/client/0008_ap_ar_core.sql"),
+    },
 ];
 
 /// Computes lowercase hex SHA-256 checksum for `sql`.

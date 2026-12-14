@@ -60,4 +60,12 @@ pub enum AccountingError {
     /// Cash or bank outflow exceeds available balance and configured overdraft limit (`BR-CASH-001`).
     #[error("negative cash balance on account {0}")]
     NegativeCashBalance(String),
+
+    /// 3-way match quantity or price mismatch without ChiefAccountant approval (`INV-AP-01`).
+    #[error("3-way match mismatch requires ChiefAccountant approval")]
+    ThreeWayMatchMismatch,
+
+    /// Customer credit limit exceeded without ChiefAccountant override (`INV-AR-01`).
+    #[error("customer credit limit exceeded; ChiefAccountant override required")]
+    CreditLimitExceeded,
 }
