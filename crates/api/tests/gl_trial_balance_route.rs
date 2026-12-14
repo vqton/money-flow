@@ -149,7 +149,7 @@ impl TrialBalanceBackend for StubTrialBalance {
 
 #[tokio::test]
 async fn get_trial_balance_returns_200_with_rows() {
-    let cid = CompanyId(Uuid::new_v4());
+    let cid = CompanyId::new("0101234567");
     let uid = UserId(Uuid::new_v4());
     let auth = Arc::new(StubAuth::default());
     auth.seed_session("tok", uid, false);
@@ -160,7 +160,7 @@ async fn get_trial_balance_returns_200_with_rows() {
         .method("GET")
         .uri(format!(
             "/api/v1/companies/{}/trial-balance?year=2027&month=7",
-            cid.0
+            cid
         ))
         .header("Authorization", "Bearer tok")
         .body(Body::empty())
@@ -172,8 +172,8 @@ async fn get_trial_balance_returns_200_with_rows() {
 
 #[tokio::test]
 async fn get_trial_balance_rejects_unauth_system_admin_and_unassigned() {
-    let cid = CompanyId(Uuid::new_v4());
-    let other_cid = CompanyId(Uuid::new_v4());
+    let cid = CompanyId::new("0101234567");
+    let other_cid = CompanyId::new("0201234567");
     let admin_uid = UserId(Uuid::new_v4());
     let outsider_uid = UserId(Uuid::new_v4());
 
@@ -186,7 +186,7 @@ async fn get_trial_balance_rejects_unauth_system_admin_and_unassigned() {
     let app = router_with_gl_and_reports(auth, Arc::new(StubGl), Arc::new(StubTrialBalance));
     let uri = format!(
         "/api/v1/companies/{}/trial-balance?year=2027&month=7",
-        cid.0
+        cid
     );
 
     // Unauthenticated -> 401

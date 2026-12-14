@@ -442,7 +442,7 @@ mod tests {
 
     #[test]
     fn audit_json_formatters_escape_and_match_contract() {
-        let cid = CompanyId(test_uuid(1));
+        let cid = CompanyId::new("0101234561");
         let vid = VoucherId(test_uuid(2));
         let maker = UserId(test_uuid(3));
         let checker = UserId(test_uuid(4));

@@ -285,6 +285,13 @@ pub fn build_app_from_stores_with_markitdown(
         repo: Arc::clone(&module_repo),
         audit: Arc::clone(&module_audit),
     }))
+    .merge(api::setup_reports::setup_reports_router(
+        api::setup_reports::SetupReportsState {
+            auth: Arc::clone(&auth_backend),
+            repo: Arc::clone(&module_repo),
+            audit: Arc::clone(&module_audit),
+        },
+    ))
     .merge(api::inv_fa_cost::inv_fa_cost_router(
         api::inv_fa_cost::InvFaCostState {
             auth: Arc::clone(&auth_backend),

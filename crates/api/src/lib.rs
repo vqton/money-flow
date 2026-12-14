@@ -57,6 +57,8 @@ pub fn router() -> Router {
 pub fn router_with_auth(auth: Arc<dyn AuthBackend>) -> Router {
     Router::new()
         .route("/health", get(health::health))
+        .route("/api/v1/auth/bootstrap-status", get(auth::bootstrap_status))
+        .route("/api/v1/auth/bootstrap", post(auth::bootstrap_admin))
         .route("/api/v1/auth/login", post(auth::login))
         .route("/api/v1/auth/logout", post(auth::logout))
         .route("/api/v1/auth/me", get(auth::me))

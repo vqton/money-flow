@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use rusqlite::Connection;
-use uuid::Uuid;
 
 use crate::StoreError;
 use crate::connection::{SqliteConfig, open_connection, open_reader};
@@ -13,8 +12,8 @@ use crate::migrate::{CLIENT_MIGRATIONS, run_migrations};
 use crate::writer::WriterActor;
 
 struct PoolState {
-    order: VecDeque<Uuid>,
-    entries: HashMap<Uuid, (Arc<WriterActor>, Arc<Mutex<Connection>>)>,
+    order: VecDeque<String>,
+    entries: HashMap<String, (Arc<WriterActor>, Arc<Mutex<Connection>>)>,
     evictions: usize,
 }
 
@@ -80,14 +79,21 @@ impl ClientPool {
         &self,
         company_id: &str,
     ) -> Result<(Arc<WriterActor>, Arc<Mutex<Connection>>), StoreError> {
-        let uuid = Uuid::parse_str(company_id)
-            .map_err(|_| StoreError::InvalidCompanyId(company_id.to_owned()))?;
+        if company_id.is_empty()
+            || company_id.len() > 16
+            || !company_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        {
+            return Err(StoreError::InvalidCompanyId(company_id.to_owned()));
+        }
+        let uuid = company_id.to_owned();
 
         let mut guard = self.state.lock().map_err(|_| StoreError::WriterClosed)?;
         if let Some((w, r)) = guard.entries.get(&uuid) {
             let pair = (Arc::clone(w), Arc::clone(r));
-            guard.order.retain(|&id| id != uuid);
-            guard.order.push_back(uuid);
+            guard.order.retain(|id| id != &uuid);
+            guard.order.push_back(uuid.clone());
             return Ok(pair);
         }
 
@@ -107,7 +113,7 @@ impl ClientPool {
         let rconn = open_reader(&db_path, &self.cfg)?;
         let reader = Arc::new(Mutex::new(rconn));
 
-        guard.order.push_back(uuid);
+        guard.order.push_back(uuid.clone());
         guard
             .entries
             .insert(uuid, (Arc::clone(&writer), Arc::clone(&reader)));

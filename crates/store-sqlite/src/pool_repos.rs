@@ -44,7 +44,7 @@ impl AuditSink for PoolAuditSink {
         };
         let writer = self
             .pool
-            .writer(&cid.0.to_string())
+            .writer(cid.as_str())
             .map_err(|_| AccountingError::EmptyAccount)?;
         let actor_s = actor.0.to_string();
         let action_s = action.to_string();
@@ -56,7 +56,7 @@ impl AuditSink for PoolAuditSink {
                 conn.execute(
                     "INSERT INTO audit_logs (company_id, actor, action, entity_type, entity_id, details)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                    rusqlite::params![cid.0.to_string(), actor_s, action_s, et_s, eid_s, det_s],
+                    rusqlite::params![cid.as_str(), actor_s, action_s, et_s, eid_s, det_s],
                 )?;
                 Ok(())
             })
@@ -81,7 +81,7 @@ impl PoolModuleRepo {
     {
         let writer = self
             .pool
-            .writer(&company_id.0.to_string())
+            .writer(&company_id.to_string())
             .map_err(|e| AppError::Storage(e.to_string()))?;
         writer
             .write_immediate(move |conn| {
@@ -97,7 +97,7 @@ impl PoolModuleRepo {
     ) -> Result<T, AppError> {
         let conn = self
             .pool
-            .reader(&company_id.0.to_string())
+            .reader(&company_id.to_string())
             .map_err(|e| AppError::Storage(e.to_string()))?;
         {
             let g = conn
@@ -471,6 +471,59 @@ impl EInvRepo for PoolModuleRepo {
     fn list_invoices(&self, company_id: CompanyId) -> Result<Vec<EInvoice>, AppError> {
         self.read(company_id, |c| {
             SqliteEInvRepo { conn: c }.list_invoices(company_id)
+        })
+    }
+}
+
+impl app::setup_reports::SetupReportsRepo for PoolModuleRepo {
+    fn upsert_settings(
+        &self,
+        s: &app::setup_reports::CompanySettings,
+    ) -> Result<app::setup_reports::CompanySettings, AppError> {
+        let cloned = s.clone();
+        self.write(s.company_id, move |c| {
+            crate::setup_reports_repo::SqliteSetupReportsRepo { conn: c }.upsert_settings(&cloned)
+        })
+    }
+
+    fn get_settings(
+        &self,
+        company_id: CompanyId,
+    ) -> Result<app::setup_reports::CompanySettings, AppError> {
+        self.read(company_id, |c| {
+            crate::setup_reports_repo::SqliteSetupReportsRepo { conn: c }.get_settings(company_id)
+        })
+    }
+
+    fn save_opening_balances(
+        &self,
+        company_id: CompanyId,
+        as_of_date: &str,
+        lines: &[domain::mig::OpeningBalanceLine],
+    ) -> Result<(), AppError> {
+        let date = as_of_date.to_string();
+        let owned = lines.to_vec();
+        self.write(company_id, move |c| {
+            crate::setup_reports_repo::SqliteSetupReportsRepo { conn: c }
+                .save_opening_balances(company_id, &date, &owned)
+        })
+    }
+
+    fn read_b01_dn(
+        &self,
+        company_id: CompanyId,
+    ) -> Result<app::setup_reports::B01DnSummary, AppError> {
+        self.read(company_id, |c| {
+            crate::setup_reports_repo::SqliteSetupReportsRepo { conn: c }.read_b01_dn(company_id)
+        })
+    }
+
+    fn read_b02_dn(
+        &self,
+        company_id: CompanyId,
+    ) -> Result<app::setup_reports::B02DnSummary, AppError> {
+        self.read(company_id, |c| {
+            crate::setup_reports_repo::SqliteSetupReportsRepo { conn: c }.read_b02_dn(company_id)
         })
     }
 }

@@ -82,7 +82,7 @@ impl OutboxStore for SqliteOutboxStore {
             .query_row(
                 "SELECT known_epoch, last_server_seq FROM sync_checkpoints
                  WHERE company_id = ?1 AND device_id = ?2",
-                params![company_id.0.to_string(), device_id],
+                params![company_id.to_string(), device_id],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
@@ -117,7 +117,7 @@ impl OutboxStore for SqliteOutboxStore {
                      known_epoch = excluded.known_epoch,
                      last_server_seq = excluded.last_server_seq",
                 params![
-                    checkpoint.company_id.0.to_string(),
+                    checkpoint.company_id.to_string(),
                     checkpoint.device_id,
                     checkpoint.known_epoch,
                     checkpoint.last_server_seq,
@@ -167,7 +167,7 @@ impl OutboxStore for SqliteOutboxStore {
                      updated_at = excluded.updated_at",
                 params![
                     command.command_uuid.to_string(),
-                    command.company_id.0.to_string(),
+                    command.company_id.to_string(),
                     command.device_id,
                     command.state.as_str(),
                     command.client_epoch,
@@ -204,7 +204,7 @@ impl OutboxStore for SqliteOutboxStore {
             .map_err(sync_storage_err)?;
 
         let rows = stmt
-            .query_map(params![company_id.0.to_string(), device_id], |r| {
+            .query_map(params![company_id.to_string(), device_id], |r| {
                 Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
             })
             .map_err(sync_storage_err)?;

@@ -99,7 +99,7 @@ fn make_cmd(
 fn concurrent_inbox_identical_command_uuid_and_competing_entity_edits() {
     let dir = tempdir().expect("tempdir");
     let pool = Arc::new(ClientPool::new(dir.path(), 4, SqliteConfig::default()).expect("pool"));
-    let cid = CompanyId(Uuid::from_u128(0xD101));
+    let cid = CompanyId::new("0101234567");
     let actor = UserId(Uuid::from_u128(0xB101));
 
     seed_company_gl(
@@ -222,7 +222,7 @@ fn concurrent_inbox_identical_command_uuid_and_competing_entity_edits() {
     assert_eq!(accepted, 1);
     assert_eq!(conflicts, 3);
 
-    let reader = pool.reader(&cid.0.to_string()).expect("reader");
+    let reader = pool.reader(&cid.to_string()).expect("reader");
     let conn = reader.lock().expect("lock");
     let audit_count: i64 = conn
         .query_row(
@@ -238,7 +238,7 @@ fn concurrent_inbox_identical_command_uuid_and_competing_entity_edits() {
 fn intra_batch_same_entity_version_progression_and_duplicate_uuid() {
     let dir = tempdir().expect("tempdir");
     let pool = Arc::new(ClientPool::new(dir.path(), 4, SqliteConfig::default()).expect("pool"));
-    let cid = CompanyId(Uuid::from_u128(0xD102));
+    let cid = CompanyId::new("0101234567");
     let actor = UserId(Uuid::from_u128(0xB102));
     let clock = FixedClock("2027-07-15T10:00:00Z");
 
@@ -326,7 +326,7 @@ fn intra_batch_same_entity_version_progression_and_duplicate_uuid() {
 fn resync_required_followed_by_new_draft_and_retry_on_sqlite_outbox() {
     let dir = tempdir().expect("tempdir");
     let pool = Arc::new(ClientPool::new(dir.path(), 4, SqliteConfig::default()).expect("pool"));
-    let cid = CompanyId(Uuid::from_u128(0xD103));
+    let cid = CompanyId::new("0101234567");
     let actor = UserId(Uuid::from_u128(0xB103));
     let device_id = "pc-resync";
     let clock = FixedClock("2027-07-15T11:00:00Z");
@@ -362,7 +362,7 @@ fn resync_required_followed_by_new_draft_and_retry_on_sqlite_outbox() {
         .expect("take 1");
 
     // Bump server restore_epoch 1 -> 2.
-    let writer = pool.writer(&cid.0.to_string()).expect("writer");
+    let writer = pool.writer(&cid.to_string()).expect("writer");
     assert_eq!(writer.write_immediate(bump_restore_epoch).expect("bump"), 2);
 
     let resync =
@@ -417,7 +417,7 @@ fn resync_required_followed_by_new_draft_and_retry_on_sqlite_outbox() {
 fn migration_0006_trigger_allows_draft_line_delete_and_blocks_posted_line_delete() {
     let dir = tempdir().expect("tempdir");
     let pool = Arc::new(ClientPool::new(dir.path(), 4, SqliteConfig::default()).expect("pool"));
-    let cid = CompanyId(Uuid::from_u128(0xD104));
+    let cid = CompanyId::new("0101234567");
     let maker = UserId(Uuid::from_u128(0xB104));
     let chief = UserId(Uuid::from_u128(0xB105));
     let clock: Arc<dyn Clock> = Arc::new(FixedClock("2027-07-15T12:00:00Z"));
@@ -457,7 +457,7 @@ fn migration_0006_trigger_allows_draft_line_delete_and_blocks_posted_line_delete
     .expect("create draft");
 
     // Direct DELETE on DRAFT voucher_lines succeeds (needed by upsert_synced_draft).
-    let writer = pool.writer(&cid.0.to_string()).expect("writer");
+    let writer = pool.writer(&cid.to_string()).expect("writer");
     let vid_str = entity_id.to_string();
     let vid_clone = vid_str.clone();
     let deleted_draft_lines = writer

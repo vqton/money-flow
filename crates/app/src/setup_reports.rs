@@ -83,7 +83,7 @@ impl<'a, R: SetupReportsRepo, A: AuditSink> SetupReportsService<'a, R, A> {
             actor,
             "UPDATE_COMPANY_SETTINGS",
             "company_settings",
-            &settings.company_id.0.to_string(),
+            settings.company_id.as_str(),
             "{}",
         )?;
         Ok(saved)

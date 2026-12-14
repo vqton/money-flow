@@ -92,8 +92,8 @@ async fn server_http_smoke_end_to_end() {
     let registry = RegistryStore::open(&dir.path().join("registry.db"), &cfg).expect("registry");
     let pool = Arc::new(ClientPool::new(&dir.path().join("clients"), 8, cfg).expect("client pool"));
 
-    let cid = CompanyId(Uuid::from_u128(0x5107_0001));
-    let cid_str = cid.0.to_string();
+    let cid = CompanyId::new("0101234567");
+    let cid_str = cid.to_string();
     registry
         .register_company(&cid_str, "PILOT-01", "Pilot Corp", "2027-07-01T00:00:00Z")
         .expect("register company");

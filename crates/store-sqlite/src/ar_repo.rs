@@ -64,7 +64,7 @@ impl ArRepo for SqliteArRepo<'_> {
                 "INSERT INTO ar_customers (company_id, tax_code, name, credit_limit, payment_terms_days)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
                 params![
-                    company_id.0.to_string(),
+                    company_id.to_string(),
                     tax_code,
                     name,
                     limit_str,
@@ -95,7 +95,7 @@ impl ArRepo for SqliteArRepo<'_> {
             )
             .map_err(|e| AppError::Storage(e.to_string()))?;
         let rows = stmt
-            .query_map(params![company_id.0.to_string()], |r| {
+            .query_map(params![company_id.to_string()], |r| {
                 Ok((
                     r.get::<_, i64>(0)?,
                     r.get::<_, String>(1)?,
@@ -129,7 +129,7 @@ impl ArRepo for SqliteArRepo<'_> {
                 "SELECT id, tax_code, name, credit_limit, payment_terms_days, active
                  FROM ar_customers
                  WHERE company_id = ?1 AND id = ?2",
-                params![company_id.0.to_string(), customer_id],
+                params![company_id.to_string(), customer_id],
                 |r| {
                     Ok((
                         r.get::<_, i64>(0)?,
@@ -170,7 +170,7 @@ impl ArRepo for SqliteArRepo<'_> {
             )
             .map_err(|e| AppError::Storage(e.to_string()))?;
         let rows = stmt
-            .query_map(params![company_id.0.to_string(), customer_id], |r| {
+            .query_map(params![company_id.to_string(), customer_id], |r| {
                 r.get::<_, String>(0)
             })
             .map_err(|e| AppError::Storage(e.to_string()))?;
@@ -201,7 +201,7 @@ impl ArRepo for SqliteArRepo<'_> {
                  (company_id, customer_id, invoice_no, total_amount, outstanding_amount, due_date, recognition_mode, status)
                  VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, 'DRAFT')",
                 params![
-                    company_id.0.to_string(),
+                    company_id.to_string(),
                     customer_id,
                     invoice_no,
                     amt,
@@ -235,7 +235,7 @@ impl ArRepo for SqliteArRepo<'_> {
                 "SELECT id, customer_id, invoice_no, total_amount, outstanding_amount, due_date, recognition_mode, status
                  FROM ar_sales_invoices
                  WHERE company_id = ?1 AND id = ?2",
-                params![company_id.0.to_string(), invoice_id],
+                params![company_id.to_string(), invoice_id],
                 |r| {
                     Ok((
                         r.get::<_, i64>(0)?,
@@ -278,7 +278,7 @@ impl ArRepo for SqliteArRepo<'_> {
                 "UPDATE ar_sales_invoices SET status = ?1 WHERE company_id = ?2 AND id = ?3",
                 params![
                     invoice_status_str(status),
-                    company_id.0.to_string(),
+                    company_id.to_string(),
                     invoice_id
                 ],
             )
@@ -302,7 +302,7 @@ impl ArRepo for SqliteArRepo<'_> {
             )
             .map_err(|e| AppError::Storage(e.to_string()))?;
         let rows = stmt
-            .query_map(params![company_id.0.to_string()], |r| {
+            .query_map(params![company_id.to_string()], |r| {
                 Ok((
                     r.get::<_, i64>(0)?,
                     r.get::<_, i64>(1)?,

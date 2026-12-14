@@ -43,7 +43,7 @@ impl ApRepo for SqliteApRepo<'_> {
                 "INSERT INTO ap_suppliers (company_id, tax_code, name, is_foreign, is_related_party)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
                 params![
-                    company_id.0.to_string(),
+                    company_id.to_string(),
                     tax_code,
                     name,
                     i64::from(is_foreign),
@@ -74,7 +74,7 @@ impl ApRepo for SqliteApRepo<'_> {
             )
             .map_err(|e| AppError::Storage(e.to_string()))?;
         let rows = stmt
-            .query_map(params![company_id.0.to_string()], |row| {
+            .query_map(params![company_id.to_string()], |row| {
                 Ok(Supplier {
                     id: row.get(0)?,
                     company_id,
@@ -107,7 +107,7 @@ impl ApRepo for SqliteApRepo<'_> {
                 "INSERT INTO ap_vendor_bills
                  (company_id, supplier_id, bill_no, total_amount, outstanding_amount, due_date, status)
                  VALUES (?1, ?2, ?3, ?4, ?4, ?5, 'DRAFT')",
-                params![company_id.0.to_string(), supplier_id, bill_no, amt, due_date],
+                params![company_id.to_string(), supplier_id, bill_no, amt, due_date],
             )
             .map_err(|e| AppError::Storage(e.to_string()))?;
         let id = self.conn.last_insert_rowid();
@@ -130,7 +130,7 @@ impl ApRepo for SqliteApRepo<'_> {
                 "SELECT id, supplier_id, bill_no, total_amount, outstanding_amount, due_date, status
                  FROM ap_vendor_bills
                  WHERE company_id = ?1 AND id = ?2",
-                params![company_id.0.to_string(), bill_id],
+                params![company_id.to_string(), bill_id],
                 |r| {
                     Ok((
                         r.get::<_, i64>(0)?,
@@ -169,7 +169,7 @@ impl ApRepo for SqliteApRepo<'_> {
             .conn
             .execute(
                 "UPDATE ap_vendor_bills SET status = ?1 WHERE company_id = ?2 AND id = ?3",
-                params![bill_status_str(status), company_id.0.to_string(), bill_id],
+                params![bill_status_str(status), company_id.to_string(), bill_id],
             )
             .map_err(|e| AppError::Storage(e.to_string()))?;
         if affected == 0 {
@@ -189,7 +189,7 @@ impl ApRepo for SqliteApRepo<'_> {
             )
             .map_err(|e| AppError::Storage(e.to_string()))?;
         let rows = stmt
-            .query_map(params![company_id.0.to_string()], |r| {
+            .query_map(params![company_id.to_string()], |r| {
                 Ok((
                     r.get::<_, i64>(0)?,
                     r.get::<_, i64>(1)?,

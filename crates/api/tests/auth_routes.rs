@@ -78,7 +78,7 @@ impl AuthBackend for FakeAuth {
         role: &str,
     ) -> Result<(), ApiError> {
         let cid = Uuid::parse_str(company_id)
-            .map(CompanyId)
+            .map(|s| CompanyId::new(&s.to_string()))
             .map_err(|_| ApiError::forbidden("invalid company_id"))?;
         let parsed_role = role
             .parse::<Role>()
@@ -248,7 +248,7 @@ async fn admin_routes_require_system_admin() {
         .expect("resp");
     assert_eq!(resp.status(), StatusCode::NO_CONTENT);
 
-    let cid = CompanyId(Uuid::parse_str(cid_str).expect("uuid"));
+    let cid = CompanyId::new(cid_str);
     assert_eq!(
         auth_ref.user_company_role(staff_uid, cid).expect("lookup"),
         Some(Role::ClientAccountant)

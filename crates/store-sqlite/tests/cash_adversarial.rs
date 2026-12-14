@@ -47,7 +47,7 @@ fn actor(company_id: CompanyId, user_id: UserId, role: Role) -> ActorContext {
 fn concurrent_post_cash_voucher_serializes_via_begin_immediate_and_prevents_negative_balance() {
     let dir = tempdir().expect("tempdir");
     let pool = Arc::new(ClientPool::new(dir.path(), 4, SqliteConfig::default()).expect("pool"));
-    let cid = CompanyId(Uuid::from_u128(0xC101));
+    let cid = CompanyId::new("0xC101");
     let maker = UserId(Uuid::from_u128(0xA101));
     let checker_1 = UserId(Uuid::from_u128(0xA102));
     let checker_2 = UserId(Uuid::from_u128(0xA103));
@@ -195,7 +195,7 @@ fn concurrent_post_cash_voucher_serializes_via_begin_immediate_and_prevents_nega
         money("200000")
     );
 
-    let reader = pool.reader(&cid.0.to_string()).expect("reader");
+    let reader = pool.reader(&cid.to_string()).expect("reader");
     let conn = reader.lock().expect("lock");
     let pc_seq: i64 = conn
         .query_row(
@@ -220,7 +220,7 @@ fn concurrent_post_cash_voucher_serializes_via_begin_immediate_and_prevents_nega
 fn fx_cash_voucher_half_up_rounding_and_gl_trial_balance_equilibrium() {
     let dir = tempdir().expect("tempdir");
     let pool = Arc::new(ClientPool::new(dir.path(), 4, SqliteConfig::default()).expect("pool"));
-    let cid = CompanyId(Uuid::from_u128(0xC102));
+    let cid = CompanyId::new("0xC102");
     let maker = UserId(Uuid::from_u128(0xA201));
     let checker = UserId(Uuid::from_u128(0xA202));
     let clock: Arc<dyn Clock> = Arc::new(FixedClock("2027-07-15T10:00:00Z"));
@@ -325,7 +325,7 @@ fn fx_cash_voucher_half_up_rounding_and_gl_trial_balance_equilibrium() {
 fn br_cash_002_same_day_split_boundary_whitespace_mst_and_pt_isolation() {
     let dir = tempdir().expect("tempdir");
     let pool = Arc::new(ClientPool::new(dir.path(), 4, SqliteConfig::default()).expect("pool"));
-    let cid = CompanyId(Uuid::from_u128(0xC103));
+    let cid = CompanyId::new("0xC103");
     let maker = UserId(Uuid::from_u128(0xA301));
     let checker = UserId(Uuid::from_u128(0xA302));
     let clock: Arc<dyn Clock> = Arc::new(FixedClock("2027-07-15T10:00:00Z"));
@@ -437,7 +437,7 @@ fn br_cash_002_same_day_split_boundary_whitespace_mst_and_pt_isolation() {
 fn br_cash_003_sqlite_pass1_disambiguates_pass2_and_skips_unmatched_duplicates() {
     let dir = tempdir().expect("tempdir");
     let pool = Arc::new(ClientPool::new(dir.path(), 4, SqliteConfig::default()).expect("pool"));
-    let cid = CompanyId(Uuid::from_u128(0xC104));
+    let cid = CompanyId::new("0xC104");
     let maker = UserId(Uuid::from_u128(0xA401));
     let checker = UserId(Uuid::from_u128(0xA402));
     let clock: Arc<dyn Clock> = Arc::new(FixedClock("2027-07-20T10:00:00Z"));

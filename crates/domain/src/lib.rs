@@ -16,6 +16,7 @@ pub mod mig;
 pub mod money;
 pub mod pay;
 pub mod practice;
+pub mod regime;
 pub mod tax;
 
 pub use error::AccountingError;

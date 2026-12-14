@@ -38,7 +38,7 @@ impl GlUnitOfWork for SqliteGlUnitOfWork {
     {
         let writer = self
             .pool
-            .writer(&company_id.0.to_string())
+            .writer(&company_id.to_string())
             .map_err(|e| AppError::Storage(e.to_string()))?;
         let clock = Arc::clone(&self.clock);
         let captured: Arc<Mutex<Option<AppError>>> = Arc::new(Mutex::new(None));
@@ -81,7 +81,7 @@ pub fn seed_company_gl(
     approval_threshold: Option<Money>,
     accounts: &[(&str, &str, &str)],
 ) -> Result<(), StoreError> {
-    let cid = company_id.0.to_string();
+    let cid = company_id.to_string();
     let regime_str = match regime {
         AccountingRegime::Tt99_2025 => "TT99_2025",
         AccountingRegime::Tt133_2016 => "TT133_2016",

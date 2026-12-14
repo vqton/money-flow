@@ -76,7 +76,7 @@ impl SetupReportsRepo for SqliteSetupReportsRepo<'_> {
                    vat_method = excluded.vat_method,
                    fiscal_year_start_month = excluded.fiscal_year_start_month",
                 params![
-                    s.company_id.0.to_string(),
+                    s.company_id.to_string(),
                     regime_str(s.regime),
                     costing_str(s.costing_method),
                     vat_str(s.vat_method),
@@ -94,7 +94,7 @@ impl SetupReportsRepo for SqliteSetupReportsRepo<'_> {
                 "SELECT regime, costing_method, vat_method, fiscal_year_start_month
                  FROM company_settings
                  WHERE company_id = ?1",
-                params![company_id.0.to_string()],
+                params![company_id.to_string()],
                 |r| {
                     Ok((
                         r.get::<_, String>(0)?,
@@ -132,7 +132,7 @@ impl SetupReportsRepo for SqliteSetupReportsRepo<'_> {
                        debit = excluded.debit,
                        credit = excluded.credit",
                     params![
-                        company_id.0.to_string(),
+                        company_id.to_string(),
                         l.account_code,
                         l.debit.as_decimal().to_string(),
                         l.credit.as_decimal().to_string(),
@@ -154,7 +154,7 @@ impl SetupReportsRepo for SqliteSetupReportsRepo<'_> {
             )
             .map_err(|e| AppError::Storage(e.to_string()))?;
         let rows = stmt
-            .query_map(params![company_id.0.to_string()], |r| {
+            .query_map(params![company_id.to_string()], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
                     r.get::<_, String>(1)?,

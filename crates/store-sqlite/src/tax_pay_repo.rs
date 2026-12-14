@@ -51,7 +51,7 @@ impl TaxRepo for SqliteTaxPayRepo<'_> {
                    taxable_amount = excluded.taxable_amount,
                    tax_payable = excluded.tax_payable",
                 params![
-                    company_id.0.to_string(),
+                    company_id.to_string(),
                     period_ym,
                     tax_type_str(tax_type),
                     taxable_amount.as_decimal().to_string(),
@@ -66,7 +66,7 @@ impl TaxRepo for SqliteTaxPayRepo<'_> {
                 "SELECT id, period_ym, tax_type, taxable_amount, tax_payable, status
                  FROM tax_returns
                  WHERE company_id = ?1 AND period_ym = ?2 AND tax_type = ?3",
-                params![company_id.0.to_string(), period_ym, tax_type_str(tax_type)],
+                params![company_id.to_string(), period_ym, tax_type_str(tax_type)],
                 |r| {
                     Ok((
                         r.get::<_, i64>(0)?,
@@ -100,7 +100,7 @@ impl TaxRepo for SqliteTaxPayRepo<'_> {
             .conn
             .execute(
                 "UPDATE tax_returns SET status = 'READY_TO_SIGN' WHERE company_id = ?1 AND id = ?2",
-                params![company_id.0.to_string(), return_id],
+                params![company_id.to_string(), return_id],
             )
             .map_err(|e| AppError::Storage(e.to_string()))?;
         if affected == 0 {
@@ -114,7 +114,7 @@ impl TaxRepo for SqliteTaxPayRepo<'_> {
                 "SELECT id, period_ym, tax_type, taxable_amount, tax_payable, status
                  FROM tax_returns
                  WHERE company_id = ?1 AND id = ?2",
-                params![company_id.0.to_string(), return_id],
+                params![company_id.to_string(), return_id],
                 |r| {
                     Ok((
                         r.get::<_, i64>(0)?,
@@ -161,7 +161,7 @@ impl PayRepo for SqliteTaxPayRepo<'_> {
                    employer_ins_total = excluded.employer_ins_total,
                    pit_total = excluded.pit_total",
                 params![
-                    company_id.0.to_string(),
+                    company_id.to_string(),
                     period_ym,
                     gross_total.as_decimal().to_string(),
                     employee_ins_total.as_decimal().to_string(),
@@ -180,7 +180,7 @@ impl PayRepo for SqliteTaxPayRepo<'_> {
                 "SELECT id, period_ym, gross_total, employee_ins_total, employer_ins_total, pit_total
                  FROM pay_runs
                  WHERE company_id = ?1 AND period_ym = ?2",
-                params![company_id.0.to_string(), period_ym],
+                params![company_id.to_string(), period_ym],
                 |r| {
                     Ok((
                         r.get::<_, i64>(0)?,

@@ -60,7 +60,7 @@ fn coa_seeds_include_1331_and_141_for_tt99_and_tt133() {
 fn sqlite_cash_and_gl_uow_preserve_domain_errors_and_roll_back() {
     let dir = tempdir().expect("tempdir");
     let pool = Arc::new(ClientPool::new(dir.path(), 4, SqliteConfig::default()).expect("pool"));
-    let cid = CompanyId(Uuid::from_u128(0xC001));
+    let cid = CompanyId::new("0xC001");
     let maker = UserId(Uuid::from_u128(0xA001));
     let chief = UserId(Uuid::from_u128(0xA002));
     let clock: Arc<dyn Clock> = Arc::new(FixedClock("2027-07-15T10:00:00Z"));
@@ -144,7 +144,7 @@ fn sqlite_cash_and_gl_uow_preserve_domain_errors_and_roll_back() {
         )))
     );
 
-    let reader = pool.reader(&cid.0.to_string()).expect("reader");
+    let reader = pool.reader(&cid.to_string()).expect("reader");
     {
         let conn = reader.lock().expect("lock");
         let pc_status: String = conn
@@ -221,7 +221,7 @@ fn sqlite_cash_and_gl_uow_preserve_domain_errors_and_roll_back() {
 fn sqlite_cash_uow_persists_5m_compliance_atomic_gl_and_void_immutability() {
     let dir = tempdir().expect("tempdir");
     let pool = Arc::new(ClientPool::new(dir.path(), 4, SqliteConfig::default()).expect("pool"));
-    let cid = CompanyId(Uuid::from_u128(0xC002));
+    let cid = CompanyId::new("0xC002");
     let maker = UserId(Uuid::from_u128(0xA011));
     let checker = UserId(Uuid::from_u128(0xA012));
     let voider = UserId(Uuid::from_u128(0xA013));
@@ -394,7 +394,7 @@ fn sqlite_cash_uow_persists_5m_compliance_atomic_gl_and_void_immutability() {
         money("15000000")
     );
 
-    let reader = pool.reader(&cid.0.to_string()).expect("reader");
+    let reader = pool.reader(&cid.to_string()).expect("reader");
     {
         let conn = reader.lock().expect("lock");
         let gl_status: String = conn
@@ -408,7 +408,7 @@ fn sqlite_cash_uow_persists_5m_compliance_atomic_gl_and_void_immutability() {
     }
 
     // Physical DELETE on cash_vouchers must abort via trg_cash_vouchers_no_delete.
-    let writer = pool.writer(&cid.0.to_string()).expect("writer");
+    let writer = pool.writer(&cid.to_string()).expect("writer");
     let del_res = writer.write_immediate(move |tx| {
         tx.execute(
             "DELETE FROM cash_vouchers WHERE id = ?1",
@@ -426,8 +426,8 @@ fn sqlite_cash_uow_persists_5m_compliance_atomic_gl_and_void_immutability() {
 fn sqlite_cash_uow_bank_reconciliation_void_block_and_company_isolation() {
     let dir = tempdir().expect("tempdir");
     let pool = Arc::new(ClientPool::new(dir.path(), 4, SqliteConfig::default()).expect("pool"));
-    let cid_a = CompanyId(Uuid::from_u128(0xC010));
-    let cid_b = CompanyId(Uuid::from_u128(0xC020));
+    let cid_a = CompanyId::new("0xC010");
+    let cid_b = CompanyId::new("0xC020");
     let maker = UserId(Uuid::from_u128(0xA021));
     let checker = UserId(Uuid::from_u128(0xA022));
     let voider = UserId(Uuid::from_u128(0xA023));

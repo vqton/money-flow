@@ -41,7 +41,7 @@ where
 }
 
 fn company_id(n: u128) -> CompanyId {
-    CompanyId(test_uuid(n))
+    CompanyId::new(&format!("010123456{n}"))
 }
 
 fn user_id(n: u128) -> UserId {

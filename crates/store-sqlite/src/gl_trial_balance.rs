@@ -74,7 +74,7 @@ pub fn read_trial_balance(
     year: i32,
     month: u8,
 ) -> Result<Vec<TrialBalanceRow>, AppError> {
-    let cid = company_id.0.to_string();
+    let cid = company_id.to_string();
     let reader = pool
         .reader(&cid)
         .map_err(|e| AppError::Storage(e.to_string()))?;

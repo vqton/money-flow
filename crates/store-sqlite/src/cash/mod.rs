@@ -45,7 +45,7 @@ impl CashUnitOfWork for SqliteCashUnitOfWork {
     {
         let writer = self
             .pool
-            .writer(&company_id.0.to_string())
+            .writer(&company_id.to_string())
             .map_err(|e| AppError::Storage(e.to_string()))?;
         let clock = Arc::clone(&self.clock);
         let captured: Arc<Mutex<Option<AppError>>> = Arc::new(Mutex::new(None));
@@ -129,7 +129,7 @@ impl CashTx for SqliteCashTx<'_> {
         year: i32,
         month: u8,
     ) -> Result<String, AppError> {
-        let cid = company_id.0.to_string();
+        let cid = company_id.to_string();
         self.tx
             .execute(
                 "INSERT INTO voucher_sequences (company_id, voucher_type, period_year, period_month, last_seq)
@@ -163,7 +163,7 @@ impl CashTx for SqliteCashTx<'_> {
         details: &str,
     ) -> Result<(), AppError> {
         let id = Uuid::new_v4().to_string();
-        let cid = company_id.map(|c| c.0.to_string());
+        let cid = company_id.map(|c| c.to_string());
         let actor_str = actor.0.to_string();
         let now = self.clock.now_rfc3339();
         append_audit_in_tx(
@@ -189,7 +189,7 @@ impl CashTx for SqliteCashTx<'_> {
             .query_row(
                 "SELECT regime, functional_currency, approval_threshold
                  FROM company_gl_config WHERE company_id = ?1",
-                params![company_id.0.to_string()],
+                params![company_id.to_string()],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()
@@ -217,7 +217,7 @@ impl CashTx for SqliteCashTx<'_> {
             .tx
             .query_row(
                 "SELECT 1 FROM accounts WHERE company_id = ?1 AND code = ?2",
-                params![company_id.0.to_string(), account_code],
+                params![company_id.to_string(), account_code],
                 |r| r.get(0),
             )
             .optional()
@@ -236,7 +236,7 @@ impl CashTx for SqliteCashTx<'_> {
             .query_row(
                 "SELECT is_closed, closed_by, closed_at FROM accounting_periods
                  WHERE company_id = ?1 AND year = ?2 AND month = ?3",
-                params![company_id.0.to_string(), year, i64::from(month)],
+                params![company_id.to_string(), year, i64::from(month)],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()

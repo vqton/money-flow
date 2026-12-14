@@ -20,7 +20,7 @@ pub(super) fn insert_bank_account(
          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
             account.id.0.to_string(),
-            account.company_id.0.to_string(),
+            account.company_id.to_string(),
             account.bank_acc_no,
             account.bank_name,
             account.currency_code,
@@ -45,7 +45,7 @@ pub(super) fn get_bank_account(
                     gl_account_code, overdraft_limit, is_active, created_at
              FROM bank_accounts
              WHERE id = ?1 AND company_id = ?2",
-            params![bank_account_id.0.to_string(), company_id.0.to_string()],
+            params![bank_account_id.0.to_string(), company_id.to_string()],
             read_bank_account_raw,
         )
         .optional()
@@ -69,7 +69,7 @@ pub(super) fn list_bank_accounts(
         .map_err(storage_err)?;
 
     let rows = stmt
-        .query_map(params![company_id.0.to_string()], read_bank_account_raw)
+        .query_map(params![company_id.to_string()], read_bank_account_raw)
         .map_err(storage_err)?;
 
     let mut out = Vec::new();
@@ -91,7 +91,7 @@ pub(super) fn insert_statement_lines(
              ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 line.id.0.to_string(),
-                line.company_id.0.to_string(),
+                line.company_id.to_string(),
                 line.bank_account_id.0.to_string(),
                 line.tx_date,
                 i64::from(line.is_credit),
@@ -127,7 +127,7 @@ pub(super) fn list_unmatched_statement_lines(
 
     let rows = stmt
         .query_map(
-            params![company_id.0.to_string(), bank_account_id.0.to_string()],
+            params![company_id.to_string(), bank_account_id.0.to_string()],
             read_statement_line_raw,
         )
         .map_err(storage_err)?;
@@ -162,7 +162,7 @@ pub(super) fn list_unmatched_posted_bank_vouchers(
     let mut stmt = tx.prepare(&sql).map_err(storage_err)?;
     let rows = stmt
         .query_map(
-            params![company_id.0.to_string(), bank_account_id.0.to_string()],
+            params![company_id.to_string(), bank_account_id.0.to_string()],
             |r| Ok(decode_cash_voucher_row(r)),
         )
         .map_err(storage_err)?;
@@ -181,7 +181,7 @@ pub(super) fn mark_statement_matched(
     cash_voucher_id: CashVoucherId,
 ) -> Result<(), AppError> {
     let line_id_str = statement_line_id.0.to_string();
-    let cid_str = company_id.0.to_string();
+    let cid_str = company_id.to_string();
     let rows = tx
         .execute(
             "UPDATE bank_statement_lines
@@ -238,7 +238,7 @@ fn read_bank_account_raw(r: &Row<'_>) -> rusqlite::Result<RawBankAccountRow> {
 fn decode_bank_account(raw: RawBankAccountRow) -> Result<StoredBankAccount, AppError> {
     Ok(StoredBankAccount {
         id: BankAccountId(parse_uuid(&raw.id)?),
-        company_id: CompanyId(parse_uuid(&raw.company_id)?),
+        company_id: CompanyId::new(&raw.company_id),
         bank_acc_no: raw.bank_acc_no,
         bank_name: raw.bank_name,
         currency_code: raw.currency_code,
@@ -283,7 +283,7 @@ fn decode_statement_line(raw: RawStatementLineRow) -> Result<StoredBankStatement
     let status: BankStatementLineStatus = raw.status.parse()?;
     Ok(StoredBankStatementLine {
         id: BankStatementLineId(parse_uuid(&raw.id)?),
-        company_id: CompanyId(parse_uuid(&raw.company_id)?),
+        company_id: CompanyId::new(&raw.company_id),
         bank_account_id: BankAccountId(parse_uuid(&raw.bank_account_id)?),
         tx_date: raw.tx_date,
         is_credit: raw.is_credit == 1,

@@ -41,7 +41,7 @@ fn line(account_code: &str, debit: i64, credit: i64) -> CreateDraftLineInput {
 fn read_trial_balance_includes_posted_and_excludes_draft_and_voided() {
     let dir = tempdir().expect("tempdir");
     let pool = Arc::new(ClientPool::new(dir.path(), 4, SqliteConfig::default()).expect("pool"));
-    let cid = CompanyId(Uuid::parse_str("11111111-1111-4111-8111-111111111111").expect("uuid"));
+    let cid = CompanyId::new("0101234567");
     let maker = UserId(Uuid::new_v4());
     let chief = UserId(Uuid::new_v4());
 

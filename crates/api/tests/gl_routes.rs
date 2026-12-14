@@ -307,7 +307,7 @@ async fn gl_routes_require_authentication_401() {
 async fn gl_routes_nominal_flows_201_and_200() {
     let auth = Arc::new(FakeAuth::default());
     let uid = UserId(Uuid::new_v4());
-    let cid = CompanyId(Uuid::new_v4());
+    let cid = CompanyId::new("0101234567");
     auth.seed_session("tok-chief", uid, false);
     auth.seed_company_role(uid, cid, Role::ChiefAccountant);
     let gl = Arc::new(FakeGl::nominal());
@@ -411,7 +411,7 @@ async fn gl_routes_nominal_flows_201_and_200() {
 
 #[tokio::test]
 async fn gl_routes_map_app_errors_to_422_403_400() {
-    let cid = CompanyId(Uuid::new_v4());
+    let cid = CompanyId::new("0101234567");
     let vid = Uuid::new_v4();
 
     let cases = [
@@ -457,8 +457,8 @@ async fn gl_routes_reject_system_admin_and_unassigned_user_403() {
     let auth = Arc::new(FakeAuth::default());
     let admin_uid = UserId(Uuid::new_v4());
     let outsider_uid = UserId(Uuid::new_v4());
-    let target_cid = CompanyId(Uuid::new_v4());
-    let other_cid = CompanyId(Uuid::new_v4());
+    let target_cid = CompanyId::new("0101234567");
+    let other_cid = CompanyId::new("0201234567");
 
     auth.seed_session("tok-admin", admin_uid, true);
     auth.seed_company_role(admin_uid, target_cid, Role::ChiefAccountant);

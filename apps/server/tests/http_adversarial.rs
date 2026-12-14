@@ -97,10 +97,10 @@ async fn cross_company_tenant_isolation_and_malformed_http_payloads() {
     let registry = RegistryStore::open(&dir.path().join("registry.db"), &cfg).expect("registry");
     let pool = Arc::new(ClientPool::new(&dir.path().join("clients"), 8, cfg).expect("client pool"));
 
-    let cid_a = CompanyId(Uuid::from_u128(0xA000_0001));
-    let cid_b = CompanyId(Uuid::from_u128(0xB000_0002));
-    let cid_a_str = cid_a.0.to_string();
-    let cid_b_str = cid_b.0.to_string();
+    let cid_a = CompanyId::new("0101234567");
+    let cid_b = CompanyId::new("0201234567");
+    let cid_a_str = cid_a.to_string();
+    let cid_b_str = cid_b.to_string();
 
     registry
         .register_company(&cid_a_str, "COMP-A", "Company A", "2027-07-01T00:00:00Z")
@@ -357,7 +357,7 @@ async fn cross_company_tenant_isolation_and_malformed_http_payloads() {
         None,
     )
     .await;
-    assert_eq!(st_uuid, StatusCode::BAD_REQUEST);
+    assert_eq!(st_uuid, StatusCode::FORBIDDEN);
 
     let (st_tb_uuid, _) = send_json(
         &app,
@@ -367,7 +367,7 @@ async fn cross_company_tenant_isolation_and_malformed_http_payloads() {
         None,
     )
     .await;
-    assert_eq!(st_tb_uuid, StatusCode::BAD_REQUEST);
+    assert_eq!(st_tb_uuid, StatusCode::FORBIDDEN);
 
     // Malformed JSON syntax -> 400 BAD_REQUEST
     let (st_bad_json, _) = send_raw(

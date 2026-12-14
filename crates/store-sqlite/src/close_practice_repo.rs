@@ -34,7 +34,7 @@ impl CloseRepo for SqliteClosePracticeRepo<'_> {
                  (company_id, period_ym, total_revenue, total_expense, net_profit_421, status)
                  VALUES (?1, ?2, ?3, ?4, ?5, 'CLOSED')",
                 params![
-                    company_id.0.to_string(),
+                    company_id.to_string(),
                     period_ym,
                     total_revenue.as_decimal().to_string(),
                     total_expense.as_decimal().to_string(),
@@ -52,7 +52,7 @@ impl CloseRepo for SqliteClosePracticeRepo<'_> {
                 "SELECT id, period_ym, total_revenue, total_expense, net_profit_421
                  FROM close_runs
                  WHERE company_id = ?1 AND period_ym = ?2",
-                params![company_id.0.to_string(), period_ym],
+                params![company_id.to_string(), period_ym],
                 |r| {
                     Ok((
                         r.get::<_, i64>(0)?,
@@ -89,7 +89,7 @@ impl PracticeRepo for SqliteClosePracticeRepo<'_> {
             .execute(
                 "INSERT INTO practice_tasks (company_id, title, aml_flagged, status)
                  VALUES (?1, ?2, ?3, 'OPEN')",
-                params![company_id.0.to_string(), title, i64::from(aml_flagged)],
+                params![company_id.to_string(), title, i64::from(aml_flagged)],
             )
             .map_err(|e| AppError::Storage(e.to_string()))?;
         let id = self.conn.last_insert_rowid();
@@ -113,7 +113,7 @@ impl PracticeRepo for SqliteClosePracticeRepo<'_> {
             )
             .map_err(|e| AppError::Storage(e.to_string()))?;
         let rows = stmt
-            .query_map(params![company_id.0.to_string()], |r| {
+            .query_map(params![company_id.to_string()], |r| {
                 Ok((
                     r.get::<_, i64>(0)?,
                     r.get::<_, String>(1)?,

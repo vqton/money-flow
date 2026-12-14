@@ -9,8 +9,17 @@
   import PracticeView from './views/PracticeView.svelte';
   import OpeningBalancesView from './views/OpeningBalancesView.svelte';
   import AdminView from './views/AdminView.svelte';
+  import OnboardingWizard from './views/OnboardingWizard.svelte';
+  import DashboardView from './views/DashboardView.svelte';
+  import ReportsView from './views/ReportsView.svelte';
+  import SyncDrawer, { type SyncItem } from './views/SyncDrawer.svelte';
+  import BootstrapView from './views/BootstrapView.svelte';
+  import MasterDataView from './views/MasterDataView.svelte';
+  import BankReconcileView from './views/BankReconcileView.svelte';
+  import { t, getLang, toggleLang } from './lib/i18n.svelte';
+  import { canAccessTab, type NavTab, type UserRole, type CompanyOption } from './lib/session.svelte';
 
-  type Tab = 'gl' | 'cash' | 'apar' | 'inv' | 'tax' | 'practice' | 'close' | 'opening' | 'setup' | 'reports' | 'admin';
+  type Tab = NavTab;
 
   interface VoucherLine {
     account_code: string;
@@ -41,7 +50,13 @@
   let username = $state('');
   let password = $state('');
   let companyId = $state('');
-  let activeTab = $state<Tab>('gl');
+  let companies = $state<CompanyOption[]>([{ id: 'C001', name: 'C001' }]);
+  let role = $state<UserRole>('admin');
+  let needsOnboarding = $state(false);
+  let showBootstrap = $state(typeof localStorage !== 'undefined' ? localStorage.getItem('mf_bootstrapped') !== '1' : false);
+  let syncDrawerOpen = $state(false);
+  let syncItems = $state<SyncItem[]>([]);
+  let activeTab = $state<Tab>('dashboard');
   let statusMsg = $state('');
   let errorMsg = $state('');
 
@@ -75,6 +90,9 @@
         body: { username, password },
       });
       token = res.token;
+      if (!companyId) {
+        needsOnboarding = true;
+      }
       statusMsg = `Logged in as ${username}`;
     } catch (e) {
       errorMsg = e instanceof ApiClientError ? `${e.body.code}: ${e.body.message}` : 'Login failed';
@@ -181,9 +199,6 @@
   <header style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #cbd5e1; padding-bottom: 0.75rem;">
     <div style="display: flex; gap: 1rem; align-items: center;">
       <strong>money-flow</strong>
-      {#if token}
-        <input placeholder="Company UUID" bind:value={companyId} style="padding: 0.25rem 0.5rem; width: 260px;" />
-      {/if}
     </div>
     <span style="font-weight: 600; color: {online ? '#15803d' : '#b45309'};">
       {online ? 'ONLINE' : 'OFFLINE'}
@@ -211,31 +226,88 @@
   {/if}
 
   {#if !token}
-    <section style="margin-top: 2rem; max-width: 340px;">
-      <h2>Login</h2>
-      <div style="display: flex; flex-direction: column; gap: 0.5rem;">
-        <input placeholder="Username" bind:value={username} />
-        <input type="password" placeholder="Password" bind:value={password} />
-        <button onclick={login}>Login</button>
-      </div>
-    </section>
+    {#if showBootstrap}
+      <BootstrapView
+        onBootstrapped={(u) => {
+          username = u;
+          showBootstrap = false;
+          statusMsg = `Admin ${u} initialized. Please login.`;
+        }}
+        onSwitchToLogin={() => (showBootstrap = false)}
+      />
+    {:else}
+      <section class="max-w-md mx-auto mt-12 bg-white border border-[#DADDE1] border-t-4 border-t-[#1877F2] rounded-xl p-6 shadow-sm">
+        <h2 class="text-lg font-semibold text-[#050505] mt-0 mb-4">{t('login')}</h2>
+        <div class="flex flex-col gap-3">
+          <input class="rounded-lg border border-[#CED0D4] bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1877F2]" placeholder={t('username')} bind:value={username} />
+          <input class="rounded-lg border border-[#CED0D4] bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1877F2]" type="password" placeholder={t('password')} bind:value={password} />
+          <button onclick={login} class="mt-1 w-full rounded-lg bg-[#1877F2] px-4 py-2 text-sm font-semibold text-white hover:bg-[#166FE5] transition cursor-pointer">{t('login')}</button>
+          <button onclick={() => (showBootstrap = true)} class="text-sm text-[#1877F2] hover:underline bg-transparent border-none cursor-pointer py-1">
+            Day-0 Setup (Create First Admin)
+          </button>
+        </div>
+      </section>
+    {/if}
+  {:else if needsOnboarding}
+    <OnboardingWizard
+      {token}
+      {companyId}
+      onCompanyCreated={(id) => {
+        companyId = id;
+        if (!companies.some((c) => c.id === id)) {
+          companies = [...companies, { id, name: id }];
+        }
+      }}
+      onComplete={() => {
+        needsOnboarding = false;
+        activeTab = 'dashboard';
+      }}
+      onStatus={(m) => (statusMsg = m)}
+      onError={(m) => (errorMsg = m)}
+    />
   {:else}
+    <div style="display: flex; gap: 0.75rem; align-items: center; margin-top: 0.75rem; flex-wrap: wrap;">
+      <label>{t('company')}:
+        <select bind:value={companyId}>
+          {#each companies as c}
+            <option value={c.id}>{c.name}</option>
+          {/each}
+        </select>
+      </label>
+      <button onclick={toggleLang}>{getLang().toUpperCase()}</button>
+      <button onclick={() => (syncDrawerOpen = true)}>{t('syncQueue')} ({syncItems.length})</button>
+      <span style="font-size: 0.85rem; color: #475569;">Role: {role}</span>
+    </div>
+
     <nav style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0;">
-      <button onclick={() => (activeTab = 'gl')}>GL</button>
-      <button onclick={() => (activeTab = 'cash')}>Cash</button>
-      <button onclick={() => (activeTab = 'apar')}>AP / AR</button>
-      <button onclick={() => (activeTab = 'inv')}>INV / FA / Cost</button>
-      <button onclick={() => (activeTab = 'tax')}>Tax / Pay</button>
-      <button onclick={() => (activeTab = 'practice')}>Practice</button>
-      <button onclick={() => (activeTab = 'close')}>Close / E-Inv</button>
-      <button onclick={() => (activeTab = 'opening')}>Opening</button>
-      <button onclick={() => (activeTab = 'setup')}>Setup</button>
-      <button onclick={() => { activeTab = 'reports'; void loadReports(); }}>Reports</button>
-      <button onclick={() => (activeTab = 'admin')}>Admin</button>
+      {#if canAccessTab(role, 'dashboard')}<button onclick={() => (activeTab = 'dashboard')}>{t('navDashboard')}</button>{/if}
+      {#if canAccessTab(role, 'gl')}<button onclick={() => (activeTab = 'gl')}>{t('navGl')}</button>{/if}
+      {#if canAccessTab(role, 'cash')}<button onclick={() => (activeTab = 'cash')}>{t('navCash')}</button>{/if}
+      {#if canAccessTab(role, 'apar')}<button onclick={() => (activeTab = 'apar')}>{t('navApar')}</button>{/if}
+      {#if canAccessTab(role, 'inv')}<button onclick={() => (activeTab = 'inv')}>{t('navInv')}</button>{/if}
+      {#if canAccessTab(role, 'tax')}<button onclick={() => (activeTab = 'tax')}>{t('navTax')}</button>{/if}
+      {#if canAccessTab(role, 'practice')}<button onclick={() => (activeTab = 'practice')}>{t('navPractice')}</button>{/if}
+      {#if canAccessTab(role, 'close')}<button onclick={() => (activeTab = 'close')}>{t('navClose')}</button>{/if}
+      {#if canAccessTab(role, 'opening')}<button onclick={() => (activeTab = 'opening')}>{t('navOpening')}</button>{/if}
+      {#if canAccessTab(role, 'setup')}<button onclick={() => (activeTab = 'setup')}>{t('navSetup')}</button>{/if}
+      {#if canAccessTab(role, 'reports')}<button onclick={() => { activeTab = 'reports'; void loadReports(); }}>{t('navReports')}</button>{/if}
+      {#if canAccessTab(role, 'master')}<button onclick={() => (activeTab = 'master')}>Danh mục</button>{/if}
+      {#if canAccessTab(role, 'bank')}<button onclick={() => (activeTab = 'bank')}>Ngân hàng (112)</button>{/if}
+      {#if canAccessTab(role, 'admin')}<button onclick={() => (activeTab = 'admin')}>{t('navAdmin')}</button>{/if}
     </nav>
 
-    {#if activeTab === 'gl'}
-      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <SyncDrawer
+      open={syncDrawerOpen}
+      items={syncItems}
+      onClose={() => (syncDrawerOpen = false)}
+      onRetryAll={() => (statusMsg = 'Sync retry triggered')}
+      onDiscard={(id) => (syncItems = syncItems.filter((i) => i.id !== id))}
+    />
+
+    {#if activeTab === 'dashboard'}
+      <DashboardView {token} {companyId} onNavigate={(tab) => (activeTab = tab)} />
+    {:else if activeTab === 'gl'}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
       <section onkeydown={onGridKeydown}>
         <div style="margin-bottom: 0.5rem;">
           <label>Date: <input type="date" bind:value={voucherDate} /></label>
@@ -285,6 +357,10 @@
       <OpeningBalancesView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
     {:else if activeTab === 'admin'}
       <AdminView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
+    {:else if activeTab === 'master'}
+      <MasterDataView />
+    {:else if activeTab === 'bank'}
+      <BankReconcileView />
     {:else if activeTab === 'setup'}
       <section style="display: flex; flex-direction: column; gap: 0.5rem; max-width: 360px;">
         <label>Regime: <select bind:value={regime}><option value="TT99">TT 99/2025</option><option value="TT133">TT 133/2016</option></select></label>
@@ -294,14 +370,7 @@
         <button onclick={saveSettings}>Save Settings</button>
       </section>
     {:else}
-      <section>
-        {#if b01}
-          <p><strong>B 01-DN:</strong> Assets {b01.total_assets} | Liabilities &amp; Equity {b01.total_liabilities_and_equity}</p>
-        {/if}
-        {#if b02}
-          <p><strong>B 02-DN:</strong> Revenue {b02.total_revenue} | Expense {b02.total_expense} | Net Profit {b02.net_profit}</p>
-        {/if}
-      </section>
+      <ReportsView {token} {companyId} onError={(m) => (errorMsg = m)} />
     {/if}
   {/if}
 </main>

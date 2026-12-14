@@ -100,7 +100,7 @@ fn make_cmd(
 fn sqlite_sync_5x_uuid_replay_idempotency_and_outbox_durability() {
     let dir = tempdir().expect("tempdir");
     let pool = Arc::new(ClientPool::new(dir.path(), 4, SqliteConfig::default()).expect("pool"));
-    let cid = CompanyId(Uuid::from_u128(0xD001));
+    let cid = CompanyId::new("0xD001");
     let actor = UserId(Uuid::from_u128(0xB001));
     let device_id = "tablet-01";
     let outbox_path = dir.path().join("workstation_outbox.db");
@@ -200,7 +200,7 @@ fn sqlite_sync_5x_uuid_replay_idempotency_and_outbox_durability() {
         .expect("exists");
     assert_eq!(persisted_cmd.state, SyncCommandState::Accepted);
 
-    let reader = pool.reader(&cid.0.to_string()).expect("reader");
+    let reader = pool.reader(&cid.to_string()).expect("reader");
     let conn = reader.lock().expect("lock");
     let (status, vnum): (String, Option<String>) = conn
         .query_row(
@@ -240,7 +240,7 @@ fn sqlite_sync_5x_uuid_replay_idempotency_and_outbox_durability() {
 fn sqlite_sync_draft_line_reduction_and_posted_voided_guards() {
     let dir = tempdir().expect("tempdir");
     let pool = Arc::new(ClientPool::new(dir.path(), 4, SqliteConfig::default()).expect("pool"));
-    let cid = CompanyId(Uuid::from_u128(0xD002));
+    let cid = CompanyId::new("0xD002");
     let maker = UserId(Uuid::from_u128(0xB011));
     let chief = UserId(Uuid::from_u128(0xB012));
     let clock: Arc<dyn Clock> = Arc::new(FixedClock("2027-07-15T10:00:00Z"));
@@ -410,7 +410,7 @@ fn sqlite_sync_draft_line_reduction_and_posted_voided_guards() {
     assert!(matches!(posted.status, VoucherStatus::Posted { .. }));
 
     // Trigger trg_voucher_lines_no_delete MUST abort DELETE on POSTED voucher_lines!
-    let writer = pool.writer(&cid.0.to_string()).expect("writer");
+    let writer = pool.writer(&cid.to_string()).expect("writer");
     let del_posted = writer.write_immediate(move |tx| {
         tx.execute(
             "DELETE FROM voucher_lines WHERE voucher_id = ?1",
@@ -500,7 +500,7 @@ fn sqlite_sync_draft_line_reduction_and_posted_voided_guards() {
 fn sqlite_sync_closed_period_rejection_and_restore_epoch_resync() {
     let dir = tempdir().expect("tempdir");
     let pool = Arc::new(ClientPool::new(dir.path(), 4, SqliteConfig::default()).expect("pool"));
-    let cid = CompanyId(Uuid::from_u128(0xD003));
+    let cid = CompanyId::new("0xD003");
     let actor = UserId(Uuid::from_u128(0xB021));
     let chief = UserId(Uuid::from_u128(0xB022));
     let device_id = "pc-01";
@@ -599,14 +599,14 @@ fn sqlite_sync_closed_period_rejection_and_restore_epoch_resync() {
     assert_eq!(stale_batch.client_epoch, 1);
 
     // Server restore bumps restore_epoch 1 -> 2.
-    let writer = pool.writer(&cid.0.to_string()).expect("writer");
+    let writer = pool.writer(&cid.to_string()).expect("writer");
     let bumped = writer
         .write_immediate(bump_restore_epoch)
         .expect("bump restore_epoch");
     assert_eq!(bumped, 2);
 
     // Stale batch hits InboxEngine -> ResyncRequired with ZERO writes to vouchers/sync_inbox/audit_logs.
-    let reader = pool.reader(&cid.0.to_string()).expect("reader");
+    let reader = pool.reader(&cid.to_string()).expect("reader");
     let (v_before, i_before, a_before): (i64, i64, i64) = {
         let conn = reader.lock().expect("lock");
         (

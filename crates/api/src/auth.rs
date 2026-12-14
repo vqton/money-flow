@@ -44,6 +44,16 @@ pub trait AuthBackend: Send + Sync {
         is_system_admin: bool,
     ) -> Result<UserId, ApiError>;
 
+    /// Returns whether at least one user exists in `registry.db`.
+    fn is_initialized(&self) -> Result<bool, ApiError> {
+        Ok(true)
+    }
+
+    /// Creates the first `SystemAdmin` user on an uninitialized system.
+    fn bootstrap_admin(&self, _username: &str, _password: &str) -> Result<UserId, ApiError> {
+        Err(ApiError::forbidden("System is already initialized"))
+    }
+
     /// Assigns a user's role for a tenant `company_id` (`SystemAdmin` only).
     fn assign_company(&self, user_id: UserId, company_id: &str, role: &str)
     -> Result<(), ApiError>;
@@ -230,6 +240,39 @@ pub async fn create_user(
     Json(req): Json<CreateUserRequest>,
 ) -> Result<(StatusCode, Json<CreateUserResponse>), ApiError> {
     let user_id = auth.create_user(&req.username, &req.password, req.is_system_admin)?;
+    Ok((StatusCode::CREATED, Json(CreateUserResponse { user_id })))
+}
+
+/// `GET /api/v1/auth/bootstrap-status` response payload.
+#[derive(Debug, Serialize)]
+pub struct BootstrapStatusResponse {
+    /// Whether an initial admin user already exists.
+    pub initialized: bool,
+}
+
+/// `POST /api/v1/auth/bootstrap` request payload.
+#[derive(Debug, Deserialize)]
+pub struct BootstrapRequest {
+    /// Initial admin username.
+    pub username: String,
+    /// Initial admin password.
+    pub password: String,
+}
+
+/// `GET /api/v1/auth/bootstrap-status` handler.
+pub async fn bootstrap_status(
+    State(auth): State<Arc<dyn AuthBackend>>,
+) -> Result<Json<BootstrapStatusResponse>, ApiError> {
+    let initialized = auth.is_initialized()?;
+    Ok(Json(BootstrapStatusResponse { initialized }))
+}
+
+/// `POST /api/v1/auth/bootstrap` handler.
+pub async fn bootstrap_admin(
+    State(auth): State<Arc<dyn AuthBackend>>,
+    Json(req): Json<BootstrapRequest>,
+) -> Result<(StatusCode, Json<CreateUserResponse>), ApiError> {
+    let user_id = auth.bootstrap_admin(&req.username, &req.password)?;
     Ok((StatusCode::CREATED, Json(CreateUserResponse { user_id })))
 }
 

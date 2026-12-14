@@ -46,7 +46,7 @@ impl InvRepo for SqliteInvFaCostRepo<'_> {
                 "INSERT INTO inv_items (company_id, sku, name, costing_method)
                  VALUES (?1, ?2, ?3, ?4)",
                 params![
-                    company_id.0.to_string(),
+                    company_id.to_string(),
                     sku,
                     name,
                     costing_method_str(costing_method),
@@ -75,7 +75,7 @@ impl InvRepo for SqliteInvFaCostRepo<'_> {
             )
             .map_err(|e| AppError::Storage(e.to_string()))?;
         let rows = stmt
-            .query_map(params![company_id.0.to_string()], |r| {
+            .query_map(params![company_id.to_string()], |r| {
                 Ok((
                     r.get::<_, i64>(0)?,
                     r.get::<_, String>(1)?,
@@ -118,7 +118,7 @@ impl FaRepo for SqliteInvFaCostRepo<'_> {
                  (company_id, asset_code, name, cost, useful_life_months, is_passenger_car_under_9_seats)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
-                    company_id.0.to_string(),
+                    company_id.to_string(),
                     asset_code,
                     name,
                     cost_str,
@@ -146,7 +146,7 @@ impl FaRepo for SqliteInvFaCostRepo<'_> {
                 "SELECT id, asset_code, name, cost, useful_life_months, is_passenger_car_under_9_seats
                  FROM fa_assets
                  WHERE company_id = ?1 AND id = ?2",
-                params![company_id.0.to_string(), asset_id],
+                params![company_id.to_string(), asset_id],
                 |r| {
                     Ok((
                         r.get::<_, i64>(0)?,
@@ -197,7 +197,7 @@ impl CostRepo for SqliteInvFaCostRepo<'_> {
                    overhead_627 = excluded.overhead_627,
                    closing_wip_154 = excluded.closing_wip_154",
                 params![
-                    company_id.0.to_string(),
+                    company_id.to_string(),
                     period_ym,
                     opening_wip_154.as_decimal().to_string(),
                     direct_material_621.as_decimal().to_string(),
@@ -217,7 +217,7 @@ impl CostRepo for SqliteInvFaCostRepo<'_> {
                 "SELECT id, period_ym, opening_wip_154, direct_material_621, direct_labor_622, overhead_627, closing_wip_154
                  FROM cost_pools
                  WHERE company_id = ?1 AND period_ym = ?2",
-                params![company_id.0.to_string(), period_ym],
+                params![company_id.to_string(), period_ym],
                 |r| {
                     Ok((
                         r.get::<_, i64>(0)?,

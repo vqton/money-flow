@@ -36,7 +36,7 @@ impl EInvRepo for SqliteEInvRepo<'_> {
                  VALUES (?1, ?2, ?3, ?4, ?5, 'ISSUED')
                  ON CONFLICT(company_id, idempotency_key) DO NOTHING",
                 params![
-                    company_id.0.to_string(),
+                    company_id.to_string(),
                     symbol,
                     invoice_no,
                     total_amount.as_decimal().to_string(),
@@ -51,7 +51,7 @@ impl EInvRepo for SqliteEInvRepo<'_> {
                 "SELECT id, symbol, invoice_no, total_amount, idempotency_key, status
                  FROM e_invoices
                  WHERE company_id = ?1 AND idempotency_key = ?2",
-                params![company_id.0.to_string(), idempotency_key],
+                params![company_id.to_string(), idempotency_key],
                 |r| {
                     Ok((
                         r.get::<_, i64>(0)?,
@@ -87,7 +87,7 @@ impl EInvRepo for SqliteEInvRepo<'_> {
             )
             .map_err(|e| AppError::Storage(e.to_string()))?;
         let rows = stmt
-            .query_map(params![company_id.0.to_string()], |r| {
+            .query_map(params![company_id.to_string()], |r| {
                 Ok((
                     r.get::<_, i64>(0)?,
                     r.get::<_, String>(1)?,

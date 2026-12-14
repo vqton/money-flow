@@ -29,7 +29,7 @@ pub(super) fn get_gl_account_balance(
         .map_err(storage_err)?;
 
     let rows = stmt
-        .query_map(params![company_id.0.to_string(), account_code], |r| {
+        .query_map(params![company_id.to_string(), account_code], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
         })
         .map_err(storage_err)?;
@@ -64,7 +64,7 @@ pub(super) fn sum_posted_cash_to_supplier_on_date(
 
     let rows = stmt
         .query_map(
-            params![company_id.0.to_string(), supplier_tax_code, posting_date],
+            params![company_id.to_string(), supplier_tax_code, posting_date],
             |r| r.get::<_, String>(0),
         )
         .map_err(storage_err)?;
@@ -88,7 +88,7 @@ pub(super) fn is_voucher_matched(
                AND matched_cash_voucher_id = ?2
                AND status = 'MATCHED'
              LIMIT 1",
-            params![company_id.0.to_string(), cash_voucher_id.0.to_string()],
+            params![company_id.to_string(), cash_voucher_id.0.to_string()],
             |r| r.get(0),
         )
         .optional()
@@ -133,7 +133,7 @@ pub(super) fn insert_cash_voucher(
          )",
         params![
             voucher.id.0.to_string(),
-            voucher.company_id.0.to_string(),
+            voucher.company_id.to_string(),
             voucher.kind.voucher_type_code(),
             voucher.payment_method.as_str(),
             voucher.bank_account_id.map(|id| id.0.to_string()),
@@ -179,7 +179,7 @@ pub(super) fn get_cash_voucher(
     let row = tx
         .query_row(
             &sql,
-            params![cash_voucher_id.0.to_string(), company_id.0.to_string()],
+            params![cash_voucher_id.0.to_string(), company_id.to_string()],
             |r| Ok(decode_cash_voucher_row(r)),
         )
         .optional()
@@ -214,7 +214,7 @@ pub(super) fn update_cash_voucher_posted(
              WHERE id = ?1 AND company_id = ?2 AND status = 'DRAFT'",
             params![
                 cash_voucher_id.0.to_string(),
-                company_id.0.to_string(),
+                company_id.to_string(),
                 gl_voucher_id.0.to_string(),
                 voucher_number,
                 checker_id.0.to_string(),
@@ -255,7 +255,7 @@ pub(super) fn update_cash_voucher_voided(
              WHERE id = ?1 AND company_id = ?2 AND status = 'POSTED'",
             params![
                 cash_voucher_id.0.to_string(),
-                company_id.0.to_string(),
+                company_id.to_string(),
                 voided_by.0.to_string(),
                 reason,
                 voided_at,
@@ -284,7 +284,7 @@ pub(super) fn insert_posted_gl_voucher(
         ));
     };
     let vid = voucher.id.0.to_string();
-    let cid = voucher.company_id.0.to_string();
+    let cid = voucher.company_id.to_string();
 
     tx.execute(
         "INSERT INTO vouchers (
@@ -346,7 +346,7 @@ pub(super) fn mark_gl_voucher_voided(
     voided_at: &str,
 ) -> Result<(), AppError> {
     let vid = voucher_id.0.to_string();
-    let cid = company_id.0.to_string();
+    let cid = company_id.to_string();
     let rows = tx
         .execute(
             "UPDATE vouchers
@@ -383,7 +383,7 @@ fn missing_or_conflict_cash_voucher(
     let exists: Option<i64> = tx
         .query_row(
             "SELECT 1 FROM cash_vouchers WHERE id = ?1 AND company_id = ?2",
-            params![cash_voucher_id.0.to_string(), company_id.0.to_string()],
+            params![cash_voucher_id.0.to_string(), company_id.to_string()],
             |r| r.get(0),
         )
         .optional()
@@ -423,7 +423,7 @@ pub(super) fn decode_cash_voucher_row(r: &Row<'_>) -> Result<StoredCashVoucher, 
 
     Ok(StoredCashVoucher {
         id: CashVoucherId(parse_uuid(&col::<String>(r, 0)?)?),
-        company_id: CompanyId(parse_uuid(&col::<String>(r, 1)?)?),
+        company_id: CompanyId::new(&col::<String>(r, 1)?),
         kind,
         payment_method,
         bank_account_id: col::<Option<String>>(r, 4)?

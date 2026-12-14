@@ -36,7 +36,7 @@ impl SyncInboxUnitOfWork for SqliteSyncInboxUow {
     {
         let writer = self
             .pool
-            .writer(&company_id.0.to_string())
+            .writer(&company_id.to_string())
             .map_err(sync_storage_err)?;
         let captured: Arc<Mutex<Option<SyncError>>> = Arc::new(Mutex::new(None));
         let captured_tx = Arc::clone(&captured);
@@ -93,7 +93,7 @@ impl SyncInboxTx for SqliteSyncInboxTx<'_> {
             .tx
             .query_row(
                 "SELECT COALESCE(MAX(server_seq), 0) FROM sync_inbox WHERE company_id = ?1",
-                params![company_id.0.to_string()],
+                params![company_id.to_string()],
                 |r| r.get(0),
             )
             .map_err(sync_storage_err)?;
@@ -118,7 +118,7 @@ impl SyncInboxTx for SqliteSyncInboxTx<'_> {
             .tx
             .query_row(
                 "SELECT outcome_json FROM sync_inbox WHERE company_id = ?1 AND command_uuid = ?2",
-                params![company_id.0.to_string(), command_uuid.to_string()],
+                params![company_id.to_string(), command_uuid.to_string()],
                 |r| r.get(0),
             )
             .optional()
@@ -154,7 +154,7 @@ impl SyncInboxTx for SqliteSyncInboxTx<'_> {
                  ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
                     command_uuid.to_string(),
-                    company_id.0.to_string(),
+                    company_id.to_string(),
                     device_id,
                     actor_id.0.to_string(),
                     entity_id.to_string(),
@@ -184,7 +184,7 @@ impl SyncInboxTx for SqliteSyncInboxTx<'_> {
             .query_row(
                 "SELECT is_closed FROM accounting_periods
                  WHERE company_id = ?1 AND year = ?2 AND month = ?3",
-                params![company_id.0.to_string(), year, i64::from(month)],
+                params![company_id.to_string(), year, i64::from(month)],
                 |r| r.get(0),
             )
             .optional()
@@ -197,7 +197,7 @@ impl SyncInboxTx for SqliteSyncInboxTx<'_> {
             .tx
             .query_row(
                 "SELECT 1 FROM accounts WHERE company_id = ?1 AND code = ?2",
-                params![company_id.0.to_string(), account_code],
+                params![company_id.to_string(), account_code],
                 |r| r.get(0),
             )
             .optional()
@@ -215,7 +215,7 @@ impl SyncInboxTx for SqliteSyncInboxTx<'_> {
             .query_row(
                 "SELECT status, voucher_number, void_reason
                  FROM vouchers WHERE id = ?1 AND company_id = ?2",
-                params![entity_id.to_string(), company_id.0.to_string()],
+                params![entity_id.to_string(), company_id.to_string()],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()
@@ -248,7 +248,7 @@ impl SyncInboxTx for SqliteSyncInboxTx<'_> {
         self.tx
             .query_row(
                 "SELECT version FROM sync_draft_versions WHERE company_id = ?1 AND entity_id = ?2",
-                params![company_id.0.to_string(), entity_id.to_string()],
+                params![company_id.to_string(), entity_id.to_string()],
                 |r| r.get(0),
             )
             .optional()
@@ -261,7 +261,7 @@ impl SyncInboxTx for SqliteSyncInboxTx<'_> {
         new_version: i64,
     ) -> Result<(), SyncError> {
         let vid = draft.voucher_id.0.to_string();
-        let cid = draft.company_id.0.to_string();
+        let cid = draft.company_id.to_string();
 
         let rows = self
             .tx
@@ -360,7 +360,7 @@ impl SyncInboxTx for SqliteSyncInboxTx<'_> {
         created_at: &str,
     ) -> Result<(), SyncError> {
         let id = Uuid::new_v4().to_string();
-        let cid = company_id.map(|c| c.0.to_string());
+        let cid = company_id.map(|c| c.to_string());
         let actor_str = actor.0.to_string();
         append_audit_in_tx(
             self.tx,

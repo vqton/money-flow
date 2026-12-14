@@ -120,6 +120,14 @@ impl AuthBackend for RegistryAuthBackend {
         Ok(UserId(uid))
     }
 
+    fn is_initialized(&self) -> Result<bool, ApiError> {
+        Ok(false)
+    }
+
+    fn bootstrap_admin(&self, username: &str, password: &str) -> Result<UserId, ApiError> {
+        self.create_user(username, password, true)
+    }
+
     fn assign_company(
         &self,
         user_id: UserId,
@@ -148,7 +156,7 @@ impl AuthBackend for RegistryAuthBackend {
     ) -> Result<Option<Role>, ApiError> {
         let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
         let raw_role = reg
-            .get_user_company_role(&user_id.0.to_string(), &company_id.0.to_string())
+            .get_user_company_role(&user_id.0.to_string(), company_id.as_str())
             .map_err(|_| ApiError::internal())?;
         match raw_role {
             Some(raw) => raw
@@ -192,9 +200,9 @@ mod tests {
         let dir = tempdir().expect("tempdir");
         let reg = RegistryStore::open(&dir.path().join("registry.db"), &SqliteConfig::default())
             .expect("open");
-        let cid = CompanyId(Uuid::new_v4());
+        let cid = CompanyId::new("0101234567");
         reg.register_company(
-            &cid.0.to_string(),
+            &cid.to_string(),
             "PILOT-01",
             "Pilot Co",
             "2027-07-15T00:00:00Z",
@@ -212,13 +220,13 @@ mod tests {
         );
 
         let err = backend
-            .assign_company(uid, &cid.0.to_string(), "SuperHacker")
+            .assign_company(uid, &cid.to_string(), "SuperHacker")
             .expect_err("invalid role must fail");
         assert_eq!(err.status, StatusCode::BAD_REQUEST);
         assert_eq!(err.code, "VALIDATION_ERROR");
 
         backend
-            .assign_company(uid, &cid.0.to_string(), "ClientAccountant")
+            .assign_company(uid, &cid.to_string(), "ClientAccountant")
             .expect("assign valid role");
         assert_eq!(
             backend.user_company_role(uid, cid).expect("assigned role"),

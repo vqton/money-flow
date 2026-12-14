@@ -80,7 +80,7 @@ impl DocumentTextExtractor for StubExtractor {
 
 #[tokio::test]
 async fn extract_markdown_requires_auth_and_validates_filename() {
-    let cid = CompanyId(Uuid::new_v4());
+    let cid = CompanyId::new("0101234567");
     let uid = UserId(Uuid::new_v4());
     let app = documents_router(
         Arc::new(StubAuth {
@@ -99,7 +99,7 @@ async fn extract_markdown_requires_auth_and_validates_filename() {
         .method("POST")
         .uri(format!(
             "/api/v1/companies/{}/documents/extract-markdown",
-            cid.0
+            cid
         ))
         .header("X-Filename", "invoice.pdf")
         .body(Body::from("hello"))
@@ -112,7 +112,7 @@ async fn extract_markdown_requires_auth_and_validates_filename() {
         .method("POST")
         .uri(format!(
             "/api/v1/companies/{}/documents/extract-markdown",
-            cid.0
+            cid
         ))
         .header("Authorization", "Bearer valid-tok")
         .body(Body::from("hello"))
@@ -125,7 +125,7 @@ async fn extract_markdown_requires_auth_and_validates_filename() {
         .method("POST")
         .uri(format!(
             "/api/v1/companies/{}/documents/extract-markdown",
-            cid.0
+            cid
         ))
         .header("Authorization", "Bearer valid-tok")
         .header("X-Filename", "malware.exe")
@@ -135,12 +135,12 @@ async fn extract_markdown_requires_auth_and_validates_filename() {
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 
     // 4. Unassigned company -> 403
-    let other_cid = CompanyId(Uuid::new_v4());
+    let other_cid = CompanyId::new("0201234567");
     let req_forbidden = Request::builder()
         .method("POST")
         .uri(format!(
             "/api/v1/companies/{}/documents/extract-markdown",
-            other_cid.0
+            other_cid
         ))
         .header("Authorization", "Bearer valid-tok")
         .header("X-Filename", "invoice.pdf")
@@ -154,7 +154,7 @@ async fn extract_markdown_requires_auth_and_validates_filename() {
         .method("POST")
         .uri(format!(
             "/api/v1/companies/{}/documents/extract-markdown",
-            cid.0
+            cid
         ))
         .header("Authorization", "Bearer valid-tok")
         .header("X-Filename", "invoice.pdf")

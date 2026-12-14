@@ -387,7 +387,7 @@ impl EInvRepo for MemRepo {
 
 #[tokio::test]
 async fn p4_to_p8_routers_require_auth_and_handle_nominal_requests() {
-    let cid = CompanyId(Uuid::new_v4());
+    let cid = CompanyId::new("0101234567");
     let uid = UserId(Uuid::new_v4());
     let auth: Arc<dyn AuthBackend> = Arc::new(StubAuth {
         company_id: cid,
@@ -429,7 +429,7 @@ async fn p4_to_p8_routers_require_auth_and_handle_nominal_requests() {
         .oneshot(
             Request::builder()
                 .method("GET")
-                .uri(format!("/api/v1/companies/{}/ap/suppliers", cid.0))
+                .uri(format!("/api/v1/companies/{cid}/ap/suppliers"))
                 .body(Body::empty())
                 .expect("req"),
         )
@@ -443,7 +443,7 @@ async fn p4_to_p8_routers_require_auth_and_handle_nominal_requests() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri(format!("/api/v1/companies/{}/ap/suppliers", cid.0))
+                .uri(format!("/api/v1/companies/{cid}/ap/suppliers"))
                 .header("authorization", "Bearer valid-token")
                 .header("content-type", "application/json")
                 .body(Body::from(r#"{"tax_code":"0101","name":"NCC"}"#))
@@ -458,7 +458,7 @@ async fn p4_to_p8_routers_require_auth_and_handle_nominal_requests() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri(format!("/api/v1/companies/{}/einv/invoices", cid.0))
+                .uri(format!("/api/v1/companies/{cid}/einv/invoices"))
                 .header("authorization", "Bearer valid-token")
                 .header("content-type", "application/json")
                 .body(Body::from(

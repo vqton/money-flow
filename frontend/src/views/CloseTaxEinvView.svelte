@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiRequest, ApiClientError } from '../api/client';
+  import { t } from '../lib/i18n.svelte';
 
   interface Props {
     token: string | null;
@@ -16,6 +17,20 @@
   let einvSymbol = $state('1C26TAA');
   let einvNo = $state('0000001');
   let einvAmt = $state('1100000');
+  let einvProvider = $state('MISA meInvoice');
+  let einvSignMode = $state('USB_TOKEN');
+
+  let checklist = $state([
+    { key: 'chkDrafts', done: false },
+    { key: 'chkDepr', done: false },
+    { key: 'chkCost', done: false },
+    { key: 'chkCloseEntries', done: false },
+    { key: 'chkLock', done: false },
+  ]);
+
+  function toggleStep(idx: number) {
+    checklist = checklist.map((c, i) => (i === idx ? { ...c, done: !c.done } : c));
+  }
 
   async function runClose() {
     if (!companyId) return;
@@ -56,6 +71,32 @@
     }
   }
 </script>
+
+<div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 0.75rem; margin-bottom: 1rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+  <strong>E-Invoice Provider:</strong>
+  <select bind:value={einvProvider}>
+    <option value="MISA meInvoice">MISA meInvoice</option>
+    <option value="VNPT-Invoice">VNPT-Invoice</option>
+    <option value="Viettel S-Invoice">Viettel S-Invoice</option>
+  </select>
+  <select bind:value={einvSignMode}>
+    <option value="USB_TOKEN">USB Token</option>
+    <option value="HSM">HSM Cloud</option>
+  </select>
+</div>
+
+<div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 0.75rem; margin-bottom: 1rem;">
+  <h3 style="margin-top: 0;">{t('closeChecklist')}</h3>
+  <ul style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.35rem;">
+    {#each checklist as item, idx}
+      <li style="display: flex; align-items: center; gap: 0.5rem;">
+        <input type="checkbox" checked={item.done} onchange={() => toggleStep(idx)} />
+        <span>{t(item.key)}</span>
+        <small style:color={item.done ? '#15803d' : '#64748b'}>({item.done ? t('done') : t('pending')})</small>
+      </li>
+    {/each}
+  </ul>
+</div>
 
 <section style="display: flex; flex-direction: column; gap: 1rem;">
   <h3>Close &amp; E-Invoice</h3>

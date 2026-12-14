@@ -30,7 +30,7 @@ fn close_and_practice_sqlite_lifecycle() {
     let mut conn = Connection::open_in_memory().expect("open_in_memory");
     run_migrations(&mut conn, CLIENT_MIGRATIONS).expect("run_migrations");
 
-    let company = CompanyId(uuid::Uuid::new_v4());
+    let company = CompanyId::new("0101234567");
     let chief = UserId(uuid::Uuid::new_v4());
     let repo = SqliteClosePracticeRepo { conn: &conn };
     let audit = NoopAudit;

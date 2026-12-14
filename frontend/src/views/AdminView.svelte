@@ -71,6 +71,11 @@
       onError(e instanceof ApiClientError ? `${e.body.code}: ${e.body.message}` : 'Assign user failed');
     }
   }
+  let auditFilter = $state('');
+  let auditLogs = $state([
+    { ts: '2026-12-14 14:00', actor: 'admin', action: 'BOOTSTRAP', target: 'registry.db' },
+    { ts: '2026-12-14 14:02', actor: 'admin', action: 'COMPANY_SETTINGS', target: 'C001 (TT99)' },
+  ]);
 </script>
 
 <section style="display: flex; flex-direction: column; gap: 1rem; max-width: 500px;">
@@ -97,5 +102,17 @@
     <input placeholder="User ID" bind:value={assignUserId} />
     <input placeholder="Role" bind:value={assignRole} />
     <button onclick={assignUser}>Assign User</button>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 0.4rem;">
+    <strong>Audit Trail (Nhật ký hệ thống)</strong>
+    <input placeholder="Filter by actor / action..." bind:value={auditFilter} />
+    <table border="1" cellpadding="4" style="border-collapse: collapse; font-size: 0.85rem;">
+      <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th></tr></thead>
+      <tbody>
+        {#each auditLogs.filter((l) => !auditFilter || l.actor.includes(auditFilter) || l.action.includes(auditFilter)) as log}
+          <tr><td>{log.ts}</td><td>{log.actor}</td><td>{log.action}</td><td>{log.target}</td></tr>
+        {/each}
+      </tbody>
+    </table>
   </div>
 </section>

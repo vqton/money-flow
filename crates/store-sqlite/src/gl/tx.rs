@@ -43,7 +43,7 @@ impl GlTx for SqliteGlTx<'_> {
         year: i32,
         month: u8,
     ) -> Result<String, AppError> {
-        let cid = company_id.0.to_string();
+        let cid = company_id.to_string();
         self.tx
             .execute(
                 "INSERT INTO voucher_sequences (company_id, voucher_type, period_year, period_month, last_seq)
@@ -77,7 +77,7 @@ impl GlTx for SqliteGlTx<'_> {
         details: &str,
     ) -> Result<(), AppError> {
         let id = Uuid::new_v4().to_string();
-        let cid = company_id.map(|c| c.0.to_string());
+        let cid = company_id.map(|c| c.to_string());
         let actor_str = actor.0.to_string();
         let now = self.clock.now_rfc3339();
         append_audit_in_tx(
@@ -103,7 +103,7 @@ impl GlTx for SqliteGlTx<'_> {
             .query_row(
                 "SELECT regime, functional_currency, approval_threshold
                  FROM company_gl_config WHERE company_id = ?1",
-                params![company_id.0.to_string()],
+                params![company_id.to_string()],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()
@@ -131,7 +131,7 @@ impl GlTx for SqliteGlTx<'_> {
             .tx
             .query_row(
                 "SELECT 1 FROM accounts WHERE company_id = ?1 AND code = ?2",
-                params![company_id.0.to_string(), account_code],
+                params![company_id.to_string(), account_code],
                 |r| r.get(0),
             )
             .optional()
@@ -141,7 +141,7 @@ impl GlTx for SqliteGlTx<'_> {
 
     fn insert_voucher(&mut self, voucher: &StoredVoucher) -> Result<(), AppError> {
         let vid = voucher.id.0.to_string();
-        let cid = voucher.company_id.0.to_string();
+        let cid = voucher.company_id.to_string();
         self.tx
             .execute(
                 "INSERT INTO vouchers (id, company_id, voucher_type, voucher_number, period_year, period_month, posting_date, description, status, intercompany, maker_id, created_at)
@@ -209,7 +209,7 @@ impl GlTx for SqliteGlTx<'_> {
             Option<String>,
         );
         let vid = voucher_id.0.to_string();
-        let cid = company_id.0.to_string();
+        let cid = company_id.to_string();
         let row: Option<VoucherRow> = self
             .tx
             .query_row(
@@ -367,7 +367,7 @@ impl GlTx for SqliteGlTx<'_> {
                  WHERE id = ?1 AND company_id = ?2 AND status = 'DRAFT'",
                 params![
                     voucher_id.0.to_string(),
-                    company_id.0.to_string(),
+                    company_id.to_string(),
                     voucher_number,
                     checker_id.0.to_string(),
                     posted_at
@@ -391,7 +391,7 @@ impl GlTx for SqliteGlTx<'_> {
                  WHERE id = ?1 AND company_id = ?2 AND status = 'POSTED'",
                 params![
                     voucher_id.0.to_string(),
-                    company_id.0.to_string(),
+                    company_id.to_string(),
                     voided_by.0.to_string(),
                     reason,
                     voided_at
@@ -412,7 +412,7 @@ impl GlTx for SqliteGlTx<'_> {
             .query_row(
                 "SELECT is_closed, closed_by, closed_at FROM accounting_periods
                  WHERE company_id = ?1 AND year = ?2 AND month = ?3",
-                params![company_id.0.to_string(), year, i64::from(month)],
+                params![company_id.to_string(), year, i64::from(month)],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()
@@ -447,7 +447,7 @@ impl GlTx for SqliteGlTx<'_> {
                     closed_by = excluded.closed_by,
                     closed_at = excluded.closed_at",
                 params![
-                    period.company_id.0.to_string(),
+                    period.company_id.to_string(),
                     period.period.year,
                     i64::from(period.period.month),
                     i64::from(period.period.is_closed),
