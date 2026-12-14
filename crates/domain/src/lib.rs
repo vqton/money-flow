@@ -11,6 +11,8 @@ pub mod gl;
 pub mod ids;
 pub mod inv;
 pub mod money;
+pub mod pay;
+pub mod tax;
 
 pub use error::AccountingError;
 pub use ids::{BankAccountId, BankStatementLineId, CashVoucherId, CompanyId, UserId, VoucherId};
