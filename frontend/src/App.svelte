@@ -1,8 +1,11 @@
 <script lang="ts">
   import { apiRequest, ApiClientError } from './api/client';
   import type { B01DnDto, B02DnDto, CompanySettingsDto } from './api/types.gen';
+  import CashView from './views/CashView.svelte';
+  import ApArView from './views/ApArView.svelte';
+  import CloseTaxEinvView from './views/CloseTaxEinvView.svelte';
 
-  type Tab = 'gl' | 'setup' | 'reports';
+  type Tab = 'gl' | 'cash' | 'apar' | 'close' | 'setup' | 'reports';
 
   interface VoucherLine {
     account_code: string;
@@ -187,6 +190,9 @@
   {:else}
     <nav style="display: flex; gap: 0.5rem; margin: 1rem 0;">
       <button onclick={() => (activeTab = 'gl')}>GL Voucher Grid</button>
+      <button onclick={() => (activeTab = 'cash')}>Cash</button>
+      <button onclick={() => (activeTab = 'apar')}>AP / AR</button>
+      <button onclick={() => (activeTab = 'close')}>Close / E-Inv</button>
       <button onclick={() => (activeTab = 'setup')}>Setup</button>
       <button onclick={() => { activeTab = 'reports'; void loadReports(); }}>Reports</button>
     </nav>
@@ -226,6 +232,12 @@
           </div>
         </div>
       </section>
+    {:else if activeTab === 'cash'}
+      <CashView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
+    {:else if activeTab === 'apar'}
+      <ApArView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
+    {:else if activeTab === 'close'}
+      <CloseTaxEinvView {token} {companyId} {online} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
     {:else if activeTab === 'setup'}
       <section style="display: flex; flex-direction: column; gap: 0.5rem; max-width: 360px;">
         <label>Regime: <select bind:value={regime}><option value="TT99">TT 99/2025</option><option value="TT133">TT 133/2016</option></select></label>
