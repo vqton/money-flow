@@ -9,7 +9,7 @@ use tempfile::tempdir;
 fn audit_logs_rejects_update_and_delete_via_triggers() {
     let dir = tempdir().expect("tempdir");
     let pool = ClientPool::new(dir.path(), 2, SqliteConfig::default()).expect("pool");
-    let cid = "11111111-1111-4111-8111-111111111111";
+    let cid = "0101234567";
     let actor = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
     let w = pool.writer(cid).expect("writer");
@@ -57,7 +57,7 @@ fn audit_logs_rejects_update_and_delete_via_triggers() {
 fn audit_logs_rolls_back_atomically_with_outer_tx() {
     let dir = tempdir().expect("tempdir");
     let pool = ClientPool::new(dir.path(), 2, SqliteConfig::default()).expect("pool");
-    let cid = "11111111-1111-4111-8111-111111111111";
+    let cid = "0101234567";
     let actor = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
     let w = pool.writer(cid).expect("writer");
