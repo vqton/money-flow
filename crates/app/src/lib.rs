@@ -5,6 +5,7 @@ pub mod ar;
 pub mod cash;
 pub mod error;
 pub mod gl;
+pub mod inv_fa_cost;
 pub mod ports;
 
 pub use error::AppError;
