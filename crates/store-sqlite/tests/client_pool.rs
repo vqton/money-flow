@@ -67,3 +67,25 @@ fn registry_registers_and_finds_company() {
     assert_eq!(found.status, "ACTIVE");
     assert_eq!(reg.list_companies().expect("list").len(), 1);
 }
+
+#[test]
+fn company_lifecycle_status_transitions_and_validation() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let reg = store_sqlite::registry::RegistryStore::open(
+        &dir.path().join("registry.db"),
+        &SqliteConfig::default(),
+    )
+    .expect("open registry");
+    reg.register_company("0101234567", "0101234567", "Test Co", "0101234567.db")
+        .expect("register");
+    reg.set_company_status("0101234567", "SUSPENDED")
+        .expect("suspend");
+    assert_eq!(
+        reg.find_company("0101234567")
+            .expect("find")
+            .expect("company")
+            .status,
+        "SUSPENDED"
+    );
+    assert!(reg.set_company_status("0101234567", "INVALID").is_err());
+}

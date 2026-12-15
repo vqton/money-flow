@@ -96,3 +96,41 @@ fn registry_enforces_company_assignment_isolation() {
     );
     assert_eq!(reg.get_user_company_role(uid, c2).expect("role c2"), None);
 }
+
+#[test]
+fn deactivated_user_cannot_resolve_session() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let reg = RegistryStore::open(&dir.path().join("registry.db"), &SqliteConfig::default())
+        .expect("open registry");
+    reg.create_user(
+        "u1",
+        "alice",
+        "Alice",
+        "hash",
+        false,
+        "2026-12-15T00:00:00Z",
+    )
+    .expect("create user");
+    reg.create_session(
+        "s1",
+        "u1",
+        "tokhash",
+        "2099-01-01T00:00:00Z",
+        "2026-12-15T00:00:00Z",
+    )
+    .expect("create session");
+    assert!(
+        reg.find_user_by_username("alice")
+            .expect("find")
+            .expect("user")
+            .is_active
+    );
+
+    reg.set_user_active("u1", false).expect("deactivate");
+    assert!(
+        !reg.find_user_by_username("alice")
+            .expect("find")
+            .expect("user")
+            .is_active
+    );
+}

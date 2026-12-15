@@ -168,6 +168,27 @@ impl RegistryStore {
         Ok(())
     }
 
+    /// Activates or deactivates a user account.
+    pub fn set_user_active(&self, user_id: &str, is_active: bool) -> Result<(), StoreError> {
+        self.conn.execute(
+            "UPDATE users SET is_active = ?1 WHERE id = ?2",
+            params![i64::from(is_active), user_id],
+        )?;
+        Ok(())
+    }
+
+    /// Updates a client company's lifecycle status (`ONBOARDING` | `ACTIVE` | `SUSPENDED` | `TERMINATED`).
+    pub fn set_company_status(&self, company_id: &str, status: &str) -> Result<(), StoreError> {
+        if !matches!(status, "ONBOARDING" | "ACTIVE" | "SUSPENDED" | "TERMINATED") {
+            return Err(StoreError::InvalidCompanyId(status.to_owned()));
+        }
+        self.conn.execute(
+            "UPDATE companies SET status = ?1 WHERE id = ?2",
+            params![status, company_id],
+        )?;
+        Ok(())
+    }
+
     /// Looks up a user by `username`.
     pub fn find_user_by_username(&self, username: &str) -> Result<Option<UserRecord>, StoreError> {
         self.conn
