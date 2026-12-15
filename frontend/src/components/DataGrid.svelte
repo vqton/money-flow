@@ -81,8 +81,8 @@
           {#each sorted as row}
             <tr>
               {#each columns as col}
-                <td class={align === 'right' ? 'text-right' : 'text-left'}>
-                  {align === 'right' ? formatVnd(row[col.key]) : (row[col.key] ?? '')}
+                <td class={col.align === 'right' ? 'text-right' : 'text-left'}>
+                  {col.align === 'right' ? formatVnd(row[col.key]) : (row[col.key] ?? '')}
                 </td>
               {/each}
             </tr>

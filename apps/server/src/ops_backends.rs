@@ -17,6 +17,8 @@ impl MasterDataBackend for MasterDataAdapter {
             "coa" => self.0.list_coa(company_id),
             "partners" => self.0.list_partners(company_id),
             "items" => self.0.list_items(company_id),
+            "bank_accounts" => self.0.list_bank_accounts(company_id),
+            "assets" => self.0.list_assets(company_id),
             other => {
                 return Err(ApiError::from(app::AppError::Validation(format!(
                     "unknown master-data kind '{other}'"
@@ -29,6 +31,8 @@ impl MasterDataBackend for MasterDataAdapter {
             .map(|r| MasterDataItemDto {
                 code: r.code,
                 name: r.name,
+                is_active: r.is_active,
+                details: r.details,
             })
             .collect())
     }
@@ -39,11 +43,14 @@ impl MasterDataBackend for MasterDataAdapter {
         kind: &str,
         code: &str,
         name: &str,
+        details: &serde_json::Value,
     ) -> Result<MasterDataItemDto, ApiError> {
         let item = match kind {
             "coa" => self.0.upsert_coa(company_id, code, name),
-            "partners" => self.0.upsert_partner(company_id, code, name),
-            "items" => self.0.upsert_item(company_id, code, name),
+            "partners" => self.0.upsert_partner(company_id, code, name, details),
+            "items" => self.0.upsert_item(company_id, code, name, details),
+            "bank_accounts" => self.0.upsert_bank_account(company_id, code, name, details),
+            "assets" => self.0.upsert_asset(company_id, code, name, details),
             other => {
                 return Err(ApiError::from(app::AppError::Validation(format!(
                     "unknown master-data kind '{other}'"
@@ -54,6 +61,26 @@ impl MasterDataBackend for MasterDataAdapter {
         Ok(MasterDataItemDto {
             code: item.code,
             name: item.name,
+            is_active: item.is_active,
+            details: item.details,
+        })
+    }
+
+    fn set_active(
+        &self,
+        company_id: &str,
+        kind: &str,
+        code: &str,
+        is_active: bool,
+    ) -> Result<MasterDataItemDto, ApiError> {
+        self.0
+            .set_active(company_id, kind, code, is_active)
+            .map_err(|_| ApiError::internal())?;
+        Ok(MasterDataItemDto {
+            code: code.to_owned(),
+            name: String::new(),
+            is_active,
+            details: serde_json::json!({}),
         })
     }
 }
