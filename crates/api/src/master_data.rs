@@ -115,9 +115,13 @@ async fn upsert_master_data(
             "code and name are required".to_owned(),
         )));
     }
-    let item = state
-        .repo
-        .upsert(company_id.as_str(), &kind, &req.code, &req.name, &req.details)?;
+    let item = state.repo.upsert(
+        company_id.as_str(),
+        &kind,
+        &req.code,
+        &req.name,
+        &req.details,
+    )?;
     Ok((StatusCode::CREATED, Json(item)))
 }
 

@@ -38,8 +38,9 @@ impl SqliteMasterDataRepo {
     pub fn list_coa(&self, company_id: &str) -> Result<Vec<MasterDataItem>, StoreError> {
         let reader = self.pool.reader(company_id)?;
         let conn = reader.lock().map_err(|_| StoreError::WriterClosed)?;
-        let mut stmt = conn
-            .prepare("SELECT code, name, is_active FROM accounts WHERE company_id = ?1 ORDER BY code ASC")?;
+        let mut stmt = conn.prepare(
+            "SELECT code, name, is_active FROM accounts WHERE company_id = ?1 ORDER BY code ASC",
+        )?;
         let rows = stmt
             .query_map(params![company_id], |r| {
                 Ok(MasterDataItem {
@@ -131,14 +132,45 @@ impl SqliteMasterDataRepo {
         let cid = company_id.to_owned();
         let c = code.trim().to_owned();
         let n = name.trim().to_owned();
-        let partner_type = details.get("partner_type").and_then(|v| v.as_str()).unwrap_or("CUSTOMER").to_owned();
-        let tax_code = details.get("tax_code").and_then(|v| v.as_str()).unwrap_or("").to_owned();
-        let address = details.get("address").and_then(|v| v.as_str()).unwrap_or("").to_owned();
-        let email = details.get("email").and_then(|v| v.as_str()).unwrap_or("").to_owned();
-        let phone = details.get("phone").and_then(|v| v.as_str()).unwrap_or("").to_owned();
-        let bank_account = details.get("bank_account").and_then(|v| v.as_str()).unwrap_or("").to_owned();
-        let credit_limit = details.get("credit_limit").and_then(|v| v.as_str()).unwrap_or("0").to_owned();
-        let payment_term_days = details.get("payment_term_days").and_then(|v| v.as_i64()).unwrap_or(30);
+        let partner_type = details
+            .get("partner_type")
+            .and_then(|v| v.as_str())
+            .unwrap_or("CUSTOMER")
+            .to_owned();
+        let tax_code = details
+            .get("tax_code")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_owned();
+        let address = details
+            .get("address")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_owned();
+        let email = details
+            .get("email")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_owned();
+        let phone = details
+            .get("phone")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_owned();
+        let bank_account = details
+            .get("bank_account")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_owned();
+        let credit_limit = details
+            .get("credit_limit")
+            .and_then(|v| v.as_str())
+            .unwrap_or("0")
+            .to_owned();
+        let payment_term_days = details
+            .get("payment_term_days")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(30);
         let now = self.clock.now_rfc3339();
         let writer = self.pool.writer(&cid)?;
         let res_code = c.clone();
@@ -209,12 +241,36 @@ impl SqliteMasterDataRepo {
         let cid = company_id.to_owned();
         let c = code.trim().to_owned();
         let n = name.trim().to_owned();
-        let item_type = details.get("item_type").and_then(|v| v.as_str()).unwrap_or("GOODS").to_owned();
-        let unit = details.get("unit").and_then(|v| v.as_str()).unwrap_or("Cái").to_owned();
-        let vat_rate = details.get("vat_rate").and_then(|v| v.as_str()).unwrap_or("10").to_owned();
-        let inv_acc = details.get("inventory_account").and_then(|v| v.as_str()).unwrap_or("156").to_owned();
-        let rev_acc = details.get("revenue_account").and_then(|v| v.as_str()).unwrap_or("511").to_owned();
-        let cogs_acc = details.get("cogs_account").and_then(|v| v.as_str()).unwrap_or("632").to_owned();
+        let item_type = details
+            .get("item_type")
+            .and_then(|v| v.as_str())
+            .unwrap_or("GOODS")
+            .to_owned();
+        let unit = details
+            .get("unit")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Cái")
+            .to_owned();
+        let vat_rate = details
+            .get("vat_rate")
+            .and_then(|v| v.as_str())
+            .unwrap_or("10")
+            .to_owned();
+        let inv_acc = details
+            .get("inventory_account")
+            .and_then(|v| v.as_str())
+            .unwrap_or("156")
+            .to_owned();
+        let rev_acc = details
+            .get("revenue_account")
+            .and_then(|v| v.as_str())
+            .unwrap_or("511")
+            .to_owned();
+        let cogs_acc = details
+            .get("cogs_account")
+            .and_then(|v| v.as_str())
+            .unwrap_or("632")
+            .to_owned();
         let writer = self.pool.writer(&cid)?;
         let res_code = c.clone();
         let res_name = n.clone();
@@ -280,10 +336,26 @@ impl SqliteMasterDataRepo {
         let cid = company_id.to_owned();
         let c = code.trim().to_owned();
         let n = name.trim().to_owned();
-        let account_number = details.get("account_number").and_then(|v| v.as_str()).unwrap_or("").to_owned();
-        let bank_name = details.get("bank_name").and_then(|v| v.as_str()).unwrap_or("").to_owned();
-        let branch = details.get("branch").and_then(|v| v.as_str()).unwrap_or("").to_owned();
-        let currency = details.get("currency").and_then(|v| v.as_str()).unwrap_or("VND").to_owned();
+        let account_number = details
+            .get("account_number")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_owned();
+        let bank_name = details
+            .get("bank_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_owned();
+        let branch = details
+            .get("branch")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_owned();
+        let currency = details
+            .get("currency")
+            .and_then(|v| v.as_str())
+            .unwrap_or("VND")
+            .to_owned();
         let writer = self.pool.writer(&cid)?;
         let res_code = c.clone();
         let res_name = n.clone();
@@ -348,11 +420,30 @@ impl SqliteMasterDataRepo {
         let cid = company_id.to_owned();
         let c = code.trim().to_owned();
         let n = name.trim().to_owned();
-        let asset_type = details.get("asset_type").and_then(|v| v.as_str()).unwrap_or("TSCD").to_owned();
-        let original_cost = details.get("original_cost").and_then(|v| v.as_str()).unwrap_or("0").to_owned();
-        let useful_life_months = details.get("useful_life_months").and_then(|v| v.as_i64()).unwrap_or(12);
-        let depreciation_account = details.get("depreciation_account").and_then(|v| v.as_str()).unwrap_or("214").to_owned();
-        let expense_account = details.get("expense_account").and_then(|v| v.as_str()).unwrap_or("642").to_owned();
+        let asset_type = details
+            .get("asset_type")
+            .and_then(|v| v.as_str())
+            .unwrap_or("TSCD")
+            .to_owned();
+        let original_cost = details
+            .get("original_cost")
+            .and_then(|v| v.as_str())
+            .unwrap_or("0")
+            .to_owned();
+        let useful_life_months = details
+            .get("useful_life_months")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(12);
+        let depreciation_account = details
+            .get("depreciation_account")
+            .and_then(|v| v.as_str())
+            .unwrap_or("214")
+            .to_owned();
+        let expense_account = details
+            .get("expense_account")
+            .and_then(|v| v.as_str())
+            .unwrap_or("642")
+            .to_owned();
         let writer = self.pool.writer(&cid)?;
         let res_code = c.clone();
         let res_name = n.clone();
@@ -395,7 +486,9 @@ impl SqliteMasterDataRepo {
             "coa" => "UPDATE accounts SET is_active = ?1 WHERE company_id = ?2 AND code = ?3",
             "partners" => "UPDATE partners SET is_active = ?1 WHERE company_id = ?2 AND code = ?3",
             "items" => "UPDATE inv_items SET is_active = ?1 WHERE company_id = ?2 AND sku = ?3",
-            "bank_accounts" => "UPDATE bank_accounts SET is_active = ?1 WHERE company_id = ?2 AND code = ?3",
+            "bank_accounts" => {
+                "UPDATE bank_accounts SET is_active = ?1 WHERE company_id = ?2 AND code = ?3"
+            }
             "assets" => "UPDATE assets SET is_active = ?1 WHERE company_id = ?2 AND code = ?3",
             _ => return Err(StoreError::WriterClosed),
         };
