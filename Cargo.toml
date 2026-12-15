@@ -23,6 +23,7 @@ license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 axum = "0.8"
+clap = { version = "4", features = ["derive"] }
 http-body-util = "0.1"
 rusqlite = { version = "0.43", features = ["bundled", "backup"] }
 rust_decimal = { version = "1", features = ["serde-with-str"] }

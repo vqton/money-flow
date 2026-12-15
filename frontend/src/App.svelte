@@ -269,10 +269,17 @@
 
 <svelte:window ononline={() => (online = true)} onoffline={() => (online = false)} />
 
-<main style="font-family: system-ui, sans-serif; padding: 1.25rem; max-width: 1100px; margin: 0 auto;">
-  <header style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #cbd5e1; padding-bottom: 0.75rem;">
-    <div style="display: flex; gap: 1rem; align-items: center;">
-      <strong>money-flow</strong>
+<main class="min-h-screen bg-[#F0F2F5] text-[#050505]">
+  <header class="h-14 bg-white border-b border-[#DADDE1] px-5 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <strong class="text-base font-bold text-[#1877F2]">money-flow</strong>
+      {#if token}
+        <select class="erp-input text-xs py-1" bind:value={companyId}>
+          {#each companies as c}
+            <option value={c.id}>{c.name}</option>
+          {/each}
+        </select>
+      {/if}
     </div>
     <span style="font-weight: 600; color: {online ? '#15803d' : '#b45309'};">
       {online ? 'ONLINE' : 'OFFLINE'}
@@ -389,35 +396,49 @@
         </div>
       {/if}
     {/if}
-    <div style="display: flex; gap: 0.75rem; align-items: center; margin-top: 0.75rem; flex-wrap: wrap;">
-      <label>{t('company')}:
-        <select bind:value={companyId}>
-          {#each companies as c}
-            <option value={c.id}>{c.name}</option>
-          {/each}
-        </select>
-      </label>
-      <button onclick={toggleLang}>{getLang().toUpperCase()}</button>
-      <button onclick={() => (syncDrawerOpen = true)}>{t('syncQueue')} ({syncItems.length})</button>
-      <span style="font-size: 0.85rem; color: #475569;">Role: {role}</span>
+    <div class="flex flex-wrap items-center gap-2 px-5 py-2 bg-white border-b border-[#DADDE1]">
+      <button onclick={toggleLang} class="erp-btn-secondary text-xs py-1">{getLang().toUpperCase()}</button>
+      <button onclick={() => (syncDrawerOpen = true)} class="erp-btn-secondary text-xs py-1">{t('syncQueue')} ({syncItems.length})</button>
+      <span class="text-xs text-[#65676B] ml-auto">Role: {role}</span>
     </div>
 
-    <nav style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0;">
-      {#if canAccessTab(role, 'dashboard')}<button onclick={() => (activeTab = 'dashboard')}>{t('navDashboard')}</button>{/if}
-      {#if canAccessTab(role, 'gl')}<button onclick={() => (activeTab = 'gl')}>{t('navGl')}</button>{/if}
-      {#if canAccessTab(role, 'cash')}<button onclick={() => (activeTab = 'cash')}>{t('navCash')}</button>{/if}
-      {#if canAccessTab(role, 'apar')}<button onclick={() => (activeTab = 'apar')}>{t('navApar')}</button>{/if}
-      {#if canAccessTab(role, 'inv')}<button onclick={() => (activeTab = 'inv')}>{t('navInv')}</button>{/if}
-      {#if canAccessTab(role, 'tax')}<button onclick={() => (activeTab = 'tax')}>{t('navTax')}</button>{/if}
-      {#if canAccessTab(role, 'practice')}<button onclick={() => (activeTab = 'practice')}>{t('navPractice')}</button>{/if}
-      {#if canAccessTab(role, 'close')}<button onclick={() => (activeTab = 'close')}>{t('navClose')}</button>{/if}
-      {#if canAccessTab(role, 'opening')}<button onclick={() => (activeTab = 'opening')}>{t('navOpening')}</button>{/if}
-      {#if canAccessTab(role, 'setup')}<button onclick={() => (activeTab = 'setup')}>{t('navSetup')}</button>{/if}
-      {#if canAccessTab(role, 'reports')}<button onclick={() => { activeTab = 'reports'; void loadReports(); }}>{t('navReports')}</button>{/if}
-      {#if canAccessTab(role, 'master')}<button onclick={() => (activeTab = 'master')}>Danh mục</button>{/if}
-      {#if canAccessTab(role, 'bank')}<button onclick={() => (activeTab = 'bank')}>Ngân hàng (112)</button>{/if}
-      {#if canAccessTab(role, 'admin')}<button onclick={() => (activeTab = 'admin')}>{t('navAdmin')}</button>{/if}
-    </nav>
+    <div class="flex min-h-[calc(100vh-7rem)]">
+      <aside class="w-60 shrink-0 bg-white border-r border-[#DADDE1] p-3 space-y-4">
+        <div>
+          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#65676B] mb-1">Tổng quan</div>
+          {#if canAccessTab(role, 'dashboard')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'dashboard' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'dashboard')}>{t('navDashboard')}</button>{/if}
+        </div>
+        <div>
+          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#65676B] mb-1">Nghiệp vụ hàng ngày</div>
+          {#if canAccessTab(role, 'cash')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'cash' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'cash')}>{t('navCash')}</button>{/if}
+          {#if canAccessTab(role, 'apar')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'apar' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'apar')}>{t('navApar')}</button>{/if}
+          {#if canAccessTab(role, 'gl')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'gl' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'gl')}>{t('navGl')}</button>{/if}
+        </div>
+        <div>
+          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#65676B] mb-1">Kho &amp; TSCĐ</div>
+          {#if canAccessTab(role, 'inv')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'inv' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'inv')}>{t('navInv')}</button>{/if}
+        </div>
+        <div>
+          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#65676B] mb-1">Thuế &amp; Khóa sổ</div>
+          {#if canAccessTab(role, 'tax')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'tax' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'tax')}>{t('navTax')}</button>{/if}
+          {#if canAccessTab(role, 'close')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'close' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'close')}>{t('navClose')}</button>{/if}
+          {#if canAccessTab(role, 'bank')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'bank' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'bank')}>Ngân hàng (112)</button>{/if}
+        </div>
+        <div>
+          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#65676B] mb-1">Báo cáo</div>
+          {#if canAccessTab(role, 'reports')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'reports' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => { activeTab = 'reports'; void loadReports(); }}>{t('navReports')}</button>{/if}
+        </div>
+        <div>
+          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#65676B] mb-1">Danh mục &amp; Hệ thống</div>
+          {#if canAccessTab(role, 'master')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'master' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'master')}>Danh mục</button>{/if}
+          {#if canAccessTab(role, 'opening')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'opening' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'opening')}>{t('navOpening')}</button>{/if}
+          {#if canAccessTab(role, 'practice')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'practice' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'practice')}>{t('navPractice')}</button>{/if}
+          {#if canAccessTab(role, 'setup')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'setup' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'setup')}>{t('navSetup')}</button>{/if}
+          {#if canAccessTab(role, 'admin')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'admin' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'admin')}>{t('navAdmin')}</button>{/if}
+        </div>
+      </aside>
+
+      <div class="flex-1 p-5 max-w-6xl">
 
     <SyncDrawer
       open={syncDrawerOpen}
@@ -495,5 +516,7 @@
     {:else}
       <ReportsView {token} {companyId} onError={(m) => (errorMsg = m)} />
     {/if}
+      </div>
+    </div>
   {/if}
 </main>
