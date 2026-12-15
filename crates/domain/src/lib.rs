@@ -18,6 +18,7 @@ pub mod pay;
 pub mod practice;
 pub mod regime;
 pub mod tax;
+pub mod vn_words;
 
 pub use error::AccountingError;
 pub use ids::{BankAccountId, BankStatementLineId, CashVoucherId, CompanyId, UserId, VoucherId};

@@ -21,8 +21,8 @@
     onError('');
     try {
       const [r1, r2] = await Promise.all([
-        apiRequest<B01DnDto>(`/api/v1/reports/b01-dn?period=${encodeURIComponent(period)}`, { token, companyId }),
-        apiRequest<B02DnDto>(`/api/v1/reports/b02-dn?period=${encodeURIComponent(period)}`, { token, companyId }),
+        apiRequest<B01DnDto>(`/api/v1/companies/${companyId}/reports/b01-dn?period=${encodeURIComponent(period)}`, { token, companyId }),
+        apiRequest<B02DnDto>(`/api/v1/companies/${companyId}/reports/b02-dn?period=${encodeURIComponent(period)}`, { token, companyId }),
       ]);
       b01 = r1;
       b02 = r2;
@@ -51,39 +51,39 @@
   }
 </script>
 
-<section>
-  <h2 style="margin-top: 0;">{t('reportsTitle')}</h2>
+<section class="erp-card space-y-4">
+  <h2 class="text-lg font-semibold text-[#050505] m-0">{t('reportsTitle')}</h2>
 
-  <div style="display: flex; gap: 0.5rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap;">
-    <input bind:value={period} placeholder="2026-12" style="width: 110px;" />
-    <select bind:value={reportType}>
-      <option value="b01">B 01-DN (Statement of Financial Position)</option>
-      <option value="b02">B 02-DN (Income Statement)</option>
-      <option value="tb">Trial Balance (Bảng cân đối phát sinh)</option>
+  <div class="flex flex-wrap items-center gap-2">
+    <input class="erp-input w-28 tabular-nums" bind:value={period} placeholder="2026-12" />
+    <select class="erp-input" bind:value={reportType}>
+      <option value="b01">B 01-DN (Báo cáo tình hình tài chính)</option>
+      <option value="b02">B 02-DN (Báo cáo kết quả HĐKD)</option>
+      <option value="tb">Bảng cân đối phát sinh (Trial Balance)</option>
     </select>
-    <button onclick={load}>{t('loadReports')}</button>
-    <button onclick={exportCsv}>{t('exportCsv')}</button>
-    <button onclick={() => printStatutoryForm(`Báo cáo ${reportType.toUpperCase()} (${period})`, companyId, `<p>Tổng tài sản: ${b01?.total_assets ?? 0}</p><p>Lợi nhuận thuần: ${b02?.net_profit ?? 0}</p>`)}>{t('printReport')}</button>
+    <button onclick={load} class="erp-btn-primary">{t('loadReports')}</button>
+    <button onclick={exportCsv} class="erp-btn-secondary">{t('exportCsv')}</button>
+    <button onclick={() => printStatutoryForm(`Báo cáo ${reportType.toUpperCase()} (${period})`, companyId, `<p>Tổng tài sản: ${b01?.total_assets ?? 0}</p><p>Lợi nhuận thuần: ${b02?.net_profit ?? 0}</p>`)} class="erp-btn-secondary">{t('printReport')}</button>
   </div>
 
   {#if reportType === 'b01' && b01}
-    <table border="1" cellpadding="6" style="border-collapse: collapse; min-width: 420px;">
-      <thead><tr><th>B 01-DN</th><th>Amount (VND)</th></tr></thead>
+    <table class="erp-table max-w-xl">
+      <thead><tr><th>B 01-DN</th><th class="text-right">Số tiền (VND)</th></tr></thead>
       <tbody>
-        <tr><td>Total Assets</td><td style="text-align: right;">{b01.total_assets}</td></tr>
-        <tr><td>Total Liabilities &amp; Equity</td><td style="text-align: right;">{b01.total_liabilities_and_equity}</td></tr>
+        <tr><td>Tổng tài sản</td><td class="text-right">{b01.total_assets}</td></tr>
+        <tr><td>Tổng nguồn vốn</td><td class="text-right">{b01.total_liabilities_and_equity}</td></tr>
       </tbody>
     </table>
   {:else if reportType === 'b02' && b02}
-    <table border="1" cellpadding="6" style="border-collapse: collapse; min-width: 420px;">
-      <thead><tr><th>B 02-DN</th><th>Amount (VND)</th></tr></thead>
+    <table class="erp-table max-w-xl">
+      <thead><tr><th>B 02-DN</th><th class="text-right">Số tiền (VND)</th></tr></thead>
       <tbody>
-        <tr><td>Total Revenue</td><td style="text-align: right;">{b02.total_revenue}</td></tr>
-        <tr><td>Total Expense</td><td style="text-align: right;">{b02.total_expense}</td></tr>
-        <tr><td><strong>Net Profit</strong></td><td style="text-align: right;"><strong>{b02.net_profit}</strong></td></tr>
+        <tr><td>Tổng doanh thu</td><td class="text-right">{b02.total_revenue}</td></tr>
+        <tr><td>Tổng chi phí</td><td class="text-right">{b02.total_expense}</td></tr>
+        <tr><td><strong>Lợi nhuận thuần</strong></td><td class="text-right"><strong>{b02.net_profit}</strong></td></tr>
       </tbody>
     </table>
   {:else}
-    <p style="color: #64748b;">Select period and click "{t('loadReports')}".</p>
+    <p class="text-sm text-[#65676B]">Chọn kỳ kế toán và nhấn "{t('loadReports')}".</p>
   {/if}
 </section>
