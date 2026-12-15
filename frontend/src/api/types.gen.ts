@@ -20,9 +20,9 @@ type SalesInvoiceDto = { id: bigint, customer_id: bigint, invoice_no: string, to
 
 type ArAgingDto = { customer_id: bigint, invoice_id: bigint, outstanding_amount: string, bucket: string, };
 
-type UpdateSettingsRequest = { regime: string, costing_method: string, vat_method: string, fiscal_year_start_month: bigint, };
+type UpdateSettingsRequest = { regime: string, costing_method: string, vat_method: string, fiscal_year_start_month: bigint, company_name: string, address: string, director_name: string, chief_accountant_name: string, allow_negative_inventory: boolean, };
 
-type CompanySettingsDto = { regime: string, costing_method: string, vat_method: string, fiscal_year_start_month: bigint, };
+type CompanySettingsDto = { regime: string, costing_method: string, vat_method: string, fiscal_year_start_month: bigint, company_name: string, address: string, director_name: string, chief_accountant_name: string, allow_negative_inventory: boolean, };
 
 type B01DnDto = { total_assets: string, total_liabilities_and_equity: string, };
 

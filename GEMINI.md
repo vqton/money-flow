@@ -1,29 +1,39 @@
+# GEMINI.md — Workspace Operating Rules
+
 Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single source of truth for all codebase invariants, target architecture layers, financial safety rules, and verification commands.
 
-## Operational Notes (Windows / PowerShell)
-- Execute `cargo` commands from the repository root (`cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`).
-- Toolchain binaries reside in `D:\rust\cargo\bin` (if `cargo` is not on the subshell `PATH`, prefix `$env:PATH = "D:\rust\cargo\bin;$env:PATH"`).
-- **Finish Before Next:** Complete the active vertical slice (`spec -> domain -> app -> store-sqlite -> api -> test -> codegraph sync -> commit`) before starting the next phase.
-- **Simple PKs:** Use `INTEGER PRIMARY KEY AUTOINCREMENT` for internal table PKs; avoid UUIDs where not required for distributed sync.
+## 1. Environment & Tooling (Windows / PowerShell)
+- **Cargo Execution:** Run all `cargo` commands from the repository root (`cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`).
+- **Toolchain Path:** Rust binaries reside in `D:\rust\cargo\bin`. If `cargo` is missing from the subshell `PATH`, prefix commands with `$env:PATH = "D:\rust\cargo\bin;$env:PATH"`.
+- **Code Inspection:** Use `read_file` with explicit `StartLine`/`EndLine` ranges for targeted reads, and `codegraph_explore` (with `projectPath: "d:/money-flow"`) when `.codegraph/` is present. Always run `codegraph sync` after completing tasks.
+
+## 2. Workflow & Execution Rules
 - **Plan Gate:** Never implement code changes without an approved `/plan`.
-- **Statutory Vocabulary:** Use **Luật Kế toán 88/2015/QH13 & TT 99/2025/TT-BTC** as the single source of truth for all Vietnamese accounting labels.
-- **Company PK & Address:** `CompanyId` PK is Tax Code (`MST`), never UUID; Vietnamese address uses 2 levels (`Tỉnh/TP` + `Phường/Xã, Số nhà, Đường`).
-- **Frontend & DoD:** Style with Tailwind CSS v4 Slate/Indigo (`#f8fafc`, `#4f46e5`, `Be Vietnam Pro`, `lucide-svelte`, `DataGrid`/`EntryForm`); never mark a gap closed with frontend-only `$state` stubs.
-- **Domain Naming:** Name files and modules after their domain/responsibility (e.g. `module_repos.rs`), never roadmap phase numbers (`p4_p8_*`).
-- **Visuals:** Always use Mermaid diagrams (`flowchart TD/LR`) when explaining flows, page maps, or user journeys.
-- Use `read_file` with explicit `StartLine`/`EndLine` ranges for targeted inspection, and `codegraph_explore` (passing `projectPath: "d:/money-flow"`) when `.codegraph/` is present (always run `codegraph sync` after completing tasks).
-- Workspace skills live in `.agents/skills/` (including `caveman`, `caveman-commit`, `caveman-compress`, `karpathy-guidelines`, and `rust-*` — follow `karpathy-guidelines` as a core coding principle).
-- **Skill Hygiene:** Keep `rust-*` skills in `C:\Users\QuangTon\.gemini\config\skills\rust-skills\` linked via git-ignored `.agents/skills/rust-*` junctions; **never** remove or modify Oracle/APEX skills (`apex`, `db`, `fusion`, `graal`, `oci`) in `~/.gemini/`, `~/.claude/`, or `~/.codex/`.
-- **Communication:** Always keep **caveman** (`full`) mode active in chat using [caveman](.agents/skills/caveman/SKILL.md), and always format commit messages using [caveman-commit](.agents/skills/caveman-commit/SKILL.md) (write normal prose inside code/docs/specs).
-- **Caveman Skills (`.agents/skills/`):** `/caveman [lite|full|ultra|off]` (terse chat), `/caveman-commit` (compressed commits), `/caveman-compress <file>` (compress memory/docs w/ backup), `caveman-explore` (cold-start `path:line` search), `/caveman-review` (1-line-per-finding diff/PR review).
-- **Superpowers (non-overlapping):** `systematic-debugging` (root-cause fix for test/CI/SQLite failures), `finishing-a-development-branch` (pre-merge gate).
-- **Execution Loop (`Principle → Skill`):** Follow `PLAN → THINK → DO → CHECK → DISTILL ➔ (DONE) ➔ EVOLVE` and **TDD (`Red → Green → Refactor`)** on every task:
-  1. **PLAN:** State ordered steps and scope (backend API first, `frontend/` later).
-  2. **THINK:** Inspect state/files, apply `karpathy-guidelines` + SOLID, and load matching skills in `.agents/skills/` (`rust-*`, `caveman-commit`, etc.) before editing.
-  3. **DO:** Write failing test(s) first (**Red**), then make the smallest surgical change to pass (**Green**), then refactor.
-  4. **CHECK:** Run targeted checks (`cargo check -p <crate>`, `cargo test -p <crate>`) first, then final sequential gate (`cargo fmt --check`, `cargo test`, `cargo clippy --workspace --all-targets -- -D warnings`).
+- **Finish Before Next:** Complete the active vertical slice (`spec -> domain -> app -> store-sqlite -> api -> test -> codegraph sync -> commit`) before starting the next phase.
+- **Backend-First:** Always verify and implement required backend API endpoints and tests before building frontend views that consume them.
+- **Proven Packages First:** When a solid, battle-tested crate or package solves an infrastructure problem (e.g., `include_dir` for migration discovery), use it instead of hand-rolled lists.
+- **Execution Loop (`PLAN → THINK → DO → CHECK → DISTILL → EVOLVE`):** Apply **TDD (`Red → Green → Refactor`)** on every task:
+  1. **PLAN:** State ordered steps and scope (backend API first, `frontend/` second).
+  2. **THINK:** Inspect existing state/files, apply `karpathy-guidelines` + SOLID, and load matching skills in `.agents/skills/` (`rust-*`, `caveman-commit`, etc.) before editing.
+  3. **DO:** Write failing test(s) first (**Red**), make the smallest surgical change to pass (**Green**), then refactor.
+  4. **CHECK:** Run targeted checks (`cargo check -p <crate>`, `cargo test -p <crate>`) first, then the final sequential gate (`cargo fmt --check`, `cargo test`, `cargo clippy --workspace --all-targets -- -D warnings`).
   5. **DISTILL:** Report only directly observed outputs/paths, update specs/docs when contracts change, and capture reusable lessons via `/learn`.
 
-- **Statutory & Domain Nature:** Strictly follow the legal and economic nature of entities under **Luật Kế toán 88/2015/QH13 & TT 99/2025/TT-BTC**; never merge distinct statutory entities (e.g. Customer/Vendor/Employee, or Currency/FX vs. Tax) into one UI/data shortcut.
-- **Proven Packages First:** When a solid, battle-tested crate or package solves an infrastructure problem (e.g. `include_dir` for migration discovery), use it instead of hand-rolled lists.
-- **Backend-First ("Không xây nhà từ nóc"):** Always verify and implement required backend API endpoints and tests before building frontend views that consume them.
+## 3. Domain, Data & Statutory Rules
+- **Statutory Vocabulary:** Use **Vietnamese Accounting Law 88/2015/QH13** and **Circular 99/2025/TT-BTC** as the single source of truth for all Vietnamese accounting labels.
+- **Statutory & Domain Nature:** Strictly follow the legal and economic nature of entities under Law 88/2015/QH13 & Circular 99/2025/TT-BTC. Never merge distinct statutory entities (e.g., Customer / Vendor / Employee, or Currency/FX vs. Tax) into a single UI or data shortcut.
+- **Company PK & Address:** `CompanyId` primary key is the Tax Code (`MST`), never a UUID. Vietnamese addresses use two levels (`Province/City` + `Ward/Commune, Street, House No.`).
+- **Simple PKs:** Use `INTEGER PRIMARY KEY AUTOINCREMENT` for internal table primary keys; avoid UUIDs where not required for distributed sync.
+- **Domain Naming:** Name files and modules after their domain/responsibility (e.g., `module_repos.rs`), never roadmap phase numbers (e.g., `p4_p8_*`).
+
+## 4. Frontend & UI Standards
+- **Design System:** Style with Tailwind CSS v4 Slate/Indigo (`#f8fafc`, `#4f46e5`, `Be Vietnam Pro`, `lucide-svelte`, `DataGrid`/`EntryForm`). Never mark a gap closed with frontend-only `$state` stubs.
+- **Frontend Verification Gate:** Run `npm test` (Vitest) + `npm run check && npm run build` in `frontend/` after any `.svelte` or `frontend/src/` change.
+
+## 5. Skills & Communication
+- **Communication:** Keep **caveman** (`full`) mode active in chat using [caveman](.agents/skills/caveman/SKILL.md), and format commit messages using [caveman-commit](.agents/skills/caveman-commit/SKILL.md) (use normal prose inside code, docs, and specs).
+- **Visuals:** Always use Mermaid diagrams (`flowchart TD/LR`) when explaining flows, page maps, or user journeys.
+- **Workspace Skills (`.agents/skills/`):**
+  - *Core:* `karpathy-guidelines`, `rust-*`, `caveman` (`/caveman [lite|full|ultra|off]`), `/caveman-commit`, `/caveman-compress <file>`, `caveman-explore`, `/caveman-review`.
+  - *Superpowers:* `systematic-debugging` (root-cause fix for test/CI/SQLite failures), `finishing-a-development-branch` (pre-merge gate).
+- **Skill Hygiene:** Keep `rust-*` skills in `C:\Users\QuangTon\.gemini\config\skills\rust-skills\` linked via git-ignored `.agents/skills/rust-*` junctions. **Never** remove or modify Oracle/APEX skills (`apex`, `db`, `fusion`, `graal`, `oci`) in `~/.gemini/`, `~/.claude/`, or `~/.codex/`.

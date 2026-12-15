@@ -46,6 +46,11 @@ fn company_settings_opening_balances_and_b01_dn() {
         costing_method: CostingMethod::Fifo,
         vat_method: VatMethod::Deduction,
         fiscal_year_start_month: 1,
+        company_name: String::new(),
+        address: String::new(),
+        director_name: String::new(),
+        chief_accountant_name: String::new(),
+        allow_negative_inventory: false,
     };
     let saved = svc
         .update_settings(chief, Role::ChiefAccountant, &settings)

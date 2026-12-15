@@ -18,6 +18,7 @@
   import { Toaster, toast } from 'svelte-sonner';
   import BootstrapView from './views/BootstrapView.svelte';
   import MasterDataView from './views/MasterDataView.svelte';
+  import SetupView from './views/SetupView.svelte';
   import BankReconcileView from './views/BankReconcileView.svelte';
   import { t, getLang, toggleLang } from './lib/i18n.svelte';
   import { canAccessTab, type NavTab, type UserRole, type CompanyOption } from './lib/session.svelte';
@@ -502,13 +503,7 @@
     {:else if activeTab === 'bank'}
       <BankReconcileView {token} {companyId} />
     {:else if activeTab === 'setup'}
-      <section style="display: flex; flex-direction: column; gap: 0.5rem; max-width: 360px;">
-        <label>Regime: <select bind:value={regime}><option value="TT99">TT 99/2025</option><option value="TT133">TT 133/2016</option></select></label>
-        <label>Costing: <select bind:value={costingMethod}><option value="WEIGHTED_AVG_MONTHLY">Weighted Avg Monthly</option><option value="FIFO">FIFO</option></select></label>
-        <label>VAT: <select bind:value={vatMethod}><option value="DEDUCTION">Deduction</option><option value="DIRECT">Direct</option></select></label>
-        <label>Fiscal Start Month: <input type="number" min="1" max="12" bind:value={fiscalMonth} /></label>
-        <button onclick={saveSettings}>Save Settings</button>
-      </section>
+      <SetupView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
     {:else}
       <ReportsView {token} {companyId} onError={(m) => (errorMsg = m)} />
     {/if}

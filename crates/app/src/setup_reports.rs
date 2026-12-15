@@ -27,6 +27,11 @@ pub struct CompanySettings {
     pub costing_method: CostingMethod,
     pub vat_method: VatMethod,
     pub fiscal_year_start_month: i64,
+    pub company_name: String,
+    pub address: String,
+    pub director_name: String,
+    pub chief_accountant_name: String,
+    pub allow_negative_inventory: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

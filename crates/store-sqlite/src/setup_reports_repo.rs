@@ -68,19 +68,29 @@ impl SetupReportsRepo for SqliteSetupReportsRepo<'_> {
     fn upsert_settings(&self, s: &CompanySettings) -> Result<CompanySettings, AppError> {
         self.conn
             .execute(
-                "INSERT INTO company_settings (company_id, regime, costing_method, vat_method, fiscal_year_start_month)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
+                "INSERT INTO company_settings (company_id, regime, costing_method, vat_method, fiscal_year_start_month, company_name, address, director_name, chief_accountant_name, allow_negative_inventory)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
                  ON CONFLICT(company_id) DO UPDATE SET
                    regime = excluded.regime,
                    costing_method = excluded.costing_method,
                    vat_method = excluded.vat_method,
-                   fiscal_year_start_month = excluded.fiscal_year_start_month",
+                   fiscal_year_start_month = excluded.fiscal_year_start_month,
+                   company_name = excluded.company_name,
+                   address = excluded.address,
+                   director_name = excluded.director_name,
+                   chief_accountant_name = excluded.chief_accountant_name,
+                   allow_negative_inventory = excluded.allow_negative_inventory",
                 params![
                     s.company_id.to_string(),
                     regime_str(s.regime),
                     costing_str(s.costing_method),
                     vat_str(s.vat_method),
                     s.fiscal_year_start_month,
+                    s.company_name,
+                    s.address,
+                    s.director_name,
+                    s.chief_accountant_name,
+                    i64::from(s.allow_negative_inventory),
                 ],
             )
             .map_err(|e| AppError::Storage(e.to_string()))?;
@@ -91,7 +101,8 @@ impl SetupReportsRepo for SqliteSetupReportsRepo<'_> {
         let row = self
             .conn
             .query_row(
-                "SELECT regime, costing_method, vat_method, fiscal_year_start_month
+                "SELECT regime, costing_method, vat_method, fiscal_year_start_month,
+                        company_name, address, director_name, chief_accountant_name, allow_negative_inventory
                  FROM company_settings
                  WHERE company_id = ?1",
                 params![company_id.to_string()],
@@ -101,6 +112,11 @@ impl SetupReportsRepo for SqliteSetupReportsRepo<'_> {
                         r.get::<_, String>(1)?,
                         r.get::<_, String>(2)?,
                         r.get::<_, i64>(3)?,
+                        r.get::<_, String>(4).unwrap_or_default(),
+                        r.get::<_, String>(5).unwrap_or_default(),
+                        r.get::<_, String>(6).unwrap_or_default(),
+                        r.get::<_, String>(7).unwrap_or_default(),
+                        r.get::<_, i64>(8).unwrap_or(0) != 0,
                     ))
                 },
             )
@@ -114,6 +130,11 @@ impl SetupReportsRepo for SqliteSetupReportsRepo<'_> {
             costing_method: parse_costing(&row.1)?,
             vat_method: parse_vat(&row.2)?,
             fiscal_year_start_month: row.3,
+            company_name: row.4,
+            address: row.5,
+            director_name: row.6,
+            chief_accountant_name: row.7,
+            allow_negative_inventory: row.8,
         })
     }
 

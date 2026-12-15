@@ -41,6 +41,16 @@ pub struct UpdateSettingsRequest {
     pub costing_method: String,
     pub vat_method: String,
     pub fiscal_year_start_month: i64,
+    #[serde(default)]
+    pub company_name: String,
+    #[serde(default)]
+    pub address: String,
+    #[serde(default)]
+    pub director_name: String,
+    #[serde(default)]
+    pub chief_accountant_name: String,
+    #[serde(default)]
+    pub allow_negative_inventory: bool,
 }
 
 #[derive(Debug, Serialize, ts_rs::TS)]
@@ -49,6 +59,11 @@ pub struct CompanySettingsDto {
     pub costing_method: &'static str,
     pub vat_method: &'static str,
     pub fiscal_year_start_month: i64,
+    pub company_name: String,
+    pub address: String,
+    pub director_name: String,
+    pub chief_accountant_name: String,
+    pub allow_negative_inventory: bool,
 }
 
 impl From<CompanySettings> for CompanySettingsDto {
@@ -69,6 +84,11 @@ impl From<CompanySettings> for CompanySettingsDto {
                 VatMethod::Direct => "DIRECT",
             },
             fiscal_year_start_month: s.fiscal_year_start_month,
+            company_name: s.company_name,
+            address: s.address,
+            director_name: s.director_name,
+            chief_accountant_name: s.chief_accountant_name,
+            allow_negative_inventory: s.allow_negative_inventory,
         }
     }
 }
@@ -179,6 +199,11 @@ where
             VatMethod::Deduction
         },
         fiscal_year_start_month: req.fiscal_year_start_month,
+        company_name: req.company_name,
+        address: req.address,
+        director_name: req.director_name,
+        chief_accountant_name: req.chief_accountant_name,
+        allow_negative_inventory: req.allow_negative_inventory,
     };
     let svc = SetupReportsService {
         repo: state.repo.as_ref(),
