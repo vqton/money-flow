@@ -280,7 +280,7 @@ pub async fn list_vouchers(
     GlSession(session): GlSession,
     Path(company_id): Path<CompanyId>,
 ) -> Result<Json<Vec<VoucherSummaryDto>>, ApiError> {
-    let _actor = resolve_company_actor(state.auth.as_ref(), &session, company_id.clone())?;
+    let _actor = resolve_company_actor(state.auth.as_ref(), &session, company_id)?;
     let Some(tb) = &state.trial_balance else {
         return Ok(Json(Vec::new()));
     };

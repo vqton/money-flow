@@ -26,3 +26,4 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
 
 - **Statutory & Domain Nature:** Strictly follow the legal and economic nature of entities under **Luật Kế toán 88/2015/QH13 & TT 99/2025/TT-BTC**; never merge distinct statutory entities (e.g. Customer/Vendor/Employee, or Currency/FX vs. Tax) into one UI/data shortcut.
 - **Proven Packages First:** When a solid, battle-tested crate or package solves an infrastructure problem (e.g. `include_dir` for migration discovery), use it instead of hand-rolled lists.
+- **Backend-First ("Không xây nhà từ nóc"):** Always verify and implement required backend API endpoints and tests before building frontend views that consume them.
