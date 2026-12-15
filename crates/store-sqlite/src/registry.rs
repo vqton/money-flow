@@ -122,6 +122,23 @@ impl RegistryStore {
     }
 
     /// Lists all registered companies ordered by `code`.
+    /// Lists all users (`(id, username, is_system_admin)`).
+    pub fn list_users(&self) -> Result<Vec<(i64, String, bool)>, StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, username, is_system_admin FROM users ORDER BY id ASC")?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2).unwrap_or(0) != 0,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
     pub fn list_companies(&self) -> Result<Vec<CompanyRecord>, StoreError> {
         let mut stmt = self.conn.prepare(
             "SELECT id, code, name, db_filename, status, schema_version, created_at

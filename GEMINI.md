@@ -23,3 +23,6 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
   3. **DO:** Write failing test(s) first (**Red**), then make the smallest surgical change to pass (**Green**), then refactor.
   4. **CHECK:** Run targeted checks (`cargo check -p <crate>`, `cargo test -p <crate>`) first, then final sequential gate (`cargo fmt --check`, `cargo test`, `cargo clippy --workspace --all-targets -- -D warnings`).
   5. **DISTILL:** Report only directly observed outputs/paths, update specs/docs when contracts change, and capture reusable lessons via `/learn`.
+
+- **Statutory & Domain Nature:** Strictly follow the legal and economic nature of entities under **Luật Kế toán 88/2015/QH13 & TT 99/2025/TT-BTC**; never merge distinct statutory entities (e.g. Customer/Vendor/Employee, or Currency/FX vs. Tax) into one UI/data shortcut.
+- **Proven Packages First:** When a solid, battle-tested crate or package solves an infrastructure problem (e.g. `include_dir` for migration discovery), use it instead of hand-rolled lists.

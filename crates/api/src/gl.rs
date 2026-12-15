@@ -28,6 +28,25 @@ pub struct GlState {
     pub trial_balance: Option<Arc<dyn TrialBalanceBackend>>,
 }
 
+/// Summary row for `GET /api/v1/companies/{id}/vouchers`.
+#[derive(Debug, Clone, Serialize)]
+pub struct VoucherSummaryDto {
+    /// Voucher ID.
+    pub id: i64,
+    /// Assigned voucher number (`None` for drafts).
+    pub voucher_no: Option<String>,
+    /// Voucher date (`YYYY-MM-DD`).
+    pub voucher_date: String,
+    /// Header description.
+    pub description: String,
+    /// Lifecycle status (`DRAFT`, `POSTED`, `VOIDED`).
+    pub status: String,
+    /// Total debit amount.
+    pub total_debit: String,
+    /// Total credit amount.
+    pub total_credit: String,
+}
+
 /// Read-only backend port for `GET /api/v1/companies/{id}/trial-balance`.
 pub trait TrialBalanceBackend: Send + Sync {
     /// Returns the trial balance rows for `company_id` in `(year, month)`.
@@ -37,6 +56,14 @@ pub trait TrialBalanceBackend: Send + Sync {
         year: i32,
         month: u8,
     ) -> Result<Vec<domain::gl::trial_balance::TrialBalanceRow>, app::error::AppError>;
+
+    /// Lists GL vouchers for `company_id`.
+    fn list_vouchers(
+        &self,
+        _company_id: CompanyId,
+    ) -> Result<Vec<VoucherSummaryDto>, app::error::AppError> {
+        Ok(Vec::new())
+    }
 }
 
 /// Extractor requiring a valid `Authorization: Bearer <token>` session under [`GlState`].
@@ -245,6 +272,20 @@ impl From<PeriodOutput> for PeriodResponse {
             closed_at: out.closed_at,
         }
     }
+}
+
+/// `GET /api/v1/companies/{id}/vouchers`
+pub async fn list_vouchers(
+    State(state): State<GlState>,
+    GlSession(session): GlSession,
+    Path(company_id): Path<CompanyId>,
+) -> Result<Json<Vec<VoucherSummaryDto>>, ApiError> {
+    let _actor = resolve_company_actor(state.auth.as_ref(), &session, company_id.clone())?;
+    let Some(tb) = &state.trial_balance else {
+        return Ok(Json(Vec::new()));
+    };
+    let rows = tb.list_vouchers(company_id)?;
+    Ok(Json(rows))
 }
 
 /// `POST /api/v1/companies/{id}/vouchers`

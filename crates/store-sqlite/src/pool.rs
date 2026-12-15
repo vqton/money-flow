@@ -106,7 +106,7 @@ impl ClientPool {
 
         let db_path = self.base_dir.join(format!("{uuid}.db"));
         let mut init_conn = open_connection(&db_path, &self.cfg)?;
-        run_migrations(&mut init_conn, CLIENT_MIGRATIONS)?;
+        run_migrations(&mut init_conn, &CLIENT_MIGRATIONS)?;
         drop(init_conn);
 
         let writer = Arc::new(WriterActor::spawn(db_path.clone(), self.cfg)?);

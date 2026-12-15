@@ -29,7 +29,7 @@ impl AuditSink for NoopAudit {
 #[test]
 fn einv_online_only_and_idempotency() {
     let mut conn = Connection::open_in_memory().expect("open_in_memory");
-    run_migrations(&mut conn, CLIENT_MIGRATIONS).expect("run_migrations");
+    run_migrations(&mut conn, &CLIENT_MIGRATIONS).expect("run_migrations");
 
     let company = CompanyId::new("0101234567");
     let actor = UserId(uuid::Uuid::new_v4());

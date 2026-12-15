@@ -25,6 +25,28 @@ pub struct SessionContext {
     pub is_system_admin: bool,
 }
 
+/// User summary DTO for `GET /api/v1/admin/users`.
+#[derive(Debug, Clone, Serialize)]
+pub struct AdminUserDto {
+    /// User ID.
+    pub id: i64,
+    /// Login username.
+    pub username: String,
+    /// Whether user is `SystemAdmin`.
+    pub is_system_admin: bool,
+}
+
+/// Company summary DTO for `GET /api/v1/admin/companies`.
+#[derive(Debug, Clone, Serialize)]
+pub struct AdminCompanyDto {
+    /// Company Tax Code (`MST`).
+    pub id: String,
+    /// Company display name.
+    pub name: String,
+    /// Lifecycle status.
+    pub status: String,
+}
+
 /// Port trait implemented by the server's session/auth store (`registry.db`).
 pub trait AuthBackend: Send + Sync {
     /// Verifies credentials and returns `(token, user_id, expires_at)`.
@@ -68,6 +90,16 @@ pub trait AuthBackend: Send + Sync {
     /// Returns whether demo mode is enabled.
     fn is_demo_enabled(&self) -> bool {
         false
+    }
+
+    /// Lists all users (`SystemAdmin` only).
+    fn list_users(&self) -> Result<Vec<AdminUserDto>, ApiError> {
+        Ok(Vec::new())
+    }
+
+    /// Lists all registered companies (`SystemAdmin` only).
+    fn list_companies(&self) -> Result<Vec<AdminCompanyDto>, ApiError> {
+        Ok(Vec::new())
     }
 
     /// Logs in as a demo user (`SystemAdmin` | `ChiefAccountant` | `Auditor`) when demo mode is enabled.
@@ -251,6 +283,30 @@ pub async fn me(RequireSession(ctx): RequireSession) -> Json<MeResponse> {
         session_id: ctx.session_id,
         is_system_admin: ctx.is_system_admin,
     })
+}
+
+/// `GET /api/v1/admin/users` handler (`SystemAdmin` only).
+pub async fn list_users(
+    State(auth): State<Arc<dyn AuthBackend>>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<AdminUserDto>>, ApiError> {
+    let session = extract_bearer_session(&headers, auth.as_ref())?;
+    if !session.is_system_admin {
+        return Err(ApiError::forbidden("system admin role required"));
+    }
+    Ok(Json(auth.list_users()?))
+}
+
+/// `GET /api/v1/admin/companies` handler (`SystemAdmin` only).
+pub async fn list_companies(
+    State(auth): State<Arc<dyn AuthBackend>>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<AdminCompanyDto>>, ApiError> {
+    let session = extract_bearer_session(&headers, auth.as_ref())?;
+    if !session.is_system_admin {
+        return Err(ApiError::forbidden("system admin role required"));
+    }
+    Ok(Json(auth.list_companies()?))
 }
 
 /// `POST /api/v1/admin/users` handler (`SystemAdmin` only).

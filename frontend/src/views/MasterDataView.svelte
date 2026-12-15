@@ -2,7 +2,7 @@
   import { apiRequest, ApiClientError } from '../api/client';
   import DataGrid from '../components/DataGrid.svelte';
   import EntryForm from '../components/EntryForm.svelte';
-  import { Users, Truck, UserCheck, Package, BookOpen, Landmark, Building, Percent, ArrowLeft } from 'lucide-svelte';
+  import { Users, Truck, UserCheck, Package, BookOpen, Landmark, Building, Coins, Percent, ArrowLeft } from 'lucide-svelte';
 
   interface Props {
     token: string | null;
@@ -17,7 +17,7 @@
     details?: Record<string, unknown>;
   }
 
-  type Category = 'customers' | 'vendors' | 'employees' | 'items' | 'coa' | 'bank_accounts' | 'assets' | 'tax';
+  type Category = 'customers' | 'vendors' | 'employees' | 'items' | 'coa' | 'bank_accounts' | 'assets' | 'currencies' | 'tax';
 
   let viewMode = $state<'hub' | 'detail'>('hub');
   let subTab = $state<Category>('customers');
@@ -47,7 +47,14 @@
     { id: 'coa', title: '5. Hệ thống Tài khoản', desc: 'Hệ thống TK kế toán (TT99/TT133)', icon: BookOpen },
     { id: 'bank_accounts', title: '6. Tài khoản Ngân hàng', desc: 'Số TK, Ngân hàng, Chi nhánh, Tiền tệ', icon: Landmark },
     { id: 'assets', title: '7. Tài sản & Chi phí', desc: 'TSCĐ (211), CCDC (242), Đối tượng THCP (154)', icon: Building },
-    { id: 'tax', title: '8. Thuế & Tiền tệ', desc: 'VAT 0/5/8/10/KCT, VND/USD (Hệ thống)', icon: Percent },
+    { id: 'currencies', title: '8. Loại tiền (FX)', desc: 'VND (hạch toán), USD, EUR, Tỷ giá quy đổi', icon: Coins },
+    { id: 'tax', title: '9. Biểu thuế (Tax)', desc: 'Thuế GTGT 0/5/8/10/KCT (Luật định)', icon: Percent },
+  ];
+
+  const CURRENCY_ROWS: MasterItem[] = [
+    { code: 'VND', name: 'Đồng Việt Nam (Tiền hạch toán)', is_active: true },
+    { code: 'USD', name: 'Đô la Mỹ (USD)', is_active: true },
+    { code: 'EUR', name: 'Euro (EUR)', is_active: true },
   ];
 
   const TAX_ROWS: MasterItem[] = [
@@ -56,8 +63,6 @@
     { code: 'VAT8', name: 'Thuế GTGT 8%', is_active: true },
     { code: 'VAT10', name: 'Thuế GTGT 10%', is_active: true },
     { code: 'KCT', name: 'Không chịu thuế GTGT', is_active: true },
-    { code: 'VND', name: 'Đồng Việt Nam (Tiền hạch toán)', is_active: true },
-    { code: 'USD', name: 'Đô la Mỹ', is_active: true },
   ];
 
   function backendKind(cat: Category): string {
@@ -72,6 +77,11 @@
   }
 
   async function loadMasterData() {
+    if (subTab === 'currencies') {
+      rows = CURRENCY_ROWS;
+      errorMsg = '';
+      return;
+    }
     if (subTab === 'tax') {
       rows = TAX_ROWS;
       errorMsg = '';
@@ -188,7 +198,7 @@
       </h2>
     </div>
 
-    {#if subTab !== 'tax'}
+    {#if subTab !== 'tax' && subTab !== 'currencies'}
       <EntryForm title="Thêm mới / Cập nhật" error={errorMsg} submitLabel="+ Lưu" onSubmit={addItem}>
         <input class="erp-input" placeholder="Mã (Code)" bind:value={newCode} />
         <input class="erp-input" placeholder="Tên (Name)" bind:value={newName} />

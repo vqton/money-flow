@@ -29,8 +29,8 @@ fn migration_runner_is_idempotent_and_detects_checksum_mismatch() {
     let tmp = testkit::temp_db().expect("temp db");
     let mut conn = open_connection(&tmp.path, &SqliteConfig::default()).expect("open");
 
-    run_migrations(&mut conn, CLIENT_MIGRATIONS).expect("first run");
-    run_migrations(&mut conn, CLIENT_MIGRATIONS).expect("idempotent second run");
+    run_migrations(&mut conn, &CLIENT_MIGRATIONS).expect("first run");
+    run_migrations(&mut conn, &CLIENT_MIGRATIONS).expect("idempotent second run");
 
     let count: i64 = conn
         .query_row("SELECT COUNT(*) FROM schema_version", [], |r| r.get(0))

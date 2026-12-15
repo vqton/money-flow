@@ -2,6 +2,7 @@
   import { apiRequest, ApiClientError } from './api/client';
   import type { B01DnDto, B02DnDto, CompanySettingsDto } from './api/types.gen';
   import CashView from './views/CashView.svelte';
+  import GlView from './views/GlView.svelte';
   import ApArView from './views/ApArView.svelte';
   import CloseTaxEinvView from './views/CloseTaxEinvView.svelte';
   import InvFaCostView from './views/InvFaCostView.svelte';
@@ -479,48 +480,7 @@
     {#if activeTab === 'dashboard'}
       <DashboardView {token} {companyId} onNavigate={(tab) => (activeTab = tab)} />
     {:else if activeTab === 'gl'}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <section onkeydown={onGridKeydown}>
-        <div style="margin-bottom: 0.5rem;">
-          <label>Date: <input type="date" bind:value={voucherDate} /></label>
-          <button onclick={addLine} style="margin-left: 0.5rem;">+ Line (Alt+N)</button>
-          <button onclick={() => (quickAddOpen = true)} class="erp-btn-secondary ml-2">+ Đối tượng</button>
-        </div>
-        <QuickAddPartnerModal
-          open={quickAddOpen}
-          {token}
-          {companyId}
-          onClose={() => (quickAddOpen = false)}
-          onCreated={(p) => (statusMsg = `Đã thêm đối tượng ${p.code}: ${p.name}`)}
-        />
-        <table role="grid" style="width: 100%; border-collapse: collapse;">
-          <thead>
-            <tr>
-              <th>#</th><th>Account</th><th>Counterparty</th><th>Description</th><th>Debit (VND)</th><th>Credit (VND)</th><th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each lines as line, idx}
-              <tr>
-                <td>{idx + 1}</td>
-                <td><input bind:value={line.account_code} style="width: 90px;" /></td>
-                <td><input bind:value={line.counterparty} style="width: 100px;" /></td>
-                <td><input bind:value={line.description} style="width: 180px;" /></td>
-                <td><input type="number" min="0" step="1" bind:value={line.debit} style="width: 120px; text-align: right;" /></td>
-                <td><input type="number" min="0" step="1" bind:value={line.credit} style="width: 120px; text-align: right;" /></td>
-                <td><button onclick={() => removeLine(idx)}>x</button></td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-        <div style="margin-top: 0.75rem; display: flex; justify-content: space-between; align-items: center;">
-          <span>Debit: <strong>{totalDebit.toLocaleString()}</strong> | Credit: <strong>{totalCredit.toLocaleString()}</strong> | Diff: <strong style="color: {diff === 0 ? '#15803d' : '#dc2626'}">{diff.toLocaleString()}</strong></span>
-          <div style="display: flex; gap: 0.5rem;">
-            <button onclick={() => saveVoucher(false)}>Save Draft (Ctrl+S)</button>
-            <button disabled={!canPost} onclick={() => saveVoucher(true)}>Post (Ctrl+Enter)</button>
-          </div>
-        </div>
-      </section>
+      <GlView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
     {:else if activeTab === 'cash'}
       <CashView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
     {:else if activeTab === 'apar'}

@@ -29,7 +29,7 @@ impl AuditSink for NoopAudit {
 #[test]
 fn company_settings_opening_balances_and_b01_dn() {
     let mut conn = Connection::open_in_memory().expect("open");
-    run_migrations(&mut conn, CLIENT_MIGRATIONS).expect("migrate");
+    run_migrations(&mut conn, &CLIENT_MIGRATIONS).expect("migrate");
 
     let cid = CompanyId::new("0101234567");
     let chief = UserId(uuid::Uuid::new_v4());

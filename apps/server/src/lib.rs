@@ -230,6 +230,46 @@ impl api::gl::TrialBalanceBackend for SqliteTrialBalanceBackend {
     ) -> Result<Vec<TrialBalanceRow>, AppError> {
         read_trial_balance(&self.pool, company_id, year, month)
     }
+
+    fn list_vouchers(
+        &self,
+        company_id: CompanyId,
+    ) -> Result<Vec<api::gl::VoucherSummaryDto>, AppError> {
+        let reader = self
+            .pool
+            .reader(company_id.as_str())
+            .map_err(|_| AppError::Conflict("storage error".to_owned()))?;
+        let conn = reader
+            .lock()
+            .map_err(|_| AppError::Conflict("storage lock error".to_owned()))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT v.id, v.voucher_no, v.voucher_date, COALESCE(v.description, ''), v.status,
+                        COALESCE((SELECT CAST(SUM(CAST(debit_amount AS REAL)) AS TEXT) FROM voucher_lines WHERE voucher_id = v.id), '0'),
+                        COALESCE((SELECT CAST(SUM(CAST(credit_amount AS REAL)) AS TEXT) FROM voucher_lines WHERE voucher_id = v.id), '0')
+                 FROM vouchers v
+                 WHERE v.company_id = ?1
+                 ORDER BY v.id DESC
+                 LIMIT 200",
+            )
+            .map_err(|e| AppError::Conflict(e.to_string()))?;
+        let rows = stmt
+            .query_map([company_id.as_str()], |r| {
+                Ok(api::gl::VoucherSummaryDto {
+                    id: r.get(0)?,
+                    voucher_no: r.get(1)?,
+                    voucher_date: r.get(2)?,
+                    description: r.get(3)?,
+                    status: r.get(4)?,
+                    total_debit: r.get(5)?,
+                    total_credit: r.get(6)?,
+                })
+            })
+            .map_err(|e| AppError::Conflict(e.to_string()))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| AppError::Conflict(e.to_string()))?;
+        Ok(rows)
+    }
 }
 
 /// Builds the full Axum [`Router`] (auth, GL, trial balance, Cash & Bank, and disabled document extractor) from opened stores.

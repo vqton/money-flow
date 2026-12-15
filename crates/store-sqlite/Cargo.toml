@@ -8,6 +8,7 @@ license.workspace = true
 app = { path = "../app" }
 domain = { path = "../domain" }
 rusqlite.workspace = true
+include_dir = "0.7"
 rust_decimal.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

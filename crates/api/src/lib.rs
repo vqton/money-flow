@@ -77,7 +77,11 @@ pub fn router_with_auth(auth: Arc<dyn AuthBackend>) -> Router {
         )
         .route("/api/v1/auth/logout", post(auth::logout))
         .route("/api/v1/auth/me", get(auth::me))
-        .route("/api/v1/admin/users", post(auth::create_user))
+        .route(
+            "/api/v1/admin/users",
+            get(auth::list_users).post(auth::create_user),
+        )
+        .route("/api/v1/admin/companies", get(auth::list_companies))
         .route("/api/v1/admin/assignments", post(auth::assign_company))
         .with_state(auth)
 }
@@ -125,7 +129,10 @@ fn build_gl_router(
     trial_balance: Option<Arc<dyn gl::TrialBalanceBackend>>,
 ) -> Router {
     let gl_routes = Router::new()
-        .route("/api/v1/companies/{id}/vouchers", post(gl::create_draft))
+        .route(
+            "/api/v1/companies/{id}/vouchers",
+            axum::routing::get(gl::list_vouchers).post(gl::create_draft),
+        )
         .route(
             "/api/v1/companies/{id}/vouchers/{vid}/post",
             post(gl::post_voucher),

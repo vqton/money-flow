@@ -32,7 +32,7 @@ impl AuditSink for NoopAudit {
 #[test]
 fn ap_and_ar_sqlite_repos_enforce_lifecycle_and_audit() {
     let mut conn = Connection::open_in_memory().expect("open_in_memory");
-    run_migrations(&mut conn, CLIENT_MIGRATIONS).expect("run_migrations");
+    run_migrations(&mut conn, &CLIENT_MIGRATIONS).expect("run_migrations");
 
     let company = CompanyId::new("0101234567");
     let chief = UserId(uuid::Uuid::new_v4());

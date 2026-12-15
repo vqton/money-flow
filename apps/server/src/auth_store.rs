@@ -191,6 +191,32 @@ impl AuthBackend for RegistryAuthBackend {
         self.demo_enabled
     }
 
+    fn list_users(&self) -> Result<Vec<api::auth::AdminUserDto>, ApiError> {
+        let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
+        let rows = reg.list_users().map_err(|_| ApiError::internal())?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, username, is_system_admin)| api::auth::AdminUserDto {
+                id,
+                username,
+                is_system_admin,
+            })
+            .collect())
+    }
+
+    fn list_companies(&self) -> Result<Vec<api::auth::AdminCompanyDto>, ApiError> {
+        let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
+        let rows = reg.list_companies().map_err(|_| ApiError::internal())?;
+        Ok(rows
+            .into_iter()
+            .map(|c| api::auth::AdminCompanyDto {
+                id: c.code,
+                name: c.name,
+                status: format!("{:?}", c.status),
+            })
+            .collect())
+    }
+
     fn demo_login(&self, role: Option<&str>) -> Result<(String, UserId, String), ApiError> {
         if !self.demo_enabled {
             return Err(ApiError::forbidden("demo mode disabled"));

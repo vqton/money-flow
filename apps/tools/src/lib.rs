@@ -51,7 +51,7 @@ pub fn run_migrate(registry_path: &Path, client_dir: &Path) -> Result<usize, Too
 
     for db_path in list_client_dbs(client_dir)? {
         let mut conn = open_connection(&db_path, &cfg)?;
-        run_migrations(&mut conn, CLIENT_MIGRATIONS)?;
+        run_migrations(&mut conn, &CLIENT_MIGRATIONS)?;
         count += 1;
     }
     Ok(count)

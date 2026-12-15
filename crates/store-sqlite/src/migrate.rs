@@ -1,5 +1,8 @@
 //! Versioned and SHA-256 checksummed migration runner reading embedded `/migrations`.
 
+use std::sync::LazyLock;
+
+use include_dir::{Dir, include_dir};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 
@@ -40,79 +43,33 @@ pub const REGISTRY_MIGRATIONS: &[Migration] = &[
     },
 ];
 
-/// Embedded migrations for per-client `{company_id}.db`.
-pub const CLIENT_MIGRATIONS: &[Migration] = &[
-    Migration {
-        version: 1,
-        name: "0001_init",
-        sql: include_str!("../../../migrations/client/0001_init.sql"),
-    },
-    Migration {
-        version: 2,
-        name: "0002_schema_metadata",
-        sql: include_str!("../../../migrations/client/0002_schema_metadata.sql"),
-    },
-    Migration {
-        version: 3,
-        name: "0003_audit_logs",
-        sql: include_str!("../../../migrations/client/0003_audit_logs.sql"),
-    },
-    Migration {
-        version: 4,
-        name: "0004_gl_core",
-        sql: include_str!("../../../migrations/client/0004_gl_core.sql"),
-    },
-    Migration {
-        version: 5,
-        name: "0005_cash_bank",
-        sql: include_str!("../../../migrations/client/0005_cash_bank.sql"),
-    },
-    Migration {
-        version: 6,
-        name: "0006_sync_outbox_inbox",
-        sql: include_str!("../../../migrations/client/0006_sync_outbox_inbox.sql"),
-    },
-    Migration {
-        version: 7,
-        name: "0007_ledger_immutability_triggers",
-        sql: include_str!("../../../migrations/client/0007_ledger_immutability_triggers.sql"),
-    },
-    Migration {
-        version: 8,
-        name: "0008_ap_ar_core",
-        sql: include_str!("../../../migrations/client/0008_ap_ar_core.sql"),
-    },
-    Migration {
-        version: 9,
-        name: "0009_inv_fa_cost",
-        sql: include_str!("../../../migrations/client/0009_inv_fa_cost.sql"),
-    },
-    Migration {
-        version: 10,
-        name: "0010_tax_pay",
-        sql: include_str!("../../../migrations/client/0010_tax_pay.sql"),
-    },
-    Migration {
-        version: 11,
-        name: "0011_close_practice",
-        sql: include_str!("../../../migrations/client/0011_close_practice.sql"),
-    },
-    Migration {
-        version: 12,
-        name: "0012_einv",
-        sql: include_str!("../../../migrations/client/0012_einv.sql"),
-    },
-    Migration {
-        version: 13,
-        name: "0013_company_settings_opening",
-        sql: include_str!("../../../migrations/client/0013_company_settings_opening.sql"),
-    },
-    Migration {
-        version: 14,
-        name: "0015_partners",
-        sql: include_str!("../../../migrations/client/0015_partners.sql"),
-    },
-];
+static CLIENT_MIGRATIONS_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../migrations/client");
+
+/// Embedded migrations for per-client `{company_id}.db` (auto-discovered from `migrations/client/`).
+pub static CLIENT_MIGRATIONS: LazyLock<Vec<Migration>> = LazyLock::new(|| {
+    let mut files: Vec<_> = CLIENT_MIGRATIONS_DIR
+        .files()
+        .filter(|f| f.path().extension().and_then(|e| e.to_str()) == Some("sql"))
+        .collect();
+    files.sort_by_key(|f| f.path());
+    files
+        .into_iter()
+        .enumerate()
+        .map(|(idx, f)| {
+            let name = f
+                .path()
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("unknown");
+            let sql = f.contents_utf8().unwrap_or("");
+            Migration {
+                version: (idx as i64) + 1,
+                name,
+                sql,
+            }
+        })
+        .collect()
+});
 
 /// Computes lowercase hex SHA-256 checksum for `sql`.
 #[must_use]

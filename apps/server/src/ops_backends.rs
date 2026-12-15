@@ -25,7 +25,10 @@ impl MasterDataBackend for MasterDataAdapter {
                 ))));
             }
         }
-        .map_err(|_| ApiError::internal())?;
+        .map_err(|e| {
+            tracing::error!(error = ?e, "ops_backends store error");
+            ApiError::internal()
+        })?;
         Ok(rows
             .into_iter()
             .map(|r| MasterDataItemDto {
@@ -57,7 +60,10 @@ impl MasterDataBackend for MasterDataAdapter {
                 ))));
             }
         }
-        .map_err(|_| ApiError::internal())?;
+        .map_err(|e| {
+            tracing::error!(error = ?e, "ops_backends store error");
+            ApiError::internal()
+        })?;
         Ok(MasterDataItemDto {
             code: item.code,
             name: item.name,
@@ -75,7 +81,10 @@ impl MasterDataBackend for MasterDataAdapter {
     ) -> Result<MasterDataItemDto, ApiError> {
         self.0
             .set_active(company_id, kind, code, is_active)
-            .map_err(|_| ApiError::internal())?;
+            .map_err(|e| {
+                tracing::error!(error = ?e, "ops_backends store error");
+                ApiError::internal()
+            })?;
         Ok(MasterDataItemDto {
             code: code.to_owned(),
             name: String::new(),
@@ -90,10 +99,10 @@ pub struct BankReconcileAdapter(pub SqliteBankReconcileRepo);
 
 impl BankReconcileBackend for BankReconcileAdapter {
     fn list_lines(&self, company_id: &str) -> Result<Vec<BankLineDto>, ApiError> {
-        let rows = self
-            .0
-            .list_lines(company_id)
-            .map_err(|_| ApiError::internal())?;
+        let rows = self.0.list_lines(company_id).map_err(|e| {
+            tracing::error!(error = ?e, "ops_backends store error");
+            ApiError::internal()
+        })?;
         Ok(rows
             .into_iter()
             .map(|r| BankLineDto {
@@ -142,10 +151,10 @@ impl AuditLogsBackend for AuditLogsAdapter {
         query: Option<&str>,
         limit: usize,
     ) -> Result<Vec<AuditLogDto>, ApiError> {
-        let rows = self
-            .0
-            .list_logs(company_id, query, limit)
-            .map_err(|_| ApiError::internal())?;
+        let rows = self.0.list_logs(company_id, query, limit).map_err(|e| {
+            tracing::error!(error = ?e, "ops_backends store error");
+            ApiError::internal()
+        })?;
         Ok(rows
             .into_iter()
             .map(|r| AuditLogDto {

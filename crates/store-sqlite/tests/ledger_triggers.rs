@@ -5,7 +5,7 @@ use store_sqlite::migrate::{CLIENT_MIGRATIONS, run_migrations};
 fn db_triggers_enforce_posted_and_voided_immutability_and_period_lock() {
     let tmp = testkit::temp_db().expect("temp db");
     let mut conn = open_connection(&tmp.path, &SqliteConfig::default()).expect("open");
-    run_migrations(&mut conn, CLIENT_MIGRATIONS).expect("migrations");
+    run_migrations(&mut conn, &CLIENT_MIGRATIONS).expect("migrations");
 
     // Seed an open period and a closed period
     conn.execute_batch(
