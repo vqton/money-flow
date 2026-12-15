@@ -38,6 +38,7 @@
   let bankName = $state('');
   let assetType = $state('TSCD');
   let originalCost = $state('0');
+  let exchangeRate = $state('1');
 
   const HUB_GROUPS: { id: Category; title: string; desc: string; icon: typeof Users }[] = [
     { id: 'customers', title: '1. Khách hàng (AR - 131)', desc: 'MST, Địa chỉ, Email HĐĐT, Hạn mức nợ', icon: Users },
@@ -77,11 +78,6 @@
   }
 
   async function loadMasterData() {
-    if (subTab === 'currencies') {
-      rows = CURRENCY_ROWS;
-      errorMsg = '';
-      return;
-    }
     if (subTab === 'tax') {
       rows = TAX_ROWS;
       errorMsg = '';
@@ -141,6 +137,8 @@
       details = { account_number: accountNumber.trim(), bank_name: bankName.trim(), currency: 'VND' };
     } else if (kind === 'assets') {
       details = { asset_type: assetType, original_cost: originalCost.trim() || '0' };
+    } else if (kind === 'currencies') {
+      details = { exchange_rate: exchangeRate.trim() || '1' };
     }
     try {
       await apiRequest(`/api/v1/master-data/${kind}`, {
@@ -198,7 +196,7 @@
       </h2>
     </div>
 
-    {#if subTab !== 'tax' && subTab !== 'currencies'}
+    {#if subTab !== 'tax'}
       <EntryForm title="Thêm mới / Cập nhật" error={errorMsg} submitLabel="+ Lưu" onSubmit={addItem}>
         <input class="erp-input" placeholder="Mã (Code)" bind:value={newCode} />
         <input class="erp-input" placeholder="Tên (Name)" bind:value={newName} />
@@ -228,6 +226,8 @@
             <option value="THCP">Đối tượng THCP (154)</option>
           </select>
           <input class="erp-input" placeholder="Nguyên giá" bind:value={originalCost} />
+        {:else if subTab === 'currencies'}
+          <input class="erp-input" placeholder="Tỷ giá (VND)" bind:value={exchangeRate} />
         {/if}
       </EntryForm>
     {/if}

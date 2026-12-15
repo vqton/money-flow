@@ -471,6 +471,78 @@ impl SqliteMasterDataRepo {
         })
     }
 
+    /// Lists currencies for `company_id`.
+    pub fn list_currencies(&self, company_id: &str) -> Result<Vec<MasterDataItem>, StoreError> {
+        let reader = self.pool.reader(company_id)?;
+        let conn = reader.lock().map_err(|_| StoreError::WriterClosed)?;
+        let mut stmt = conn.prepare(
+            "SELECT code, name, is_active, exchange_rate, is_functional
+             FROM currencies WHERE company_id = ?1 ORDER BY is_functional DESC, code ASC",
+        )?;
+        let rows = stmt
+            .query_map(params![company_id], |r| {
+                Ok(MasterDataItem {
+                    code: r.get(0)?,
+                    name: r.get(1)?,
+                    is_active: r.get::<_, i64>(2).unwrap_or(1) != 0,
+                    details: serde_json::json!({
+                        "exchange_rate": r.get::<_, String>(3).unwrap_or_else(|_| "1".to_owned()),
+                        "is_functional": r.get::<_, i64>(4).unwrap_or(0) != 0,
+                    }),
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    /// Inserts or updates a currency for `company_id`.
+    pub fn upsert_currency(
+        &self,
+        company_id: &str,
+        code: &str,
+        name: &str,
+        details: &serde_json::Value,
+    ) -> Result<MasterDataItem, StoreError> {
+        let cid = company_id.to_owned();
+        let c = code.trim().to_uppercase();
+        let n = name.trim().to_owned();
+        let exchange_rate = details
+            .get("exchange_rate")
+            .and_then(|v| v.as_str())
+            .unwrap_or("1")
+            .to_owned();
+        let is_functional: i64 = if details
+            .get("is_functional")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(c == "VND")
+        {
+            1
+        } else {
+            0
+        };
+        let writer = self.pool.writer(&cid)?;
+        let res_code = c.clone();
+        let res_name = n.clone();
+        let res_details = details.clone();
+        writer.write_immediate(move |tx| {
+            tx.execute(
+                "INSERT INTO currencies (company_id, code, name, exchange_rate, is_functional)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(company_id, code) DO UPDATE SET
+                   name = excluded.name,
+                   exchange_rate = excluded.exchange_rate",
+                params![cid, c, n, exchange_rate, is_functional],
+            )?;
+            Ok(())
+        })?;
+        Ok(MasterDataItem {
+            code: res_code,
+            name: res_name,
+            is_active: true,
+            details: res_details,
+        })
+    }
+
     /// Sets `is_active` for a master data record.
     pub fn set_active(
         &self,
@@ -490,6 +562,9 @@ impl SqliteMasterDataRepo {
                 "UPDATE bank_accounts SET is_active = ?1 WHERE company_id = ?2 AND code = ?3"
             }
             "assets" => "UPDATE assets SET is_active = ?1 WHERE company_id = ?2 AND code = ?3",
+            "currencies" => {
+                "UPDATE currencies SET is_active = ?1 WHERE company_id = ?2 AND code = ?3"
+            }
             _ => return Err(StoreError::WriterClosed),
         };
         let writer = self.pool.writer(&cid)?;
