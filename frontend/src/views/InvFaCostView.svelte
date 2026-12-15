@@ -101,38 +101,38 @@
   }
 </script>
 
-<section style="display: flex; flex-direction: column; gap: 1rem; max-width: 520px;">
+<section class="erp-card space-y-4 max-w-2xl">
   <h3>Inventory, Fixed Assets &amp; Costing</h3>
 
   <div style="display: flex; flex-direction: column; gap: 0.4rem;">
     <strong>Inventory Item</strong>
-    <input placeholder="SKU" bind:value={sku} />
-    <input placeholder="Item Name" bind:value={itemName} />
-    <input placeholder="Costing Method (FIFO/WEIGHTED_AVG)" bind:value={costingMethod} />
-    <button onclick={createInvItem}>Create Item</button>
+    <input class="erp-input" placeholder="SKU" bind:value={sku} />
+    <input class="erp-input" placeholder="Item Name" bind:value={itemName} />
+    <input class="erp-input" placeholder="Costing Method (FIFO/WEIGHTED_AVG)" bind:value={costingMethod} />
+    <button class="erp-btn-primary" onclick={createInvItem}>Create Item</button>
   </div>
 
   <div style="display: flex; flex-direction: column; gap: 0.4rem;">
     <strong>Fixed Asset</strong>
-    <input placeholder="Asset Code" bind:value={assetCode} />
-    <input placeholder="Asset Name" bind:value={assetName} />
-    <input placeholder="Cost (VND)" bind:value={assetCost} />
-    <input type="number" placeholder="Useful Life (months)" bind:value={usefulLifeMonths} />
+    <input class="erp-input" placeholder="Asset Code" bind:value={assetCode} />
+    <input class="erp-input" placeholder="Asset Name" bind:value={assetName} />
+    <input class="erp-input" placeholder="Cost (VND)" bind:value={assetCost} />
+    <input class="erp-input" type="number" placeholder="Useful Life (months)" bind:value={usefulLifeMonths} />
     <label>
-      <input type="checkbox" bind:checked={isPassengerCar} />
+      <input class="erp-input" type="checkbox" bind:checked={isPassengerCar} />
       Passenger car under 9 seats
     </label>
-    <button onclick={createFaAsset}>Create Asset</button>
+    <button class="erp-btn-primary" onclick={createFaAsset}>Create Asset</button>
   </div>
 
   <div style="display: flex; flex-direction: column; gap: 0.4rem;">
     <strong>Cost Pool</strong>
-    <input placeholder="Period (YYYY-MM)" bind:value={periodYm} />
-    <input placeholder="Opening WIP (154)" bind:value={openingWip} />
-    <input placeholder="Direct Material (621)" bind:value={directMaterial} />
-    <input placeholder="Direct Labor (622)" bind:value={directLabor} />
-    <input placeholder="Overhead (627)" bind:value={overhead} />
-    <input placeholder="Closing WIP (154)" bind:value={closingWip} />
-    <button onclick={upsertCostPool}>Save Cost Pool</button>
+    <input class="erp-input" placeholder="Period (YYYY-MM)" bind:value={periodYm} />
+    <input class="erp-input" placeholder="Opening WIP (154)" bind:value={openingWip} />
+    <input class="erp-input" placeholder="Direct Material (621)" bind:value={directMaterial} />
+    <input class="erp-input" placeholder="Direct Labor (622)" bind:value={directLabor} />
+    <input class="erp-input" placeholder="Overhead (627)" bind:value={overhead} />
+    <input class="erp-input" placeholder="Closing WIP (154)" bind:value={closingWip} />
+    <button class="erp-btn-primary" onclick={upsertCostPool}>Save Cost Pool</button>
   </div>
 </section>

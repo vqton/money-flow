@@ -13,11 +13,29 @@
   import DashboardView from './views/DashboardView.svelte';
   import ReportsView from './views/ReportsView.svelte';
   import SyncDrawer, { type SyncItem } from './views/SyncDrawer.svelte';
+  import QuickAddPartnerModal from './components/QuickAddPartnerModal.svelte';
+  import { Toaster, toast } from 'svelte-sonner';
   import BootstrapView from './views/BootstrapView.svelte';
   import MasterDataView from './views/MasterDataView.svelte';
   import BankReconcileView from './views/BankReconcileView.svelte';
   import { t, getLang, toggleLang } from './lib/i18n.svelte';
   import { canAccessTab, type NavTab, type UserRole, type CompanyOption } from './lib/session.svelte';
+  import {
+    LayoutDashboard,
+    Wallet,
+    Receipt,
+    BookOpen,
+    Package,
+    Calculator,
+    Lock,
+    Landmark,
+    BarChart3,
+    Database,
+    FileSpreadsheet,
+    Building2,
+    Settings,
+    Shield,
+  } from 'lucide-svelte';
 
   type Tab = NavTab;
 
@@ -55,10 +73,18 @@
   let needsOnboarding = $state(false);
   let showBootstrap = $state(typeof localStorage !== 'undefined' ? localStorage.getItem('mf_bootstrapped') !== '1' : false);
   let syncDrawerOpen = $state(false);
+  let quickAddOpen = $state(false);
   let syncItems = $state<SyncItem[]>([]);
   let activeTab = $state<Tab>('dashboard');
   let statusMsg = $state('');
   let errorMsg = $state('');
+
+  $effect(() => {
+    if (statusMsg) toast.success(statusMsg);
+  });
+  $effect(() => {
+    if (errorMsg) toast.error(errorMsg);
+  });
   let demoEnabled = $state(false);
   let isDemo = $state(false);
   let demoRole = $state<'SystemAdmin' | 'ChiefAccountant' | 'Auditor'>('SystemAdmin');
@@ -269,10 +295,12 @@
 
 <svelte:window ononline={() => (online = true)} onoffline={() => (online = false)} />
 
-<main class="min-h-screen bg-[#F0F2F5] text-[#050505]">
-  <header class="h-14 bg-white border-b border-[#DADDE1] px-5 flex items-center justify-between">
+<Toaster richColors position="top-right" />
+
+<main class="min-h-screen bg-[#f8fafc] text-[#0f172a]">
+  <header class="h-14 bg-white border-b border-[#e2e8f0] px-5 flex items-center justify-between">
     <div class="flex items-center gap-3">
-      <strong class="text-base font-bold text-[#1877F2]">money-flow</strong>
+      <strong class="text-base font-bold text-[#4f46e5]">money-flow</strong>
       {#if token}
         <select class="erp-input text-xs py-1" bind:value={companyId}>
           {#each companies as c}
@@ -317,18 +345,18 @@
         onSwitchToLogin={() => (showBootstrap = false)}
       />
     {:else}
-      <section class="max-w-md mx-auto mt-12 bg-white border border-[#DADDE1] border-t-4 border-t-[#1877F2] rounded-xl p-6 shadow-sm">
-        <h2 class="text-lg font-semibold text-[#050505] mt-0 mb-4">{t('login')}</h2>
+      <section class="max-w-md mx-auto mt-12 bg-white border border-[#e2e8f0] border-t-4 border-t-[#4f46e5] rounded-xl p-6 shadow-sm">
+        <h2 class="text-lg font-semibold text-[#0f172a] mt-0 mb-4">{t('login')}</h2>
         <div class="flex flex-col gap-3">
-          <input class="rounded-lg border border-[#CED0D4] bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1877F2]" placeholder={t('username')} bind:value={username} />
-          <input class="rounded-lg border border-[#CED0D4] bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1877F2]" type="password" placeholder={t('password')} bind:value={password} />
-          <button onclick={login} class="mt-1 w-full rounded-lg bg-[#1877F2] px-4 py-2 text-sm font-semibold text-white hover:bg-[#166FE5] transition cursor-pointer">{t('login')}</button>
+          <input class="rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#4f46e5]" placeholder={t('username')} bind:value={username} />
+          <input class="rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#4f46e5]" type="password" placeholder={t('password')} bind:value={password} />
+          <button onclick={login} class="mt-1 w-full rounded-lg bg-[#4f46e5] px-4 py-2 text-sm font-semibold text-white hover:bg-[#4338ca] transition cursor-pointer">{t('login')}</button>
           {#if demoEnabled}
-            <button onclick={demoLogin} class="w-full rounded-lg border border-[#1877F2] bg-[#E7F3FF] px-4 py-2 text-sm font-semibold text-[#1877F2] hover:bg-[#DBEAFE] transition cursor-pointer">
+            <button onclick={demoLogin} class="w-full rounded-lg border border-[#4f46e5] bg-[#eef2ff] px-4 py-2 text-sm font-semibold text-[#4f46e5] hover:bg-[#DBEAFE] transition cursor-pointer">
               Dung thu Demo (1-Click)
             </button>
           {/if}
-          <button onclick={() => (showBootstrap = true)} class="text-sm text-[#1877F2] hover:underline bg-transparent border-none cursor-pointer py-1">
+          <button onclick={() => (showBootstrap = true)} class="text-sm text-[#4f46e5] hover:underline bg-transparent border-none cursor-pointer py-1">
             Day-0 Setup (Create First Admin)
           </button>
         </div>
@@ -387,54 +415,54 @@
                 activeTab = sc.tab;
                 demoScenariosOpen = false;
               }}
-              class="text-left rounded-md border border-[#E4E6EB] p-2.5 hover:border-[#1877F2] hover:bg-[#F0F2F5] transition cursor-pointer bg-white"
+              class="text-left rounded-md border border-[#E4E6EB] p-2.5 hover:border-[#4f46e5] hover:bg-[#f8fafc] transition cursor-pointer bg-white"
             >
-              <div class="text-xs font-semibold text-[#1877F2]">{sc.title}</div>
-              <div class="text-xs text-[#65676B] mt-0.5">{sc.detail}</div>
+              <div class="text-xs font-semibold text-[#4f46e5]">{sc.title}</div>
+              <div class="text-xs text-[#64748b] mt-0.5">{sc.detail}</div>
             </button>
           {/each}
         </div>
       {/if}
     {/if}
-    <div class="flex flex-wrap items-center gap-2 px-5 py-2 bg-white border-b border-[#DADDE1]">
+    <div class="flex flex-wrap items-center gap-2 px-5 py-2 bg-white border-b border-[#e2e8f0]">
       <button onclick={toggleLang} class="erp-btn-secondary text-xs py-1">{getLang().toUpperCase()}</button>
       <button onclick={() => (syncDrawerOpen = true)} class="erp-btn-secondary text-xs py-1">{t('syncQueue')} ({syncItems.length})</button>
-      <span class="text-xs text-[#65676B] ml-auto">Role: {role}</span>
+      <span class="text-xs text-[#64748b] ml-auto">Role: {role}</span>
     </div>
 
     <div class="flex min-h-[calc(100vh-7rem)]">
-      <aside class="w-60 shrink-0 bg-white border-r border-[#DADDE1] p-3 space-y-4">
+      <aside class="w-60 shrink-0 bg-white border-r border-[#e2e8f0] p-3 space-y-4">
         <div>
-          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#65676B] mb-1">Tổng quan</div>
-          {#if canAccessTab(role, 'dashboard')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'dashboard' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'dashboard')}>{t('navDashboard')}</button>{/if}
+          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#64748b] mb-1">Tổng quan</div>
+          {#if canAccessTab(role, 'dashboard')}<button class="w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'dashboard' ? 'bg-[#eef2ff] text-[#4f46e5] font-semibold' : 'hover:bg-[#f8fafc]'}" onclick={() => (activeTab = 'dashboard')}><LayoutDashboard class="w-4 h-4 shrink-0" />{t('navDashboard')}</button>{/if}
         </div>
         <div>
-          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#65676B] mb-1">Nghiệp vụ hàng ngày</div>
-          {#if canAccessTab(role, 'cash')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'cash' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'cash')}>{t('navCash')}</button>{/if}
-          {#if canAccessTab(role, 'apar')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'apar' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'apar')}>{t('navApar')}</button>{/if}
-          {#if canAccessTab(role, 'gl')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'gl' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'gl')}>{t('navGl')}</button>{/if}
+          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#64748b] mb-1">Nghiệp vụ hàng ngày</div>
+          {#if canAccessTab(role, 'cash')}<button class="w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'cash' ? 'bg-[#eef2ff] text-[#4f46e5] font-semibold' : 'hover:bg-[#f8fafc]'}" onclick={() => (activeTab = 'cash')}><Wallet class="w-4 h-4 shrink-0" />{t('navCash')}</button>{/if}
+          {#if canAccessTab(role, 'apar')}<button class="w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'apar' ? 'bg-[#eef2ff] text-[#4f46e5] font-semibold' : 'hover:bg-[#f8fafc]'}" onclick={() => (activeTab = 'apar')}><Receipt class="w-4 h-4 shrink-0" />{t('navApar')}</button>{/if}
+          {#if canAccessTab(role, 'gl')}<button class="w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'gl' ? 'bg-[#eef2ff] text-[#4f46e5] font-semibold' : 'hover:bg-[#f8fafc]'}" onclick={() => (activeTab = 'gl')}><BookOpen class="w-4 h-4 shrink-0" />{t('navGl')}</button>{/if}
         </div>
         <div>
-          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#65676B] mb-1">Kho &amp; TSCĐ</div>
-          {#if canAccessTab(role, 'inv')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'inv' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'inv')}>{t('navInv')}</button>{/if}
+          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#64748b] mb-1">Kho &amp; TSCĐ</div>
+          {#if canAccessTab(role, 'inv')}<button class="w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'inv' ? 'bg-[#eef2ff] text-[#4f46e5] font-semibold' : 'hover:bg-[#f8fafc]'}" onclick={() => (activeTab = 'inv')}><Package class="w-4 h-4 shrink-0" />{t('navInv')}</button>{/if}
         </div>
         <div>
-          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#65676B] mb-1">Thuế &amp; Khóa sổ</div>
-          {#if canAccessTab(role, 'tax')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'tax' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'tax')}>{t('navTax')}</button>{/if}
-          {#if canAccessTab(role, 'close')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'close' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'close')}>{t('navClose')}</button>{/if}
-          {#if canAccessTab(role, 'bank')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'bank' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'bank')}>Ngân hàng (112)</button>{/if}
+          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#64748b] mb-1">Thuế &amp; Khóa sổ</div>
+          {#if canAccessTab(role, 'tax')}<button class="w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'tax' ? 'bg-[#eef2ff] text-[#4f46e5] font-semibold' : 'hover:bg-[#f8fafc]'}" onclick={() => (activeTab = 'tax')}><Calculator class="w-4 h-4 shrink-0" />{t('navTax')}</button>{/if}
+          {#if canAccessTab(role, 'close')}<button class="w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'close' ? 'bg-[#eef2ff] text-[#4f46e5] font-semibold' : 'hover:bg-[#f8fafc]'}" onclick={() => (activeTab = 'close')}><Lock class="w-4 h-4 shrink-0" />{t('navClose')}</button>{/if}
+          {#if canAccessTab(role, 'bank')}<button class="w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'bank' ? 'bg-[#eef2ff] text-[#4f46e5] font-semibold' : 'hover:bg-[#f8fafc]'}" onclick={() => (activeTab = 'bank')}><Landmark class="w-4 h-4 shrink-0" />Ngân hàng (112)</button>{/if}
         </div>
         <div>
-          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#65676B] mb-1">Báo cáo</div>
-          {#if canAccessTab(role, 'reports')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'reports' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => { activeTab = 'reports'; void loadReports(); }}>{t('navReports')}</button>{/if}
+          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#64748b] mb-1">Báo cáo</div>
+          {#if canAccessTab(role, 'reports')}<button class="w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'reports' ? 'bg-[#eef2ff] text-[#4f46e5] font-semibold' : 'hover:bg-[#f8fafc]'}" onclick={() => { activeTab = 'reports'; void loadReports(); }}><BarChart3 class="w-4 h-4 shrink-0" />{t('navReports')}</button>{/if}
         </div>
         <div>
-          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#65676B] mb-1">Danh mục &amp; Hệ thống</div>
-          {#if canAccessTab(role, 'master')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'master' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'master')}>Danh mục</button>{/if}
-          {#if canAccessTab(role, 'opening')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'opening' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'opening')}>{t('navOpening')}</button>{/if}
-          {#if canAccessTab(role, 'practice')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'practice' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'practice')}>{t('navPractice')}</button>{/if}
-          {#if canAccessTab(role, 'setup')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'setup' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'setup')}>{t('navSetup')}</button>{/if}
-          {#if canAccessTab(role, 'admin')}<button class="w-full text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'admin' ? 'bg-[#E7F3FF] text-[#1877F2] font-semibold' : 'hover:bg-[#F0F2F5]'}" onclick={() => (activeTab = 'admin')}>{t('navAdmin')}</button>{/if}
+          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#64748b] mb-1">Danh mục &amp; Hệ thống</div>
+          {#if canAccessTab(role, 'master')}<button class="w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'master' ? 'bg-[#eef2ff] text-[#4f46e5] font-semibold' : 'hover:bg-[#f8fafc]'}" onclick={() => (activeTab = 'master')}><Database class="w-4 h-4 shrink-0" />Danh mục</button>{/if}
+          {#if canAccessTab(role, 'opening')}<button class="w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'opening' ? 'bg-[#eef2ff] text-[#4f46e5] font-semibold' : 'hover:bg-[#f8fafc]'}" onclick={() => (activeTab = 'opening')}><FileSpreadsheet class="w-4 h-4 shrink-0" />{t('navOpening')}</button>{/if}
+          {#if canAccessTab(role, 'practice')}<button class="w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'practice' ? 'bg-[#eef2ff] text-[#4f46e5] font-semibold' : 'hover:bg-[#f8fafc]'}" onclick={() => (activeTab = 'practice')}><Building2 class="w-4 h-4 shrink-0" />{t('navPractice')}</button>{/if}
+          {#if canAccessTab(role, 'setup')}<button class="w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'setup' ? 'bg-[#eef2ff] text-[#4f46e5] font-semibold' : 'hover:bg-[#f8fafc]'}" onclick={() => (activeTab = 'setup')}><Settings class="w-4 h-4 shrink-0" />{t('navSetup')}</button>{/if}
+          {#if canAccessTab(role, 'admin')}<button class="w-full flex items-center gap-2 text-left px-2.5 py-1.5 rounded-lg text-sm cursor-pointer {activeTab === 'admin' ? 'bg-[#eef2ff] text-[#4f46e5] font-semibold' : 'hover:bg-[#f8fafc]'}" onclick={() => (activeTab = 'admin')}><Shield class="w-4 h-4 shrink-0" />{t('navAdmin')}</button>{/if}
         </div>
       </aside>
 
@@ -456,7 +484,15 @@
         <div style="margin-bottom: 0.5rem;">
           <label>Date: <input type="date" bind:value={voucherDate} /></label>
           <button onclick={addLine} style="margin-left: 0.5rem;">+ Line (Alt+N)</button>
+          <button onclick={() => (quickAddOpen = true)} class="erp-btn-secondary ml-2">+ Đối tượng</button>
         </div>
+        <QuickAddPartnerModal
+          open={quickAddOpen}
+          {token}
+          {companyId}
+          onClose={() => (quickAddOpen = false)}
+          onCreated={(p) => (statusMsg = `Đã thêm đối tượng ${p.code}: ${p.name}`)}
+        />
         <table role="grid" style="width: 100%; border-collapse: collapse;">
           <thead>
             <tr>

@@ -9,7 +9,9 @@ app = { path = "../app" }
 axum.workspace = true
 domain = { path = "../domain" }
 serde.workspace = true
+tracing.workspace = true
 ts-rs = "10"
+uuid.workspace = true
 
 [dev-dependencies]
 http-body-util.workspace = true

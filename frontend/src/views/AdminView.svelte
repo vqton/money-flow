@@ -1,5 +1,7 @@
 <script lang="ts">
   import { apiRequest, ApiClientError } from '../api/client';
+  import DataGrid from '../components/DataGrid.svelte';
+  import { getRecentClientErrors } from '../lib/errorReporter';
 
   interface Props {
     token: string | null;
@@ -93,6 +95,22 @@
     void auditFilter;
     void loadAuditLogs();
   });
+  let sysHealth = $state('unknown');
+  let sysReady = $state('unknown');
+  let sysMetrics = $state('');
+
+  async function refreshSystemOps() {
+    try {
+      const h = await fetch('/health');
+      sysHealth = h.ok ? 'OK' : `ERR ${h.status}`;
+      const r = await fetch('/ready');
+      sysReady = r.ok ? 'READY' : `ERR ${r.status}`;
+      const m = await fetch('/metrics');
+      sysMetrics = m.ok ? await m.text() : '';
+    } catch {
+      sysHealth = 'UNREACHABLE';
+    }
+  }
 </script>
 
 <section style="display: flex; flex-direction: column; gap: 1rem; max-width: 500px;">
@@ -120,16 +138,30 @@
     <input placeholder="Role" bind:value={assignRole} />
     <button onclick={assignUser}>Assign User</button>
   </div>
-  <div style="display: flex; flex-direction: column; gap: 0.4rem;">
+  <div class="space-y-2">
     <strong>Audit Trail (Nhật ký hệ thống)</strong>
-    <input placeholder="Filter by actor / action..." bind:value={auditFilter} />
-    <table border="1" cellpadding="4" style="border-collapse: collapse; font-size: 0.85rem;">
-      <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th></tr></thead>
-      <tbody>
-        {#each auditLogs.filter((l) => !auditFilter || l.actor.includes(auditFilter) || l.action.includes(auditFilter)) as log}
-          <tr><td>{log.ts}</td><td>{log.actor}</td><td>{log.action}</td><td>{log.target}</td></tr>
-        {/each}
-      </tbody>
-    </table>
+    <DataGrid
+      columns={[
+        { key: 'ts', label: 'Time' },
+        { key: 'actor', label: 'Actor' },
+        { key: 'action', label: 'Action' },
+        { key: 'target', label: 'Target' },
+      ]}
+      rows={auditLogs as unknown as Record<string, unknown>[]}
+    />
+  </div>
+  <div class="erp-card space-y-2">
+    <div class="flex items-center justify-between">
+      <strong class="text-sm font-semibold text-slate-900">Vận hành hệ thống (System Operations)</strong>
+      <button onclick={refreshSystemOps} class="erp-btn-secondary text-xs">Kiểm tra</button>
+    </div>
+    <div class="text-xs text-slate-700 flex gap-4">
+      <span>Health: <strong>{sysHealth}</strong></span>
+      <span>Ready: <strong>{sysReady}</strong></span>
+      <span>Client Errors: <strong>{getRecentClientErrors().length}</strong></span>
+    </div>
+    {#if sysMetrics}
+      <pre class="text-xs bg-slate-50 border border-slate-200 rounded p-2 overflow-x-auto">{sysMetrics}</pre>
+    {/if}
   </div>
 </section>

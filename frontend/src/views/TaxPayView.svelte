@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiRequest, ApiClientError } from '../api/client';
+  import { formatVnd } from '../lib/format';
 
   interface Props {
     token: string | null;
@@ -65,24 +66,44 @@
       onError(e instanceof ApiClientError ? `${e.body.code}: ${e.body.message}` : 'Run payroll failed');
     }
   }
+
+  function exportHtkkXml() {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<HSoThueDTu>\n  <HSoKhaiThue>\n    <TTinChung><MST>${companyId || '0101234567'}</MST><KyKKhai>${taxPeriodYm}</KyKKhai><MaTKhai>01/GTGT</MaTKhai></TTinChung>\n  </HSoKhaiThue>\n</HSoThueDTu>`;
+    const blob = new Blob([xml], { type: 'application/xml;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `01_GTGT_${companyId || '0101234567'}_${taxPeriodYm}.xml`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 </script>
 
-<section style="display: flex; flex-direction: column; gap: 1rem; max-width: 480px;">
-  <h3>Tax &amp; Payroll</h3>
+<section class="space-y-4 max-w-2xl">
+  <h3 class="text-lg font-semibold text-slate-900 m-0">Tax &amp; Payroll</h3>
 
-  <div style="display: flex; flex-direction: column; gap: 0.4rem;">
-    <strong>CIT Return</strong>
-    <input placeholder="Period (YYYY-MM)" bind:value={taxPeriodYm} />
-    <input placeholder="Taxable Income (VND)" bind:value={taxableIncome} />
-    <input placeholder="CIT Tier (STANDARD_20)" bind:value={citTier} />
-    <button onclick={createTaxReturn}>Create Tax Return</button>
+  <div class="erp-card flex flex-col gap-3">
+    <strong class="text-sm font-semibold text-slate-900">CIT Return</strong>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <input class="erp-input tabular-nums" placeholder="Period (YYYY-MM)" bind:value={taxPeriodYm} />
+      <input class="erp-input tabular-nums text-right" placeholder="Taxable Income (VND)" value={formatVnd(taxableIncome)} oninput={(e) => (taxableIncome = e.currentTarget.value.replace(/\D/g, '') || '0')} />
+      <input class="erp-input" placeholder="CIT Tier (STANDARD_20)" bind:value={citTier} />
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <button onclick={createTaxReturn} class="erp-btn-primary">Create Tax Return</button>
+      <button onclick={exportHtkkXml} class="erp-btn-secondary">Xuất XML HTKK (01/GTGT)</button>
+    </div>
   </div>
 
-  <div style="display: flex; flex-direction: column; gap: 0.4rem;">
-    <strong>Payroll Run</strong>
-    <input placeholder="Period (YYYY-MM)" bind:value={payPeriodYm} />
-    <input placeholder="Gross Total (VND)" bind:value={grossTotal} />
-    <input placeholder="Taxable Income (VND)" bind:value={payTaxableIncome} />
-    <button onclick={runPayroll}>Run Payroll</button>
+  <div class="erp-card flex flex-col gap-3">
+    <strong class="text-sm font-semibold text-slate-900">Payroll Run</strong>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <input class="erp-input tabular-nums" placeholder="Period (YYYY-MM)" bind:value={payPeriodYm} />
+      <input class="erp-input tabular-nums text-right" placeholder="Gross Total (VND)" value={formatVnd(grossTotal)} oninput={(e) => (grossTotal = e.currentTarget.value.replace(/\D/g, '') || '0')} />
+      <input class="erp-input tabular-nums text-right" placeholder="Taxable Income (VND)" value={formatVnd(payTaxableIncome)} oninput={(e) => (payTaxableIncome = e.currentTarget.value.replace(/\D/g, '') || '0')} />
+    </div>
+    <div>
+      <button onclick={runPayroll} class="erp-btn-primary">Run Payroll</button>
+    </div>
   </div>
 </section>

@@ -60,8 +60,8 @@
   }
 </script>
 
-<section class="max-w-4xl mx-auto mt-8 bg-white border border-[#DADDE1] rounded-2xl shadow-sm overflow-hidden grid grid-cols-1 md:grid-cols-12">
-  <aside class="md:col-span-4 bg-[#1877F2] text-white p-6 flex flex-col justify-between">
+<section class="max-w-4xl mx-auto mt-8 bg-white border border-[#e2e8f0] rounded-2xl shadow-sm overflow-hidden grid grid-cols-1 md:grid-cols-12">
+  <aside class="md:col-span-4 bg-[#4f46e5] text-white p-6 flex flex-col justify-between">
     <div>
       <div class="text-xs font-semibold uppercase tracking-wider text-blue-200 mb-1">Money Flow ERP</div>
       <h2 class="text-lg font-bold m-0 mb-1">Thiết lập Đơn vị</h2>
@@ -184,7 +184,7 @@
         <button onclick={onComplete} class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer">
           {t('skip')}
         </button>
-        <button onclick={saveStep1} disabled={saving} class="rounded-lg bg-[#1877F2] px-5 py-2 text-sm font-semibold text-white hover:bg-[#166FE5] disabled:opacity-50 transition cursor-pointer">
+        <button onclick={saveStep1} disabled={saving} class="rounded-lg bg-[#4f46e5] px-5 py-2 text-sm font-semibold text-white hover:bg-[#4338ca] disabled:opacity-50 transition cursor-pointer">
           {t('next')} &rarr;
         </button>
       </div>
@@ -194,7 +194,7 @@
         <button onclick={() => (step = 1)} class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer">
           &larr; {t('back')}
         </button>
-        <button onclick={() => (step = 3)} class="rounded-lg bg-[#1877F2] px-5 py-2 text-sm font-semibold text-white hover:bg-[#166FE5] transition cursor-pointer">
+        <button onclick={() => (step = 3)} class="rounded-lg bg-[#4f46e5] px-5 py-2 text-sm font-semibold text-white hover:bg-[#4338ca] transition cursor-pointer">
           {t('next')} &rarr;
         </button>
       </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiRequest, ApiClientError } from '../api/client';
+  import { formatVnd } from '../lib/format';
   import { t } from '../lib/i18n.svelte';
 
   interface Props {
@@ -72,20 +73,20 @@
   }
 </script>
 
-<div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 0.75rem; margin-bottom: 1rem; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-  <strong>E-Invoice Provider:</strong>
-  <select bind:value={einvProvider}>
+<div class="erp-card mb-4 flex flex-wrap gap-3 items-center">
+  <strong class="text-sm font-semibold text-slate-900">E-Invoice Provider:</strong>
+  <select class="erp-input" bind:value={einvProvider}>
     <option value="MISA meInvoice">MISA meInvoice</option>
     <option value="VNPT-Invoice">VNPT-Invoice</option>
     <option value="Viettel S-Invoice">Viettel S-Invoice</option>
   </select>
-  <select bind:value={einvSignMode}>
+  <select class="erp-input" bind:value={einvSignMode}>
     <option value="USB_TOKEN">USB Token</option>
     <option value="HSM">HSM Cloud</option>
   </select>
 </div>
 
-<div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 0.75rem; margin-bottom: 1rem;">
+<div class="erp-card mb-4">
   <h3 style="margin-top: 0;">{t('closeChecklist')}</h3>
   <ul style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.35rem;">
     {#each checklist as item, idx}
@@ -102,14 +103,14 @@
   <h3>Close &amp; E-Invoice</h3>
   <div style="display: flex; gap: 0.5rem;">
     <input placeholder="YYYY-MM" bind:value={periodYm} style="width: 90px;" />
-    <input placeholder="Revenue" bind:value={revenue} />
-    <input placeholder="Expense" bind:value={expense} />
+    <input class="erp-input tabular-nums text-right" placeholder="Revenue" value={formatVnd(revenue)} oninput={(e) => (revenue = e.currentTarget.value.replace(/\D/g, '') || '0')} />
+    <input class="erp-input tabular-nums text-right" placeholder="Expense" value={formatVnd(expense)} oninput={(e) => (expense = e.currentTarget.value.replace(/\D/g, '') || '0')} />
     <button onclick={runClose}>Run 911-&gt;421 Close</button>
   </div>
   <div style="display: flex; gap: 0.5rem;">
     <input placeholder="Symbol" bind:value={einvSymbol} style="width: 100px;" />
     <input placeholder="Invoice No" bind:value={einvNo} style="width: 100px;" />
-    <input placeholder="Amount" bind:value={einvAmt} />
+    <input class="erp-input tabular-nums text-right" placeholder="Amount" value={formatVnd(einvAmt)} oninput={(e) => (einvAmt = e.currentTarget.value.replace(/\D/g, '') || '0')} />
     <button disabled={!online} onclick={issueEInvoice}>Issue E-Invoice (Online Only)</button>
   </div>
 </section>

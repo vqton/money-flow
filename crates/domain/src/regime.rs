@@ -9,6 +9,30 @@ pub struct AccountSeed {
     pub name: &'static str,
     /// Account classification (`ASSET`, `LIABILITY`, `EQUITY`, `REVENUE`, `EXPENSE`).
     pub account_type: &'static str,
+    /// Theo dõi chi tiết theo Đối tượng (Khách hàng / Nhà cung cấp).
+    pub track_partner: bool,
+    /// Theo dõi chi tiết theo Tài khoản ngân hàng.
+    pub track_bank: bool,
+    /// Theo dõi chi tiết theo Vật tư / Hàng hóa.
+    pub track_item: bool,
+}
+
+const fn acc(
+    code: &'static str,
+    name: &'static str,
+    account_type: &'static str,
+    track_partner: bool,
+    track_bank: bool,
+    track_item: bool,
+) -> AccountSeed {
+    AccountSeed {
+        code,
+        name,
+        account_type,
+        track_partner,
+        track_bank,
+        track_item,
+    }
 }
 
 /// Seed row for a statutory tax rate.
@@ -21,179 +45,183 @@ pub struct TaxRateSeed {
 }
 
 const TT99_COA: &[AccountSeed] = &[
-    AccountSeed {
-        code: "111",
-        name: "Tiền mặt",
-        account_type: "ASSET",
-    },
-    AccountSeed {
-        code: "1111",
-        name: "Tiền Việt Nam",
-        account_type: "ASSET",
-    },
-    AccountSeed {
-        code: "112",
-        name: "Tiền gửi ngân hàng",
-        account_type: "ASSET",
-    },
-    AccountSeed {
-        code: "1121",
-        name: "Tiền Việt Nam",
-        account_type: "ASSET",
-    },
-    AccountSeed {
-        code: "131",
-        name: "Phải thu của khách hàng",
-        account_type: "ASSET",
-    },
-    AccountSeed {
-        code: "156",
-        name: "Hàng hóa",
-        account_type: "ASSET",
-    },
-    AccountSeed {
-        code: "331",
-        name: "Phải trả cho người bán",
-        account_type: "LIABILITY",
-    },
-    AccountSeed {
-        code: "3331",
-        name: "Thuế GTGT phải nộp",
-        account_type: "LIABILITY",
-    },
-    AccountSeed {
-        code: "411",
-        name: "Vốn đầu tư của chủ sở hữu",
-        account_type: "EQUITY",
-    },
-    AccountSeed {
-        code: "421",
-        name: "Lợi nhuận sau thuế chưa phân phối",
-        account_type: "EQUITY",
-    },
-    AccountSeed {
-        code: "511",
-        name: "Doanh thu bán hàng và cung cấp dịch vụ",
-        account_type: "REVENUE",
-    },
-    AccountSeed {
-        code: "621",
-        name: "Chi phí nguyên liệu, vật liệu trực tiếp",
-        account_type: "EXPENSE",
-    },
-    AccountSeed {
-        code: "622",
-        name: "Chi phí nhân công trực tiếp",
-        account_type: "EXPENSE",
-    },
-    AccountSeed {
-        code: "627",
-        name: "Chi phí sản xuất chung",
-        account_type: "EXPENSE",
-    },
-    AccountSeed {
-        code: "632",
-        name: "Giá vốn hàng bán",
-        account_type: "EXPENSE",
-    },
-    AccountSeed {
-        code: "641",
-        name: "Chi phí bán hàng",
-        account_type: "EXPENSE",
-    },
-    AccountSeed {
-        code: "642",
-        name: "Chi phí quản lý doanh nghiệp",
-        account_type: "EXPENSE",
-    },
-    AccountSeed {
-        code: "821",
-        name: "Chi phí thuế TNDN",
-        account_type: "EXPENSE",
-    },
-    AccountSeed {
-        code: "911",
-        name: "Xác định kết quả kinh doanh",
-        account_type: "EQUITY",
-    },
+    acc("111", "Tiền mặt", "ASSET", false, false, false),
+    acc("1111", "Tiền Việt Nam", "ASSET", false, false, false),
+    acc("112", "Tiền gửi ngân hàng", "ASSET", false, true, false),
+    acc("1121", "Tiền Việt Nam", "ASSET", false, true, false),
+    acc(
+        "131",
+        "Phải thu của khách hàng",
+        "ASSET",
+        true,
+        false,
+        false,
+    ),
+    acc("156", "Hàng hóa", "ASSET", false, false, true),
+    acc(
+        "331",
+        "Phải trả cho người bán",
+        "LIABILITY",
+        true,
+        false,
+        false,
+    ),
+    acc(
+        "3331",
+        "Thuế GTGT phải nộp",
+        "LIABILITY",
+        false,
+        false,
+        false,
+    ),
+    acc(
+        "411",
+        "Vốn đầu tư của chủ sở hữu",
+        "EQUITY",
+        false,
+        false,
+        false,
+    ),
+    acc(
+        "421",
+        "Lợi nhuận sau thuế chưa phân phối",
+        "EQUITY",
+        false,
+        false,
+        false,
+    ),
+    acc(
+        "511",
+        "Doanh thu bán hàng và cung cấp dịch vụ",
+        "REVENUE",
+        false,
+        false,
+        false,
+    ),
+    acc(
+        "621",
+        "Chi phí nguyên liệu, vật liệu trực tiếp",
+        "EXPENSE",
+        false,
+        false,
+        false,
+    ),
+    acc(
+        "622",
+        "Chi phí nhân công trực tiếp",
+        "EXPENSE",
+        false,
+        false,
+        false,
+    ),
+    acc(
+        "627",
+        "Chi phí sản xuất chung",
+        "EXPENSE",
+        false,
+        false,
+        false,
+    ),
+    acc("632", "Giá vốn hàng bán", "EXPENSE", false, false, false),
+    acc("641", "Chi phí bán hàng", "EXPENSE", false, false, false),
+    acc(
+        "642",
+        "Chi phí quản lý doanh nghiệp",
+        "EXPENSE",
+        false,
+        false,
+        false,
+    ),
+    acc("821", "Chi phí thuế TNDN", "EXPENSE", false, false, false),
+    acc(
+        "911",
+        "Xác định kết quả kinh doanh",
+        "EQUITY",
+        false,
+        false,
+        false,
+    ),
 ];
 
 const TT133_COA: &[AccountSeed] = &[
-    AccountSeed {
-        code: "111",
-        name: "Tiền mặt",
-        account_type: "ASSET",
-    },
-    AccountSeed {
-        code: "112",
-        name: "Tiền gửi ngân hàng",
-        account_type: "ASSET",
-    },
-    AccountSeed {
-        code: "131",
-        name: "Phải thu của khách hàng",
-        account_type: "ASSET",
-    },
-    AccountSeed {
-        code: "154",
-        name: "Chi phí sản xuất, kinh doanh dở dang",
-        account_type: "ASSET",
-    },
-    AccountSeed {
-        code: "156",
-        name: "Hàng hóa",
-        account_type: "ASSET",
-    },
-    AccountSeed {
-        code: "331",
-        name: "Phải trả cho người bán",
-        account_type: "LIABILITY",
-    },
-    AccountSeed {
-        code: "3331",
-        name: "Thuế GTGT phải nộp",
-        account_type: "LIABILITY",
-    },
-    AccountSeed {
-        code: "411",
-        name: "Vốn đầu tư của chủ sở hữu",
-        account_type: "EQUITY",
-    },
-    AccountSeed {
-        code: "421",
-        name: "Lợi nhuận sau thuế chưa phân phối",
-        account_type: "EQUITY",
-    },
-    AccountSeed {
-        code: "511",
-        name: "Doanh thu bán hàng và cung cấp dịch vụ",
-        account_type: "REVENUE",
-    },
-    AccountSeed {
-        code: "632",
-        name: "Giá vốn hàng bán",
-        account_type: "EXPENSE",
-    },
-    AccountSeed {
-        code: "6421",
-        name: "Chi phí bán hàng",
-        account_type: "EXPENSE",
-    },
-    AccountSeed {
-        code: "6422",
-        name: "Chi phí quản lý doanh nghiệp",
-        account_type: "EXPENSE",
-    },
-    AccountSeed {
-        code: "821",
-        name: "Chi phí thuế TNDN",
-        account_type: "EXPENSE",
-    },
-    AccountSeed {
-        code: "911",
-        name: "Xác định kết quả kinh doanh",
-        account_type: "EQUITY",
-    },
+    acc("111", "Tiền mặt", "ASSET", false, false, false),
+    acc("112", "Tiền gửi ngân hàng", "ASSET", false, true, false),
+    acc(
+        "131",
+        "Phải thu của khách hàng",
+        "ASSET",
+        true,
+        false,
+        false,
+    ),
+    acc(
+        "154",
+        "Chi phí sản xuất, kinh doanh dở dang",
+        "ASSET",
+        false,
+        false,
+        true,
+    ),
+    acc("156", "Hàng hóa", "ASSET", false, false, true),
+    acc(
+        "331",
+        "Phải trả cho người bán",
+        "LIABILITY",
+        true,
+        false,
+        false,
+    ),
+    acc(
+        "3331",
+        "Thuế GTGT phải nộp",
+        "LIABILITY",
+        false,
+        false,
+        false,
+    ),
+    acc(
+        "411",
+        "Vốn đầu tư của chủ sở hữu",
+        "EQUITY",
+        false,
+        false,
+        false,
+    ),
+    acc(
+        "421",
+        "Lợi nhuận sau thuế chưa phân phối",
+        "EQUITY",
+        false,
+        false,
+        false,
+    ),
+    acc(
+        "511",
+        "Doanh thu bán hàng và cung cấp dịch vụ",
+        "REVENUE",
+        false,
+        false,
+        false,
+    ),
+    acc("632", "Giá vốn hàng bán", "EXPENSE", false, false, false),
+    acc("6421", "Chi phí bán hàng", "EXPENSE", false, false, false),
+    acc(
+        "6422",
+        "Chi phí quản lý doanh nghiệp",
+        "EXPENSE",
+        false,
+        false,
+        false,
+    ),
+    acc("821", "Chi phí thuế TNDN", "EXPENSE", false, false, false),
+    acc(
+        "911",
+        "Xác định kết quả kinh doanh",
+        "EQUITY",
+        false,
+        false,
+        false,
+    ),
 ];
 
 const TAX_RATES: &[TaxRateSeed] = &[
@@ -232,4 +260,22 @@ pub fn coa_template(regime: &str) -> &'static [AccountSeed] {
 #[must_use]
 pub fn tax_rates_template() -> &'static [TaxRateSeed] {
     TAX_RATES
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn coa_templates_enforce_detail_tracking_flags() {
+        let tt99 = coa_template("TT99");
+        let a131 = tt99.iter().find(|a| a.code == "131").expect("131");
+        assert!(a131.track_partner && !a131.track_bank && !a131.track_item);
+
+        let a1121 = tt99.iter().find(|a| a.code == "1121").expect("1121");
+        assert!(a1121.track_bank && !a1121.track_partner);
+
+        let a156 = tt99.iter().find(|a| a.code == "156").expect("156");
+        assert!(a156.track_item);
+    }
 }

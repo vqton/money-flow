@@ -8,7 +8,7 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
 - **Plan Gate:** Never implement code changes without an approved `/plan`.
 - **Statutory Vocabulary:** Use **Luật Kế toán 88/2015/QH13 & TT 99/2025/TT-BTC** as the single source of truth for all Vietnamese accounting labels.
 - **Company PK & Address:** `CompanyId` PK is Tax Code (`MST`), never UUID; Vietnamese address uses 2 levels (`Tỉnh/TP` + `Phường/Xã, Số nhà, Đường`).
-- **Frontend & DoD:** Style with Tailwind CSS v4 + Facebook Light Mode (`#F0F2F5`, `#1877F2`, `Be Vietnam Pro`); never mark a gap closed with frontend-only `$state` stubs.
+- **Frontend & DoD:** Style with Tailwind CSS v4 Slate/Indigo (`#f8fafc`, `#4f46e5`, `Be Vietnam Pro`, `lucide-svelte`, `DataGrid`/`EntryForm`); never mark a gap closed with frontend-only `$state` stubs.
 - **Domain Naming:** Name files and modules after their domain/responsibility (e.g. `module_repos.rs`), never roadmap phase numbers (`p4_p8_*`).
 - **Visuals:** Always use Mermaid diagrams (`flowchart TD/LR`) when explaining flows, page maps, or user journeys.
 - Use `read_file` with explicit `StartLine`/`EndLine` ranges for targeted inspection, and `codegraph_explore` (passing `projectPath: "d:/money-flow"`) when `.codegraph/` is present (always run `codegraph sync` after completing tasks).

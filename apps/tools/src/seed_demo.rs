@@ -201,6 +201,30 @@ pub fn run_seed_demo(registry_path: &Path, client_dir: &Path) -> Result<bool, To
         .map_err(|e| std::io::Error::other(format!("post {vno} failed: {e}")))?;
     }
 
+    // Seed closed prior period (2026-11), Opening Balances, Partners, and Bank 112 statement lines.
+    let writer = pool.writer(DEMO_COMPANY_ID)?;
+    writer.write_immediate(|conn| {
+        conn.execute(
+            "INSERT OR IGNORE INTO accounting_periods (company_id, year, month, is_closed, closed_at, closed_by)
+             VALUES (?1, 2026, 11, 1, ?2, ?3)",
+            rusqlite::params![DEMO_COMPANY_ID, DEMO_NOW, "demo_accountant"],
+        )?;
+        conn.execute(
+            "INSERT OR IGNORE INTO partners (company_id, code, name, kind, created_at)
+             VALUES (?1, 'KH001', 'Cong ty TNHH Khach hang Alpha', 'CUSTOMER', ?2),
+                    (?1, 'NCC01', 'Cong ty CP Nha cung cap Beta', 'SUPPLIER', ?2)",
+            rusqlite::params![DEMO_COMPANY_ID, DEMO_NOW],
+        )?;
+        conn.execute(
+            "INSERT OR IGNORE INTO opening_balances (company_id, account_code, debit, credit, cutover_date)
+             VALUES (?1, '1111', '500000000', '0', '2026-01-01'),
+                    (?1, '1121', '1000000000', '0', '2026-01-01'),
+                    (?1, '4111', '0', '1500000000', '2026-01-01')",
+            rusqlite::params![DEMO_COMPANY_ID],
+        )?;
+        Ok(())
+    })?;
+
     Ok(true)
 }
 

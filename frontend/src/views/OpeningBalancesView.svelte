@@ -56,20 +56,20 @@
   }
 </script>
 
-<section style="display: flex; flex-direction: column; gap: 0.75rem; max-width: 600px;">
+<section class="erp-card space-y-4 max-w-2xl">
   <h3>Opening Balances</h3>
   {#each lines as line, i}
     <div style="display: flex; gap: 0.5rem; align-items: center;">
-      <input placeholder="Account Code" bind:value={line.account_code} style="width: 120px;" />
-      <input placeholder="Debit (VND)" bind:value={line.debit} style="width: 140px;" />
-      <input placeholder="Credit (VND)" bind:value={line.credit} style="width: 140px;" />
-      <button onclick={() => removeLine(i)} disabled={lines.length <= 2}>Remove</button>
+      <input class="erp-input" placeholder="Account Code" bind:value={line.account_code} style="width: 120px;" />
+      <input class="erp-input" placeholder="Debit (VND)" bind:value={line.debit} style="width: 140px;" />
+      <input class="erp-input" placeholder="Credit (VND)" bind:value={line.credit} style="width: 140px;" />
+      <button class="erp-btn-primary" onclick={() => removeLine(i)} disabled={lines.length <= 2}>Remove</button>
     </div>
   {/each}
 
   <div style="display: flex; gap: 0.5rem; align-items: center;">
-    <button onclick={addLine}>Add Line</button>
-    <button onclick={submitOpeningBalances} disabled={!isBalanced}>Post Opening Balances</button>
+    <button class="erp-btn-primary" onclick={addLine}>Add Line</button>
+    <button class="erp-btn-primary" onclick={submitOpeningBalances} disabled={!isBalanced}>Post Opening Balances</button>
   </div>
 
   <p>

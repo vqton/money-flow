@@ -3,6 +3,7 @@ name = "tools"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+default-run = "tools"
 
 [[bin]]
 name = "tools"

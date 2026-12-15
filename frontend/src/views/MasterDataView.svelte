@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiRequest, ApiClientError } from '../api/client';
+  import DataGrid from '../components/DataGrid.svelte';
 
   interface Props {
     token: string | null;
@@ -84,12 +85,12 @@
     <button onclick={addItem}>+ Thêm</button>
   </div>
 
-  <table border="1" cellpadding="6" style="border-collapse: collapse; width: 100%; max-width: 640px;">
-    <thead><tr><th>Mã</th><th>Tên</th></tr></thead>
-    <tbody>
-      {#each activeList as row}
-        <tr><td>{row.code}</td><td>{row.name}</td></tr>
-      {/each}
-    </tbody>
-  </table>
+  <DataGrid
+    columns={[
+      { key: 'code', label: 'Mã' },
+      { key: 'name', label: 'Tên' },
+    ]}
+    rows={activeList as unknown as Record<string, unknown>[]}
+    searchable={false}
+  />
 </section>

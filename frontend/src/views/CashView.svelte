@@ -28,11 +28,11 @@
   }
 </script>
 
-<section style="display: flex; flex-direction: column; gap: 0.5rem; max-width: 400px;">
+<section class="erp-card space-y-4 max-w-2xl">
   <h3>Cash &amp; Bank</h3>
   <div style="display: flex; gap: 0.5rem;">
-    <input placeholder="Account Code (1111/1121)" bind:value={accountCode} />
-    <button onclick={checkBalance}>Check Balance</button>
+    <input class="erp-input" placeholder="Account Code (1111/1121)" bind:value={accountCode} />
+    <button class="erp-btn-primary" onclick={checkBalance}>Check Balance</button>
   </div>
   {#if balance !== null}
     <p>Balance: <strong>{balance} VND</strong></p>

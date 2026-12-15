@@ -53,13 +53,20 @@ where
 
 /// Builds the base Axum [`Router`] (`P0–P1` skeleton: `/health` only).
 pub fn router() -> Router {
-    Router::new().route("/health", get(health::health))
+    Router::new()
+        .route("/health", get(health::health))
+        .route("/ready", get(health::ready))
+        .route("/metrics", get(health::metrics))
+        .layer(axum::middleware::from_fn(health::request_id_middleware))
 }
 
 /// Builds the full Axum [`Router`] with `P1` auth and admin routes.
 pub fn router_with_auth(auth: Arc<dyn AuthBackend>) -> Router {
     Router::new()
         .route("/health", get(health::health))
+        .route("/ready", get(health::ready))
+        .route("/metrics", get(health::metrics))
+        .layer(axum::middleware::from_fn(health::request_id_middleware))
         .route("/api/v1/auth/bootstrap-status", get(auth::bootstrap_status))
         .route("/api/v1/auth/bootstrap", post(auth::bootstrap_admin))
         .route("/api/v1/auth/login", post(auth::login))

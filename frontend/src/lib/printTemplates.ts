@@ -1,3 +1,5 @@
+import { vndToWords } from './vnWords';
+
 export function printStatutoryForm(title: string, companyId: string, bodyHtml: string): void {
   const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(`mf_erc_${companyId || 'C001'}`) : null;
   const erc = raw ? (JSON.parse(raw) as { taxCode?: string; address?: string; legalRep?: string }) : {};
@@ -37,4 +39,29 @@ export function printStatutoryForm(title: string, companyId: string, bodyHtml: s
 </html>`);
   win.document.close();
   win.print();
+}
+
+export function printCashVoucher(
+  kind: '01-TT' | '02-TT',
+  companyId: string,
+  voucherNo: string,
+  date: string,
+  party: string,
+  reason: string,
+  amount: number,
+  debitAcc: string,
+  creditAcc: string,
+): void {
+  const title = kind === '01-TT' ? 'PHIẾU THU (Mẫu 01-TT)' : 'PHIẾU CHI (Mẫu 02-TT)';
+  const partyLabel = kind === '01-TT' ? 'Họ tên người nộp tiền' : 'Họ tên người nhận tiền';
+  const words = vndToWords(amount);
+  const body = `
+    <p><strong>Số:</strong> ${voucherNo} | <strong>Ngày:</strong> ${date}</p>
+    <p><strong>Nợ TK:</strong> ${debitAcc} | <strong>Có TK:</strong> ${creditAcc}</p>
+    <p><strong>${partyLabel}:</strong> ${party}</p>
+    <p><strong>Lý do:</strong> ${reason}</p>
+    <p><strong>Số tiền:</strong> ${amount.toLocaleString('vi-VN')} VND</p>
+    <p><strong>Bằng chữ:</strong> <em>${words}</em></p>
+  `;
+  printStatutoryForm(title, companyId, body);
 }
