@@ -61,17 +61,17 @@
 </script>
 
 <section style="display: flex; flex-direction: column; gap: 0.75rem; max-width: 520px;">
-  <h3>Practice Tasks &amp; AML</h3>
+  <h3>Quản lý Công việc &amp; AML</h3>
 
   <div style="display: flex; flex-direction: column; gap: 0.4rem;">
-    <input placeholder="Task Title" bind:value={title} />
+    <input placeholder="Tiêu đề công việc" bind:value={title} />
     <label>
       <input type="checkbox" bind:checked={amlFlagged} />
-      AML Flagged
+      Cảnh báo AML
     </label>
     <div style="display: flex; gap: 0.5rem;">
-      <button onclick={createTask}>Create Task</button>
-      <button onclick={loadTasks}>Refresh Tasks</button>
+      <button onclick={createTask}>Tạo công việc</button>
+      <button onclick={loadTasks}>Tải lại danh sách</button>
     </div>
   </div>
 

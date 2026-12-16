@@ -70,8 +70,8 @@
   let username = $state('');
   let password = $state('');
   let companyId = $state('');
-  let companies = $state<CompanyOption[]>([{ id: 'C001', name: 'C001' }]);
-  let role = $state<UserRole>('admin');
+  let companies = $state<CompanyOption[]>([]);
+  let role = $state<UserRole>('viewer');
   let needsOnboarding = $state(false);
   let showBootstrap = $state(typeof localStorage !== 'undefined' ? localStorage.getItem('mf_bootstrapped') !== '1' : false);
   let syncDrawerOpen = $state(false);
@@ -94,23 +94,23 @@
 
   const DEMO_SCENARIOS: Array<{ title: string; detail: string; tab: Tab }> = [
     {
-      title: '1. Chung tu Tien mat & Ngan hang',
-      detail: 'Xem PT/PC/BC da hach toan hoac lap chung tu kep moi (TK 1111/1121).',
+      title: '1. Chứng từ Tiền mặt & Ngân hàng',
+      detail: 'Xem PT/PC/BC đã hạch toán hoặc lập chứng từ kép mới (TK 1111/1121).',
       tab: 'gl',
     },
     {
-      title: '2. Cong no Phai thu (131) & Doanh thu (5111)',
-      detail: 'Kiem tra hoa don HD-DEMO-001 va but toan thu tien BC-DEMO-001.',
+      title: '2. Công nợ Phải thu (131) & Doanh thu (5111)',
+      detail: 'Kiểm tra hóa đơn HD-DEMO-001 và bút toán thu tiền BC-DEMO-001.',
       tab: 'apar',
     },
     {
-      title: '3. Can doi Phat sinh & Khoa ky 2026-12',
-      detail: 'Doi chieu tong No = tong Co va thu nghiem khoa ky ke toan.',
+      title: '3. Cân đối Phát sinh & Khóa kỳ 2026-12',
+      detail: 'Đối chiếu tổng Nợ = tổng Có và thử nghiệm khóa kỳ kế toán.',
       tab: 'closetax',
     },
     {
-      title: '4. Bao cao Tai chinh & Phan quyen RBAC',
-      detail: 'Xem B01-DN/B02-DN va doi vai tro Auditor (chi xem) vs ChiefAccountant.',
+      title: '4. Báo cáo Tài chính & Phân quyền RBAC',
+      detail: 'Xem B01-DN/B02-DN và đổi vai trò Auditor (chỉ xem) vs ChiefAccountant.',
       tab: 'reports',
     },
   ];

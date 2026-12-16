@@ -1,4 +1,5 @@
 export type UserRole = 'admin' | 'controller' | 'clerk' | 'viewer';
+export type PlatformRole = 'platform_admin' | 'none';
 
 export type NavTab =
   | 'dashboard'
@@ -31,4 +32,8 @@ const ROLE_TABS: Record<UserRole, NavTab[]> = {
 
 export function canAccessTab(role: UserRole, tab: NavTab): boolean {
   return ROLE_TABS[role]?.includes(tab) ?? false;
+}
+
+export function canAccessPlatformAdmin(platformRole: PlatformRole): boolean {
+  return platformRole === 'platform_admin';
 }

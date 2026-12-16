@@ -24,8 +24,12 @@
   let formError = $state('');
 
   let assignUserId = $state('');
-  let assignCompanyId = $state(companyId);
+  let assignCompanyId = $state('');
   let assignRole = $state('ClientAccountant');
+
+  $effect(() => {
+    if (companyId) assignCompanyId = companyId;
+  });
 
   async function loadUsers() {
     if (!token) return;
