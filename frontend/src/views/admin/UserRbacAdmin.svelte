@@ -79,6 +79,34 @@
       onError(e instanceof ApiClientError ? `${e.body.code}: ${e.body.message}` : 'Không thể gán quyền');
     }
   }
+
+  async function toggleUserActive(id: string, is_active: boolean) {
+    if (!token) return;
+    try {
+      await apiRequest(`/api/v1/admin/users/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        token,
+        body: { is_active },
+      });
+      onStatus(is_active ? 'Đã mở khóa tài khoản.' : 'Đã khóa tài khoản.');
+    } catch (e) {
+      onError(e instanceof ApiClientError ? `${e.body.code}: ${e.body.message}` : 'Không thể cập nhật trạng thái');
+    }
+  }
+
+  async function revokeAssignment() {
+    if (!token || !assignUserId.trim() || !assignCompanyId.trim()) return;
+    try {
+      await apiRequest('/api/v1/admin/assignments', {
+        method: 'DELETE',
+        token,
+        body: { user_id: assignUserId.trim(), company_id: assignCompanyId.trim() },
+      });
+      onStatus(`Đã gỡ phân công ${assignUserId} khỏi ${assignCompanyId}`);
+    } catch (e) {
+      onError(e instanceof ApiClientError ? `${e.body.code}: ${e.body.message}` : 'Không thể gỡ phân công');
+    }
+  }
 </script>
 
 <div class="space-y-4">
@@ -98,6 +126,7 @@
       <option value="ClientAccountant">ClientAccountant</option>
       <option value="Auditor">Auditor</option>
     </select>
+    <button type="button" onclick={revokeAssignment} class="erp-btn-secondary text-xs">Gỡ phân công</button>
   </EntryForm>
 
   <DataGrid

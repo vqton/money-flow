@@ -136,6 +136,21 @@ pub trait AuthBackend: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// Updates user active status or resets password (`SystemAdmin` only).
+    fn update_user(
+        &self,
+        _user_id: &str,
+        _is_active: Option<bool>,
+        _password: Option<&str>,
+    ) -> Result<(), ApiError> {
+        Err(ApiError::forbidden("not implemented"))
+    }
+
+    /// Revokes a user's assignment from a client company (`SystemAdmin` only).
+    fn revoke_assignment(&self, _user_id: &str, _company_id: &str) -> Result<(), ApiError> {
+        Err(ApiError::forbidden("not implemented"))
+    }
+
     /// Logs in as a demo user (`SystemAdmin` | `ChiefAccountant` | `Auditor`) when demo mode is enabled.
     fn demo_login(&self, _role: Option<&str>) -> Result<(String, UserId, String), ApiError> {
         Err(ApiError::forbidden("demo mode disabled"))
@@ -384,6 +399,45 @@ pub async fn list_system_master_data(
 ) -> Result<Json<Vec<SystemMasterItemDto>>, ApiError> {
     let _session = extract_bearer_session(&headers, auth.as_ref())?;
     Ok(Json(auth.list_system_master_data(q.category.as_deref())?))
+}
+
+/// Request body for `PATCH /api/v1/admin/users/{id}`.
+#[derive(Debug, Deserialize)]
+pub struct UpdateUserRequest {
+    /// Optional active flag (`true` = active, `false` = locked).
+    pub is_active: Option<bool>,
+    /// Optional new password.
+    pub password: Option<String>,
+}
+
+/// `PATCH /api/v1/admin/users/{id}` handler (`SystemAdmin` only).
+pub async fn update_user(
+    State(auth): State<Arc<dyn AuthBackend>>,
+    RequireSystemAdmin(_admin): RequireSystemAdmin,
+    axum::extract::Path(user_id): axum::extract::Path<String>,
+    Json(req): Json<UpdateUserRequest>,
+) -> Result<StatusCode, ApiError> {
+    auth.update_user(&user_id, req.is_active, req.password.as_deref())?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Request body for `DELETE /api/v1/admin/assignments`.
+#[derive(Debug, Deserialize)]
+pub struct RevokeAssignmentRequest {
+    /// User ID.
+    pub user_id: String,
+    /// Company ID (MST).
+    pub company_id: String,
+}
+
+/// `DELETE /api/v1/admin/assignments` handler (`SystemAdmin` only).
+pub async fn revoke_assignment(
+    State(auth): State<Arc<dyn AuthBackend>>,
+    RequireSystemAdmin(_admin): RequireSystemAdmin,
+    Json(req): Json<RevokeAssignmentRequest>,
+) -> Result<StatusCode, ApiError> {
+    auth.revoke_assignment(&req.user_id, &req.company_id)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `POST /api/v1/admin/users` handler (`SystemAdmin` only).

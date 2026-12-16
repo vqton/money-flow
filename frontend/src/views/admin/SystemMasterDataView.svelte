@@ -36,6 +36,21 @@
     }),
   );
 
+  const CATEGORIES = [
+    { key: '', label: 'Tất cả' },
+    { key: 'ROLE', label: 'Vai trò' },
+    { key: 'VOUCHER_TYPE', label: 'Loại chứng từ' },
+    { key: 'CURRENCY', label: 'Tiền tệ' },
+    { key: 'UOM', label: 'Đơn vị tính' },
+    { key: 'PAYMENT_METHOD', label: 'Thanh toán' },
+    { key: 'WORKFLOW_STATUS', label: 'Trạng thái' },
+    { key: 'DOCUMENT_CATEGORY', label: 'Tài liệu' },
+  ] as const;
+
+  function countFor(cat: string): number {
+    return cat ? items.filter((i) => i.category === cat).length : items.length;
+  }
+
   async function load() {
     if (!token) return;
     try {
@@ -56,20 +71,21 @@
 </script>
 
 <div class="space-y-3">
+  <div class="flex flex-wrap gap-1.5">
+    {#each CATEGORIES as cat (cat.key)}
+      <button
+        onclick={() => (categoryFilter = cat.key)}
+        class="px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer {categoryFilter === cat.key
+          ? 'bg-indigo-600 text-white'
+          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}"
+      >
+        {cat.label} ({countFor(cat.key)})
+      </button>
+    {/each}
+  </div>
+
   <div class="erp-card flex flex-wrap items-center justify-between gap-2">
-    <div class="flex flex-wrap items-center gap-2">
-      <select class="erp-input w-48" bind:value={categoryFilter}>
-        <option value="">Tất cả nhóm ({items.length})</option>
-        <option value="ROLE">Vai trò Hệ thống (ROLE)</option>
-        <option value="VOUCHER_TYPE">Loại Chứng từ (VOUCHER_TYPE)</option>
-        <option value="CURRENCY">Tiền tệ (CURRENCY)</option>
-        <option value="UOM">Đơn vị Tính (UOM)</option>
-        <option value="PAYMENT_METHOD">Thanh toán (PAYMENT_METHOD)</option>
-        <option value="WORKFLOW_STATUS">Trạng thái (WORKFLOW_STATUS)</option>
-        <option value="DOCUMENT_CATEGORY">Tài liệu (DOCUMENT_CATEGORY)</option>
-      </select>
-      <input class="erp-input w-56" placeholder="Tìm mã hoặc tên..." bind:value={search} />
-    </div>
+    <input class="erp-input w-64" placeholder="Tìm mã hoặc tên..." bind:value={search} />
     <span class="text-xs px-2 py-1 rounded bg-slate-100 text-slate-600 font-medium">
       Chỉ đọc • SYSTEM_IMMUTABLE
     </span>

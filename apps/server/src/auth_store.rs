@@ -280,6 +280,50 @@ impl AuthBackend for RegistryAuthBackend {
             .collect())
     }
 
+    fn update_user(
+        &self,
+        user_id: &str,
+        is_active: Option<bool>,
+        password: Option<&str>,
+    ) -> Result<(), ApiError> {
+        let reg = self.registry.lock().map_err(|e| {
+            tracing::error!(error = %e, "update_user lock failed");
+            ApiError::internal()
+        })?;
+        if let Some(active) = is_active {
+            reg.set_user_active(user_id, active).map_err(|e| {
+                tracing::error!(error = %e, "set_user_active failed");
+                ApiError::internal()
+            })?;
+        }
+        if let Some(pw) = password {
+            let trimmed = pw.trim();
+            if trimmed.is_empty() {
+                return Err(ApiError::from(app::AppError::Validation(
+                    "password cannot be empty".to_owned(),
+                )));
+            }
+            let hash = sha256_hex(trimmed);
+            reg.reset_user_password(user_id, &hash).map_err(|e| {
+                tracing::error!(error = %e, "reset_user_password failed");
+                ApiError::internal()
+            })?;
+        }
+        Ok(())
+    }
+
+    fn revoke_assignment(&self, user_id: &str, company_id: &str) -> Result<(), ApiError> {
+        let reg = self.registry.lock().map_err(|e| {
+            tracing::error!(error = %e, "revoke_assignment lock failed");
+            ApiError::internal()
+        })?;
+        reg.revoke_user_company(user_id, company_id).map_err(|e| {
+            tracing::error!(error = %e, "revoke_user_company failed");
+            ApiError::internal()
+        })?;
+        Ok(())
+    }
+
     fn demo_login(&self, role: Option<&str>) -> Result<(String, UserId, String), ApiError> {
         if !self.demo_enabled {
             return Err(ApiError::forbidden("demo mode disabled"));

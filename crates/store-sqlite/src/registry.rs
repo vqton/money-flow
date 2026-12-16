@@ -139,6 +139,28 @@ impl RegistryStore {
         Ok(rows)
     }
 
+    /// Updates a user's password hash in `registry.db`.
+    pub fn reset_user_password(
+        &self,
+        user_id: &str,
+        password_hash: &str,
+    ) -> Result<(), StoreError> {
+        self.conn.execute(
+            "UPDATE users SET password_hash = ?1 WHERE id = ?2",
+            rusqlite::params![password_hash, user_id],
+        )?;
+        Ok(())
+    }
+
+    /// Revokes a user's assignment from a client company.
+    pub fn revoke_user_company(&self, user_id: &str, company_id: &str) -> Result<(), StoreError> {
+        self.conn.execute(
+            "DELETE FROM user_company_roles WHERE user_id = ?1 AND company_id = ?2",
+            rusqlite::params![user_id, company_id],
+        )?;
+        Ok(())
+    }
+
     /// Lists Layer 1 system master data items (optionally filtered by category).
     #[allow(clippy::type_complexity)]
     pub fn list_system_master_data(
