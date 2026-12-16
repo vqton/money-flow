@@ -29,7 +29,7 @@ pub struct SessionContext {
 #[derive(Debug, Clone, Serialize)]
 pub struct AdminUserDto {
     /// User ID.
-    pub id: i64,
+    pub id: String,
     /// Login username.
     pub username: String,
     /// Whether user is `SystemAdmin`.
