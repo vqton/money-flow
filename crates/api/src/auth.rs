@@ -102,6 +102,11 @@ pub trait AuthBackend: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// Creates a new client company in `registry.db` (`SystemAdmin` only).
+    fn create_company(&self, _id: &str, _name: &str) -> Result<AdminCompanyDto, ApiError> {
+        Err(ApiError::forbidden("not implemented"))
+    }
+
     /// Logs in as a demo user (`SystemAdmin` | `ChiefAccountant` | `Auditor`) when demo mode is enabled.
     fn demo_login(&self, _role: Option<&str>) -> Result<(String, UserId, String), ApiError> {
         Err(ApiError::forbidden("demo mode disabled"))
@@ -307,6 +312,32 @@ pub async fn list_companies(
         return Err(ApiError::forbidden("system admin role required"));
     }
     Ok(Json(auth.list_companies()?))
+}
+
+/// Request body for `POST /api/v1/admin/companies`.
+#[derive(Debug, Deserialize)]
+pub struct CreateCompanyRequest {
+    /// Company Tax Code (MST).
+    pub id: String,
+    /// Legal company name.
+    pub name: String,
+}
+
+/// `POST /api/v1/admin/companies` handler (`SystemAdmin` only).
+pub async fn create_company(
+    State(auth): State<Arc<dyn AuthBackend>>,
+    RequireSystemAdmin(_admin): RequireSystemAdmin,
+    Json(req): Json<CreateCompanyRequest>,
+) -> Result<(StatusCode, Json<AdminCompanyDto>), ApiError> {
+    let id = req.id.trim();
+    let name = req.name.trim();
+    if id.is_empty() || name.is_empty() {
+        return Err(ApiError::from(app::AppError::Validation(
+            "id and name are required".to_owned(),
+        )));
+    }
+    let created = auth.create_company(id, name)?;
+    Ok((StatusCode::CREATED, Json(created)))
 }
 
 /// `POST /api/v1/admin/users` handler (`SystemAdmin` only).

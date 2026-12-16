@@ -217,6 +217,17 @@ impl AuthBackend for RegistryAuthBackend {
             .collect())
     }
 
+    fn create_company(&self, id: &str, name: &str) -> Result<api::auth::AdminCompanyDto, ApiError> {
+        let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
+        reg.register_company(id, id, name, &format!("{id}.db"))
+            .map_err(|e| ApiError::from(app::AppError::Conflict(e.to_string())))?;
+        Ok(api::auth::AdminCompanyDto {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            status: "Active".to_owned(),
+        })
+    }
+
     fn demo_login(&self, role: Option<&str>) -> Result<(String, UserId, String), ApiError> {
         if !self.demo_enabled {
             return Err(ApiError::forbidden("demo mode disabled"));

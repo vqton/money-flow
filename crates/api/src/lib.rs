@@ -81,7 +81,10 @@ pub fn router_with_auth(auth: Arc<dyn AuthBackend>) -> Router {
             "/api/v1/admin/users",
             get(auth::list_users).post(auth::create_user),
         )
-        .route("/api/v1/admin/companies", get(auth::list_companies))
+        .route(
+            "/api/v1/admin/companies",
+            get(auth::list_companies).post(auth::create_company),
+        )
         .route("/api/v1/admin/assignments", post(auth::assign_company))
         .with_state(auth)
 }
