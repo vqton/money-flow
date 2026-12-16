@@ -250,6 +250,23 @@ async fn server_http_smoke_end_to_end() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(posted["status"], "POSTED");
 
+    // 6b. GET /api/v1/companies/{cid}/vouchers -> 200 OK with exact Decimal totals
+    let (status, list_body) =
+        send_json(&app, Method::GET, &vouchers_url, Some(&checker_token), None).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "list_vouchers failed: {list_body:?}"
+    );
+    let listed = list_body.as_array().expect("vouchers array");
+    let found = listed
+        .iter()
+        .find(|v| v["status"] == "POSTED")
+        .expect("posted voucher in list");
+    assert_eq!(found["status"], "POSTED");
+    assert_eq!(found["total_debit"], "500000");
+    assert_eq!(found["total_credit"], "500000");
+
     // 7. GET /api/v1/companies/{cid}/trial-balance?year=2027&month=7 as checker -> 200 OK
     let (status, tb_rows) = send_json(&app, Method::GET, &tb_url, Some(&checker_token), None).await;
     assert_eq!(status, StatusCode::OK);

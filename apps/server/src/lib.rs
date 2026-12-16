@@ -242,27 +242,59 @@ impl api::gl::TrialBalanceBackend for SqliteTrialBalanceBackend {
         let conn = reader
             .lock()
             .map_err(|_| AppError::Conflict("storage lock error".to_owned()))?;
+
+        // Aggregate voucher_lines totals in Rust using Decimal (Zero-Float Guarantee).
+        let mut totals: std::collections::HashMap<
+            String,
+            (rust_decimal::Decimal, rust_decimal::Decimal),
+        > = std::collections::HashMap::new();
+        let mut line_stmt = conn
+            .prepare("SELECT voucher_id, debit, credit FROM voucher_lines WHERE company_id = ?1")
+            .map_err(|e| AppError::Conflict(e.to_string()))?;
+        let line_rows = line_stmt
+            .query_map([company_id.as_str()], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(|e| AppError::Conflict(e.to_string()))?;
+        for row in line_rows {
+            let (vid, debit_str, credit_str) =
+                row.map_err(|e| AppError::Conflict(e.to_string()))?;
+            let debit = debit_str
+                .parse::<rust_decimal::Decimal>()
+                .unwrap_or_default();
+            let credit = credit_str
+                .parse::<rust_decimal::Decimal>()
+                .unwrap_or_default();
+            let entry = totals.entry(vid).or_default();
+            entry.0 += debit;
+            entry.1 += credit;
+        }
+
         let mut stmt = conn
             .prepare(
-                "SELECT v.id, v.voucher_no, v.voucher_date, COALESCE(v.description, ''), v.status,
-                        COALESCE((SELECT CAST(SUM(CAST(debit_amount AS REAL)) AS TEXT) FROM voucher_lines WHERE voucher_id = v.id), '0'),
-                        COALESCE((SELECT CAST(SUM(CAST(credit_amount AS REAL)) AS TEXT) FROM voucher_lines WHERE voucher_id = v.id), '0')
+                "SELECT v.id, v.voucher_number, v.posting_date, COALESCE(v.description, ''), v.status
                  FROM vouchers v
                  WHERE v.company_id = ?1
-                 ORDER BY v.id DESC
+                 ORDER BY v.posting_date DESC, v.created_at DESC, v.id DESC
                  LIMIT 200",
             )
             .map_err(|e| AppError::Conflict(e.to_string()))?;
         let rows = stmt
             .query_map([company_id.as_str()], |r| {
+                let id_str: String = r.get(0)?;
+                let (total_debit, total_credit) = totals.get(&id_str).copied().unwrap_or_default();
                 Ok(api::gl::VoucherSummaryDto {
-                    id: r.get(0)?,
+                    id: id_str.parse::<i64>().unwrap_or(0),
                     voucher_no: r.get(1)?,
                     voucher_date: r.get(2)?,
                     description: r.get(3)?,
                     status: r.get(4)?,
-                    total_debit: r.get(5)?,
-                    total_credit: r.get(6)?,
+                    total_debit: total_debit.to_string(),
+                    total_credit: total_credit.to_string(),
                 })
             })
             .map_err(|e| AppError::Conflict(e.to_string()))?

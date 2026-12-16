@@ -989,6 +989,7 @@ dependencies = [
  "axum",
  "domain",
  "http-body-util",
+ "rust_decimal",
  "serde_json",
  "sha2",
  "store-sqlite",
