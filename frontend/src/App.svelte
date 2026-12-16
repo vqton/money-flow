@@ -154,8 +154,16 @@
       });
       token = res.token;
       isDemo = false;
-      if (!companyId) {
-        needsOnboarding = true;
+      const me = await apiRequest<{ is_system_admin?: boolean }>('/api/v1/auth/me', { token: res.token });
+      if (me.is_system_admin) {
+        role = 'admin';
+        needsOnboarding = false;
+        activeTab = 'admin';
+      } else {
+        role = 'controller';
+        if (!companyId) {
+          needsOnboarding = true;
+        }
       }
       statusMsg = `Logged in as ${username}`;
     } catch (e) {
