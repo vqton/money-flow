@@ -491,7 +491,19 @@
     {:else if activeTab === 'tax'}
       <TaxPayView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
     {:else if activeTab === 'practice'}
-      <PracticeView {token} {companyId} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
+      <PracticeView
+        {token}
+        {companyId}
+        {companies}
+        canAdmin={canAccessTab(role, 'admin')}
+        onSelectCompany={(id) => {
+          companyId = id;
+          activeTab = 'dashboard';
+        }}
+        onOpenAdmin={() => (activeTab = 'admin')}
+        onStatus={(m) => (statusMsg = m)}
+        onError={(m) => (errorMsg = m)}
+      />
     {:else if activeTab === 'close'}
       <CloseTaxEinvView {token} {companyId} {online} onStatus={(m) => (statusMsg = m)} onError={(m) => (errorMsg = m)} />
     {:else if activeTab === 'opening'}

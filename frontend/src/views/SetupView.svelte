@@ -112,13 +112,12 @@
   <div class="erp-card space-y-3">
     <h3 class="text-sm font-semibold text-slate-900 m-0">2. Chính sách Kế toán (Luật định)</h3>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-      <label class="text-xs text-slate-600 flex flex-col gap-1">
-        Chế độ kế toán
-        <select class="erp-input" bind:value={regime}>
-          <option value="TT99">TT 99/2025/TT-BTC</option>
-          <option value="TT133">TT 133/2016/TT-BTC</option>
-        </select>
-      </label>
+      <div class="text-xs text-slate-600 flex flex-col gap-1">
+        <span>Chế độ kế toán (cố định theo đơn vị)</span>
+        <div class="erp-input bg-slate-50 text-slate-700 font-semibold">
+          {regime === 'TT99' ? 'TT 99/2025/TT-BTC (Doanh nghiệp)' : 'TT 133/2016/TT-BTC (DNNVV)'}
+        </div>
+      </div>
       <label class="text-xs text-slate-600 flex flex-col gap-1">
         Phương pháp tính giá xuất kho
         <select class="erp-input" bind:value={costingMethod}>

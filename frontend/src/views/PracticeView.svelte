@@ -1,13 +1,27 @@
 <script lang="ts">
   import { apiRequest, ApiClientError } from '../api/client';
+  import type { CompanyOption } from '../lib/session.svelte';
 
   interface Props {
     token: string | null;
     companyId: string;
+    companies?: CompanyOption[];
+    canAdmin?: boolean;
+    onSelectCompany?: (id: string) => void;
+    onOpenAdmin?: () => void;
     onStatus: (msg: string) => void;
     onError: (msg: string) => void;
   }
-  let { token, companyId, onStatus, onError }: Props = $props();
+  let {
+    token,
+    companyId,
+    companies = [],
+    canAdmin = false,
+    onSelectCompany,
+    onOpenAdmin,
+    onStatus,
+    onError,
+  }: Props = $props();
 
   interface PracticeTask {
     id: number;
@@ -60,7 +74,50 @@
   }
 </script>
 
-<section style="display: flex; flex-direction: column; gap: 0.75rem; max-width: 520px;">
+<section style="display: flex; flex-direction: column; gap: 1rem; max-width: 720px;">
+  <div style="border: 1px solid #e2e8f0; border-radius: 0.75rem; padding: 1rem; background: #fff;">
+    <h3 style="margin: 0 0 0.5rem 0;">Khách hàng được phân công</h3>
+    {#if companies.length === 0}
+      <p style="margin: 0 0 0.5rem 0; color: #64748b; font-size: 0.875rem;">
+        Chưa được phân công khách hàng nào.
+      </p>
+      {#if canAdmin && onOpenAdmin}
+        <button onclick={onOpenAdmin}>Quản trị Công ty</button>
+      {:else}
+        <p style="margin: 0; color: #64748b; font-size: 0.8rem;">
+          Liên hệ Quản trị viên để được phân công khách hàng.
+        </p>
+      {/if}
+    {:else}
+      <table style="width: 100%; border-collapse: collapse; font-size: 0.875rem;">
+        <thead>
+          <tr style="text-align: left; border-bottom: 1px solid #e2e8f0;">
+            <th style="padding: 0.4rem;">MST</th>
+            <th style="padding: 0.4rem;">Tên đơn vị</th>
+            <th style="padding: 0.4rem;">Chế độ</th>
+            <th style="padding: 0.4rem;"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each companies as c (c.id)}
+            <tr style="border-bottom: 1px solid #f1f5f9;">
+              <td style="padding: 0.4rem; font-family: monospace;">{c.id}</td>
+              <td style="padding: 0.4rem;">{c.name}</td>
+              <td style="padding: 0.4rem;">{c.regime ?? 'TT99'}</td>
+              <td style="padding: 0.4rem; text-align: right;">
+                {#if onSelectCompany}
+                  <button onclick={() => onSelectCompany(c.id)}>
+                    {c.id === companyId ? 'Đang mở' : 'Mở sổ'}
+                  </button>
+                {/if}
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+  </div>
+
   <h3>Quản lý Công việc &amp; AML</h3>
 
   <div style="display: flex; flex-direction: column; gap: 0.4rem;">

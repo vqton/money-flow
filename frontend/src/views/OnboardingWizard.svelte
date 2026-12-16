@@ -26,12 +26,17 @@
     if (companyId) newCompanyId = companyId;
   });
   let regime = $state('TT99');
+  let clientAuthorized = $state(false);
   let costingMethod = $state('WEIGHTED_AVG_MONTHLY');
   let vatMethod = $state('DEDUCTION');
   let fiscalMonth = $state(1);
   let saving = $state(false);
 
   async function saveStep1() {
+    if (!clientAuthorized) {
+      onError('Vui lòng xác nhận khách hàng đã đồng ý chế độ kế toán trước khi lưu.');
+      return;
+    }
     saving = true;
     onError('');
     try {
@@ -150,6 +155,12 @@
                 TT 133/2016/TT-BTC
               </div>
               <div class="text-xs text-slate-500 mt-1">Doanh nghiệp nhỏ và vừa</div>
+            </label>
+          </div>
+          <div class="mt-3">
+            <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input type="checkbox" bind:checked={clientAuthorized} />
+              Khách hàng đã xác nhận chế độ kế toán
             </label>
           </div>
         </div>
