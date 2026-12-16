@@ -36,6 +36,27 @@ pub struct AdminUserDto {
     pub is_system_admin: bool,
 }
 
+/// Read-only Layer 1 System Master Data item DTO.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SystemMasterItemDto {
+    /// Dataset category (`ROLE`, `VOUCHER_TYPE`, `CURRENCY`, `UOM`, etc.).
+    pub category: String,
+    /// Dataset semantic version.
+    pub version: String,
+    /// Stable business code.
+    pub code: String,
+    /// Vietnamese display name.
+    pub name_vi: String,
+    /// English display name.
+    pub name_en: String,
+    /// Extra JSON metadata.
+    pub metadata_json: String,
+    /// Active flag.
+    pub is_active: bool,
+    /// Display sort order.
+    pub sort_order: i64,
+}
+
 /// Company summary DTO for `GET /api/v1/admin/companies`.
 #[derive(Debug, Clone, Serialize)]
 pub struct AdminCompanyDto {
@@ -105,6 +126,14 @@ pub trait AuthBackend: Send + Sync {
     /// Creates a new client company in `registry.db` (`SystemAdmin` only).
     fn create_company(&self, _id: &str, _name: &str) -> Result<AdminCompanyDto, ApiError> {
         Err(ApiError::forbidden("not implemented"))
+    }
+
+    /// Lists Layer 1 built-in system master data (read-only).
+    fn list_system_master_data(
+        &self,
+        _category: Option<&str>,
+    ) -> Result<Vec<SystemMasterItemDto>, ApiError> {
+        Ok(Vec::new())
     }
 
     /// Logs in as a demo user (`SystemAdmin` | `ChiefAccountant` | `Auditor`) when demo mode is enabled.
@@ -338,6 +367,23 @@ pub async fn create_company(
     }
     let created = auth.create_company(id, name)?;
     Ok((StatusCode::CREATED, Json(created)))
+}
+
+/// Query parameters for `GET /api/v1/system/master-data`.
+#[derive(Debug, Deserialize)]
+pub struct SystemMasterQuery {
+    /// Optional category filter.
+    pub category: Option<String>,
+}
+
+/// `GET /api/v1/system/master-data` handler (authenticated, read-only).
+pub async fn list_system_master_data(
+    State(auth): State<Arc<dyn AuthBackend>>,
+    headers: HeaderMap,
+    axum::extract::Query(q): axum::extract::Query<SystemMasterQuery>,
+) -> Result<Json<Vec<SystemMasterItemDto>>, ApiError> {
+    let _session = extract_bearer_session(&headers, auth.as_ref())?;
+    Ok(Json(auth.list_system_master_data(q.category.as_deref())?))
 }
 
 /// `POST /api/v1/admin/users` handler (`SystemAdmin` only).

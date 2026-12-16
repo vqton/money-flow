@@ -3,6 +3,7 @@
   import UserRbacAdmin from './admin/UserRbacAdmin.svelte';
   import PeriodControl from './admin/PeriodControl.svelte';
   import AuditLogView from './admin/AuditLogView.svelte';
+  import SystemMasterDataView from './admin/SystemMasterDataView.svelte';
 
   interface Props {
     token: string | null;
@@ -12,7 +13,7 @@
   }
   let { token, companyId, onStatus, onError }: Props = $props();
 
-  type AdminTab = 'companies' | 'users' | 'periods' | 'audit';
+  type AdminTab = 'companies' | 'users' | 'periods' | 'audit' | 'system';
   let activeTab = $state<AdminTab>('companies');
 </script>
 
@@ -47,6 +48,12 @@
     >
       4. Nhật ký thao tác
     </button>
+    <button
+      onclick={() => (activeTab = 'system')}
+      class="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer {activeTab === 'system' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}"
+    >
+      5. Danh mục Hệ thống (Layer 1)
+    </button>
   </div>
 
   {#if activeTab === 'companies'}
@@ -55,7 +62,9 @@
     <UserRbacAdmin {token} {companyId} {onStatus} {onError} />
   {:else if activeTab === 'periods'}
     <PeriodControl {token} {companyId} {onStatus} {onError} />
-  {:else}
+  {:else if activeTab === 'audit'}
     <AuditLogView {token} {companyId} {onError} />
+  {:else}
+    <SystemMasterDataView {token} {onError} />
   {/if}
 </section>

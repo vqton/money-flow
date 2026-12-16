@@ -192,8 +192,14 @@ impl AuthBackend for RegistryAuthBackend {
     }
 
     fn list_users(&self) -> Result<Vec<api::auth::AdminUserDto>, ApiError> {
-        let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
-        let rows = reg.list_users().map_err(|_| ApiError::internal())?;
+        let reg = self.registry.lock().map_err(|e| {
+            tracing::error!(error = %e, "list_users registry lock failed");
+            ApiError::internal()
+        })?;
+        let rows = reg.list_users().map_err(|e| {
+            tracing::error!(error = %e, "list_users query failed");
+            ApiError::internal()
+        })?;
         Ok(rows
             .into_iter()
             .map(|(id, username, is_system_admin)| api::auth::AdminUserDto {
@@ -205,8 +211,14 @@ impl AuthBackend for RegistryAuthBackend {
     }
 
     fn list_companies(&self) -> Result<Vec<api::auth::AdminCompanyDto>, ApiError> {
-        let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
-        let rows = reg.list_companies().map_err(|_| ApiError::internal())?;
+        let reg = self.registry.lock().map_err(|e| {
+            tracing::error!(error = %e, "list_companies registry lock failed");
+            ApiError::internal()
+        })?;
+        let rows = reg.list_companies().map_err(|e| {
+            tracing::error!(error = %e, "list_companies query failed");
+            ApiError::internal()
+        })?;
         Ok(rows
             .into_iter()
             .map(|c| api::auth::AdminCompanyDto {
@@ -226,6 +238,46 @@ impl AuthBackend for RegistryAuthBackend {
             name: name.to_owned(),
             status: "Active".to_owned(),
         })
+    }
+
+    fn list_system_master_data(
+        &self,
+        category: Option<&str>,
+    ) -> Result<Vec<api::auth::SystemMasterItemDto>, ApiError> {
+        let reg = self.registry.lock().map_err(|e| {
+            tracing::error!(error = %e, "list_system_master_data lock failed");
+            ApiError::internal()
+        })?;
+        let rows = reg.list_system_master_data(category).map_err(|e| {
+            tracing::error!(error = %e, "list_system_master_data query failed");
+            ApiError::internal()
+        })?;
+        Ok(rows
+            .into_iter()
+            .map(
+                |(
+                    category,
+                    version,
+                    code,
+                    name_vi,
+                    name_en,
+                    metadata_json,
+                    is_active,
+                    sort_order,
+                )| {
+                    api::auth::SystemMasterItemDto {
+                        category,
+                        version,
+                        code,
+                        name_vi,
+                        name_en,
+                        metadata_json,
+                        is_active,
+                        sort_order,
+                    }
+                },
+            )
+            .collect())
     }
 
     fn demo_login(&self, role: Option<&str>) -> Result<(String, UserId, String), ApiError> {

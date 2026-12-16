@@ -13,6 +13,7 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
 - **Backend-First:** Always verify and implement required backend API endpoints and tests before building frontend views that consume them.
 - **Proven Packages First:** When a solid, battle-tested crate or package solves an infrastructure problem (e.g., `include_dir` for migration discovery), use it instead of hand-rolled lists.
 - **SQL & Route-to-Test Gate:** Never write raw SQL in `apps/server` (keep all SQL in `crates/store-sqlite` with in-memory migrated DB unit tests). Every new or modified HTTP route in `crates/api` must have a matching integration test in `apps/server/tests/http_smoke.rs`. Never use `CAST(... AS REAL)` for monetary aggregation in SQLite — sum `TEXT` amounts in Rust with `rust_decimal::Decimal`.
+- **Schema-to-DTO & Server-Derived UI Roles:** Always verify `migrations/{registry,client}/*.sql` column types (`TEXT` vs `INTEGER`) before writing `rusqlite` `r.get` or DTOs, and cover every `registry.rs` query in `auth_registry.rs`. Never infer roles from `username` in UI — derive `is_system_admin` and tenant roles strictly from `GET /api/v1/auth/me`.
 - **Execution Loop (`PLAN → THINK → DO → CHECK → DISTILL → EVOLVE`):** Apply **TDD (`Red → Green → Refactor`)** on every task:
   1. **PLAN:** State ordered steps and scope (backend API first, `frontend/` second).
   2. **THINK:** Inspect existing state/files, apply `karpathy-guidelines` + SOLID, and load matching skills in `.agents/skills/` (`rust-*`, `caveman-commit`, etc.) before editing.

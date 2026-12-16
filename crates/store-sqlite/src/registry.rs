@@ -139,6 +139,47 @@ impl RegistryStore {
         Ok(rows)
     }
 
+    /// Lists Layer 1 system master data items (optionally filtered by category).
+    #[allow(clippy::type_complexity)]
+    pub fn list_system_master_data(
+        &self,
+        category: Option<&str>,
+    ) -> Result<Vec<(String, String, String, String, String, String, bool, i64)>, StoreError> {
+        let sql = if category.is_some() {
+            "SELECT i.category, d.version, i.code, i.name_vi, i.name_en, i.metadata_json, i.is_active, i.sort_order
+             FROM system_master_items i
+             JOIN system_master_datasets d ON d.category = i.category
+             WHERE i.category = ?1
+             ORDER BY i.category ASC, i.sort_order ASC, i.code ASC"
+        } else {
+            "SELECT i.category, d.version, i.code, i.name_vi, i.name_en, i.metadata_json, i.is_active, i.sort_order
+             FROM system_master_items i
+             JOIN system_master_datasets d ON d.category = i.category
+             ORDER BY i.category ASC, i.sort_order ASC, i.code ASC"
+        };
+        let mut stmt = self.conn.prepare(sql)?;
+        let map_row = |r: &rusqlite::Row<'_>| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+                r.get::<_, i64>(6).unwrap_or(1) != 0,
+                r.get::<_, i64>(7)?,
+            ))
+        };
+        let rows = if let Some(cat) = category {
+            stmt.query_map([cat], map_row)?
+                .collect::<Result<Vec<_>, _>>()?
+        } else {
+            stmt.query_map([], map_row)?
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        Ok(rows)
+    }
+
     pub fn list_companies(&self) -> Result<Vec<CompanyRecord>, StoreError> {
         let mut stmt = self.conn.prepare(
             "SELECT id, code, name, db_filename, status, schema_version, created_at

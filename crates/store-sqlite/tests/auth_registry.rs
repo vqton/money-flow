@@ -134,3 +134,30 @@ fn deactivated_user_cannot_resolve_session() {
             .is_active
     );
 }
+
+#[test]
+fn layer1_system_master_data_seeded_and_immutable() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let db_path = dir.path().join("registry.db");
+    let reg = RegistryStore::open(&db_path, &SqliteConfig::default()).expect("open registry");
+
+    let all = reg.list_system_master_data(None).expect("list all");
+    assert!(
+        all.len() >= 40,
+        "expected >= 40 Layer 1 items, got {}",
+        all.len()
+    );
+
+    let uoms = reg.list_system_master_data(Some("UOM")).expect("list uom");
+    assert!(uoms.iter().any(|r| r.2 == "CAI" && r.3 == "Cái"));
+
+    // Idempotent re-open must not duplicate
+    drop(reg);
+    let reg2 = RegistryStore::open(&db_path, &SqliteConfig::default()).expect("re-open");
+    assert_eq!(
+        reg2.list_system_master_data(None)
+            .expect("list all 2")
+            .len(),
+        all.len()
+    );
+}
