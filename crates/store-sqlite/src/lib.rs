@@ -18,6 +18,7 @@ pub mod migrate;
 pub mod pool;
 pub mod pool_repos;
 pub mod registry;
+pub mod regulatory_repo;
 pub mod setup_reports_repo;
 pub mod sync;
 pub mod tax_pay_repo;

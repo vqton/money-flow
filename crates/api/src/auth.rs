@@ -138,6 +138,21 @@ pub trait AuthBackend: Send + Sync {
         Err(ApiError::forbidden("not implemented"))
     }
 
+    /// Lists Layer 2 legal instruments.
+    fn list_legal_instruments(&self) -> Result<Vec<LegalInstrumentDto>, ApiError> {
+        Ok(Vec::new())
+    }
+
+    /// Lists Layer 2 regulatory datasets.
+    fn list_regulatory_datasets(&self) -> Result<Vec<RegulatoryDatasetDto>, ApiError> {
+        Ok(Vec::new())
+    }
+
+    /// Lists Layer 2 COA template rows for a dataset.
+    fn list_dataset_coa(&self, _dataset_id: &str) -> Result<Vec<RegulatoryCoaDto>, ApiError> {
+        Ok(Vec::new())
+    }
+
     /// Lists Layer 1 built-in system master data (read-only).
     fn list_system_master_data(
         &self,
@@ -438,6 +453,72 @@ pub async fn company_health(
 ) -> Result<Json<DbHealthResponse>, ApiError> {
     let out = auth.company_db_health(id.trim())?;
     Ok(Json(out))
+}
+
+/// Layer 2 legal instrument DTO.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LegalInstrumentDto {
+    pub id: String,
+    pub doc_number: String,
+    pub title_vi: String,
+    pub issuing_authority: String,
+    pub effective_date: String,
+    pub expiry_date: Option<String>,
+    pub status: String,
+    pub source_url: String,
+}
+
+/// Layer 2 regulatory dataset DTO.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RegulatoryDatasetDto {
+    pub id: String,
+    pub code: String,
+    pub version: String,
+    pub regime_code: String,
+    pub title_vi: String,
+    pub effective_from: String,
+    pub effective_to: Option<String>,
+    pub status: String,
+    pub checksum: String,
+    pub legal_instrument_id: String,
+}
+
+/// Layer 2 COA template row DTO.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RegulatoryCoaDto {
+    pub account_code: String,
+    pub name_vi: String,
+    pub level: i64,
+    pub parent_code: Option<String>,
+    pub normal_balance: String,
+}
+
+/// `GET /api/v1/regulatory/instruments` handler.
+pub async fn list_legal_instruments(
+    State(auth): State<Arc<dyn AuthBackend>>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<LegalInstrumentDto>>, ApiError> {
+    let _session = extract_bearer_session(&headers, auth.as_ref())?;
+    Ok(Json(auth.list_legal_instruments()?))
+}
+
+/// `GET /api/v1/regulatory/datasets` handler.
+pub async fn list_regulatory_datasets(
+    State(auth): State<Arc<dyn AuthBackend>>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<RegulatoryDatasetDto>>, ApiError> {
+    let _session = extract_bearer_session(&headers, auth.as_ref())?;
+    Ok(Json(auth.list_regulatory_datasets()?))
+}
+
+/// `GET /api/v1/regulatory/datasets/{id}/coa` handler.
+pub async fn list_dataset_coa(
+    State(auth): State<Arc<dyn AuthBackend>>,
+    headers: HeaderMap,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<Json<Vec<RegulatoryCoaDto>>, ApiError> {
+    let _session = extract_bearer_session(&headers, auth.as_ref())?;
+    Ok(Json(auth.list_dataset_coa(id.trim())?))
 }
 
 /// Query parameters for `GET /api/v1/system/master-data`.

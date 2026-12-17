@@ -94,6 +94,18 @@ pub fn router_with_auth(auth: Arc<dyn AuthBackend>) -> Router {
             get(auth::company_health),
         )
         .route(
+            "/api/v1/regulatory/instruments",
+            get(auth::list_legal_instruments),
+        )
+        .route(
+            "/api/v1/regulatory/datasets",
+            get(auth::list_regulatory_datasets),
+        )
+        .route(
+            "/api/v1/regulatory/datasets/{id}/coa",
+            get(auth::list_dataset_coa),
+        )
+        .route(
             "/api/v1/admin/users/{id}",
             axum::routing::patch(auth::update_user),
         )

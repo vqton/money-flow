@@ -4,6 +4,7 @@
   import PeriodControl from './admin/PeriodControl.svelte';
   import AuditLogView from './admin/AuditLogView.svelte';
   import SystemMasterDataView from './admin/SystemMasterDataView.svelte';
+  import RegulatoryCatalogView from './admin/RegulatoryCatalogView.svelte';
 
   interface Props {
     token: string | null;
@@ -13,7 +14,7 @@
   }
   let { token, companyId, onStatus, onError }: Props = $props();
 
-  type AdminTab = 'companies' | 'users' | 'periods' | 'audit' | 'system';
+  type AdminTab = 'companies' | 'users' | 'periods' | 'audit' | 'system' | 'regulatory';
   let activeTab = $state<AdminTab>('companies');
 </script>
 
@@ -54,6 +55,12 @@
     >
       5. Danh mục Hệ thống (Layer 1)
     </button>
+    <button
+      onclick={() => (activeTab = 'regulatory')}
+      class="px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer {activeTab === 'regulatory' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}"
+    >
+      6. Pháp lý (Layer 2)
+    </button>
   </div>
 
   {#if activeTab === 'companies'}
@@ -64,7 +71,9 @@
     <PeriodControl {token} {companyId} {onStatus} {onError} />
   {:else if activeTab === 'audit'}
     <AuditLogView {token} {companyId} {onError} />
-  {:else}
+  {:else if activeTab === 'system'}
     <SystemMasterDataView {token} {onError} />
+  {:else}
+    <RegulatoryCatalogView {token} {onError} />
   {/if}
 </section>

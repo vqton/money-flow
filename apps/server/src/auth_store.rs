@@ -242,6 +242,54 @@ impl AuthBackend for RegistryAuthBackend {
         let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
         reg.register_company(id, id, name, &format!("{id}.db"))
             .map_err(|e| ApiError::from(app::AppError::Conflict(e.to_string())))?;
+        drop(reg);
+
+        if let Some(dir) = &self.client_db_dir {
+            let cfg = store_sqlite::connection::SqliteConfig::default();
+            if let Ok(pool) = store_sqlite::pool::ClientPool::new(dir, 4, cfg) {
+                let repo = store_sqlite::master_data_repo::SqliteMasterDataRepo::new(
+                    std::sync::Arc::new(pool),
+                    std::sync::Arc::new(crate::SystemClock),
+                );
+                const BASE_COA: &[(&str, &str)] = &[
+                    ("1111", "Tiền Việt Nam"),
+                    ("1112", "Ngoại tệ"),
+                    ("1121", "Tiền gửi ngân hàng VND"),
+                    ("1122", "Tiền gửi ngân hàng ngoại tệ"),
+                    ("131", "Phải thu của khách hàng"),
+                    ("1331", "Thuế GTGT được khấu trừ của hàng hóa, dịch vụ"),
+                    ("141", "Tạm ứng"),
+                    ("152", "Nguyên liệu, vật liệu"),
+                    ("156", "Hàng hóa"),
+                    ("211", "Tài sản cố định hữu hình"),
+                    ("214", "Hao mòn tài sản cố định"),
+                    ("242", "Chi phí trả trước"),
+                    ("331", "Phải trả cho người bán"),
+                    ("3331", "Thuế GTGT phải nộp"),
+                    ("3334", "Thuế thu nhập doanh nghiệp"),
+                    ("334", "Phải trả người lao động"),
+                    ("338", "Phải trả, phải nộp khác"),
+                    ("341", "Vay và nợ thuê tài chính"),
+                    ("4111", "Vốn góp của chủ sở hữu"),
+                    ("4211", "Lợi nhuận sau thuế chưa phân phối năm trước"),
+                    ("4212", "Lợi nhuận sau thuế chưa phân phối năm nay"),
+                    ("5111", "Doanh thu bán hàng hóa"),
+                    ("515", "Doanh thu hoạt động tài chính"),
+                    ("632", "Giá vốn hàng bán"),
+                    ("635", "Chi phí tài chính"),
+                    ("641", "Chi phí bán hàng"),
+                    ("642", "Chi phí quản lý doanh nghiệp"),
+                    ("711", "Thu nhập khác"),
+                    ("811", "Chi phí khác"),
+                    ("8211", "Chi phí thuế TNDN hiện hành"),
+                    ("911", "Xác định kết quả kinh doanh"),
+                ];
+                for (code, acc_name) in BASE_COA {
+                    let _ = repo.upsert_coa(id, code, acc_name);
+                }
+            }
+        }
+
         Ok(api::auth::AdminCompanyDto {
             id: id.to_owned(),
             name: name.to_owned(),
@@ -320,6 +368,65 @@ impl AuthBackend for RegistryAuthBackend {
             wal_size_bytes: report.wal_size_bytes,
             schema_version: report.schema_version,
         })
+    }
+
+    fn list_legal_instruments(&self) -> Result<Vec<api::auth::LegalInstrumentDto>, ApiError> {
+        let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
+        let rows = store_sqlite::regulatory_repo::list_legal_instruments(reg.conn())
+            .map_err(|_| ApiError::internal())?;
+        Ok(rows
+            .into_iter()
+            .map(|r| api::auth::LegalInstrumentDto {
+                id: r.id,
+                doc_number: r.doc_number,
+                title_vi: r.title_vi,
+                issuing_authority: r.issuing_authority,
+                effective_date: r.effective_date,
+                expiry_date: r.expiry_date,
+                status: r.status,
+                source_url: r.source_url,
+            })
+            .collect())
+    }
+
+    fn list_regulatory_datasets(&self) -> Result<Vec<api::auth::RegulatoryDatasetDto>, ApiError> {
+        let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
+        let rows = store_sqlite::regulatory_repo::list_regulatory_datasets(reg.conn())
+            .map_err(|_| ApiError::internal())?;
+        Ok(rows
+            .into_iter()
+            .map(|r| api::auth::RegulatoryDatasetDto {
+                id: r.id,
+                code: r.code,
+                version: r.version,
+                regime_code: r.regime_code,
+                title_vi: r.title_vi,
+                effective_from: r.effective_from,
+                effective_to: r.effective_to,
+                status: r.status,
+                checksum: r.checksum,
+                legal_instrument_id: r.legal_instrument_id,
+            })
+            .collect())
+    }
+
+    fn list_dataset_coa(
+        &self,
+        dataset_id: &str,
+    ) -> Result<Vec<api::auth::RegulatoryCoaDto>, ApiError> {
+        let reg = self.registry.lock().map_err(|_| ApiError::internal())?;
+        let rows = store_sqlite::regulatory_repo::list_dataset_coa(reg.conn(), dataset_id)
+            .map_err(|_| ApiError::internal())?;
+        Ok(rows
+            .into_iter()
+            .map(|r| api::auth::RegulatoryCoaDto {
+                account_code: r.account_code,
+                name_vi: r.name_vi,
+                level: r.level,
+                parent_code: r.parent_code,
+                normal_balance: r.normal_balance,
+            })
+            .collect())
     }
 
     fn list_system_master_data(

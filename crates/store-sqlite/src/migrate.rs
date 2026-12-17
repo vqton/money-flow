@@ -46,6 +46,11 @@ pub const REGISTRY_MIGRATIONS: &[Migration] = &[
         name: "0005_system_master_data",
         sql: include_str!("../../../migrations/registry/0005_system_master_data.sql"),
     },
+    Migration {
+        version: 6,
+        name: "0006_layer2_regulatory",
+        sql: include_str!("../../../migrations/registry/0006_layer2_regulatory.sql"),
+    },
 ];
 
 static CLIENT_MIGRATIONS_DIR: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../migrations/client");

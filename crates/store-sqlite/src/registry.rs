@@ -81,6 +81,12 @@ impl RegistryStore {
         Ok(Self { conn })
     }
 
+    /// Returns a shared reference to the underlying `registry.db` connection.
+    #[must_use]
+    pub fn conn(&self) -> &Connection {
+        &self.conn
+    }
+
     /// Registers a new tenant company in `registry.db`.
     pub fn register_company(
         &self,
