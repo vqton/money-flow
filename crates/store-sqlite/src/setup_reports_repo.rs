@@ -4,8 +4,8 @@ use std::str::FromStr;
 
 use app::AppError;
 use app::setup_reports::{
-    AccountingRegime, B01DnSummary, B02DnSummary, B03DnSummary, CompanySettings, SetupReportsRepo,
-    VatMethod,
+    AccountingRegime, B01DnSummary, B02DnSummary, B03DnSummary, CompanySettings,
+    OpeningBalancesState, SetupReportsRepo, VatMethod,
 };
 use domain::ids::CompanyId;
 use domain::inv::CostingMethod;
@@ -138,6 +138,65 @@ impl SetupReportsRepo for SqliteSetupReportsRepo<'_> {
             director_name: row.6,
             chief_accountant_name: row.7,
             allow_negative_inventory: row.8,
+        })
+    }
+
+    fn get_opening_balances(
+        &self,
+        company_id: CompanyId,
+    ) -> Result<OpeningBalancesState, AppError> {
+        let cid = company_id.to_string();
+        let is_locked: bool = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM vouchers WHERE company_id = ?1 AND status = 'POSTED')",
+                params![cid],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(|e| AppError::Storage(e.to_string()))?
+            != 0;
+
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT account_code, debit, credit, cutover_date
+                 FROM opening_balances
+                 WHERE company_id = ?1
+                 ORDER BY account_code ASC",
+            )
+            .map_err(|e| AppError::Storage(e.to_string()))?;
+
+        let mut cutover_date = String::new();
+        let mut lines = Vec::new();
+        let rows = stmt
+            .query_map(params![cid], |r| {
+                let account_code: String = r.get(0)?;
+                let d_str: String = r.get(1)?;
+                let c_str: String = r.get(2)?;
+                let cd: String = r.get(3)?;
+                Ok((account_code, d_str, c_str, cd))
+            })
+            .map_err(|e| AppError::Storage(e.to_string()))?;
+
+        for row in rows {
+            let (account_code, d_str, c_str, cd) =
+                row.map_err(|e| AppError::Storage(e.to_string()))?;
+            if cutover_date.is_empty() {
+                cutover_date = cd;
+            }
+            let debit = Money::from_decimal(Decimal::from_str(&d_str).unwrap_or(Decimal::ZERO));
+            let credit = Money::from_decimal(Decimal::from_str(&c_str).unwrap_or(Decimal::ZERO));
+            lines.push(OpeningBalanceLine {
+                account_code,
+                debit,
+                credit,
+            });
+        }
+
+        Ok(OpeningBalancesState {
+            cutover_date,
+            is_locked,
+            lines,
         })
     }
 

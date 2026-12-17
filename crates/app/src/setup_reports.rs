@@ -56,9 +56,18 @@ pub struct B03DnSummary {
     pub closing_cash: Money,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpeningBalancesState {
+    pub cutover_date: String,
+    pub is_locked: bool,
+    pub lines: Vec<OpeningBalanceLine>,
+}
+
 pub trait SetupReportsRepo {
     fn upsert_settings(&self, settings: &CompanySettings) -> Result<CompanySettings, AppError>;
     fn get_settings(&self, company_id: CompanyId) -> Result<CompanySettings, AppError>;
+    fn get_opening_balances(&self, company_id: CompanyId)
+    -> Result<OpeningBalancesState, AppError>;
     fn save_opening_balances(
         &self,
         company_id: CompanyId,
@@ -156,5 +165,12 @@ impl<'a, R: SetupReportsRepo, A: AuditSink> SetupReportsService<'a, R, A> {
             opening_cash: s.opening_cash,
             closing_cash: Money::from_decimal(closing),
         })
+    }
+
+    pub fn get_opening_balances(
+        &self,
+        company_id: CompanyId,
+    ) -> Result<OpeningBalancesState, AppError> {
+        self.repo.get_opening_balances(company_id)
     }
 }

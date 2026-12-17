@@ -93,7 +93,7 @@ impl From<CompanySettings> for CompanySettingsDto {
     }
 }
 
-#[derive(Debug, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct OpeningBalanceLineDto {
     pub account_code: String,
     pub debit: String,
@@ -176,7 +176,7 @@ where
         )
         .route(
             "/api/v1/companies/{id}/opening-balances",
-            post(import_opening_balances::<R, A>),
+            post(import_opening_balances::<R, A>).get(get_opening_balances::<R, A>),
         )
         .route(
             "/api/v1/companies/{id}/reports/b01-dn",
@@ -344,4 +344,42 @@ where
         audit: state.audit.as_ref(),
     };
     Ok(Json(svc.b03_dn(company_id)?.into()))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OpeningBalancesStateDto {
+    pub cutover_date: String,
+    pub is_locked: bool,
+    pub lines: Vec<OpeningBalanceLineDto>,
+}
+
+async fn get_opening_balances<R, A>(
+    State(state): State<SetupReportsState<R, A>>,
+    headers: HeaderMap,
+    Path(company_id): Path<CompanyId>,
+) -> Result<Json<OpeningBalancesStateDto>, ApiError>
+where
+    R: SetupReportsRepo + Send + Sync + 'static,
+    A: AuditSink + Send + Sync + 'static,
+{
+    let session = extract_bearer_session(&headers, state.auth.as_ref())?;
+    let _ = resolve_company_actor(state.auth.as_ref(), &session, company_id)?;
+    let svc = SetupReportsService {
+        repo: state.repo.as_ref(),
+        audit: state.audit.as_ref(),
+    };
+    let st = svc.get_opening_balances(company_id)?;
+    Ok(Json(OpeningBalancesStateDto {
+        cutover_date: st.cutover_date,
+        is_locked: st.is_locked,
+        lines: st
+            .lines
+            .into_iter()
+            .map(|l| OpeningBalanceLineDto {
+                account_code: l.account_code,
+                debit: l.debit.as_decimal().to_string(),
+                credit: l.credit.as_decimal().to_string(),
+            })
+            .collect(),
+    }))
 }

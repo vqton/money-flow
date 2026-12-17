@@ -522,4 +522,15 @@ async fn server_http_smoke_end_to_end() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert!(b03["closing_cash"].as_str().is_some());
+
+    let (status, ob) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/companies/{cid_str}/opening-balances"),
+        Some(&maker_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ob["is_locked"], true);
 }

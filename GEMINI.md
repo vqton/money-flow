@@ -7,6 +7,7 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
 - **Toolchain Path:** Rust binaries reside in `D:\rust\cargo\bin`. If `cargo` is missing from the subshell `PATH`, prefix commands with `$env:PATH = "D:\rust\cargo\bin;$env:PATH"`.
 - **Code Inspection:** Use `read_file` with explicit `StartLine`/`EndLine` ranges for targeted reads, and `codegraph_explore` (with `projectPath: "d:/money-flow"`) when `.codegraph/` is present. Always run `codegraph sync` after completing tasks.
 - **Windows Test Lock:** If `target\debug\server.exe` is running, `cargo test -p server` fails with `os error 5`; stop `server.exe` first or run `cargo test -p store-sqlite -p api`.
+- **Worktree Frontend Deps:** In a new git worktree, junction `node_modules` (`cmd /c mklink /J .worktrees\<name>\frontend\node_modules D:\money-flow\frontend\node_modules`) before running `npm test`.
 
 ## 2. Workflow & Execution Rules
 - **Plan Gate:** Never implement code changes without an approved `/plan`.

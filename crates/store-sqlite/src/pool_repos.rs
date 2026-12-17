@@ -495,6 +495,16 @@ impl app::setup_reports::SetupReportsRepo for PoolModuleRepo {
         })
     }
 
+    fn get_opening_balances(
+        &self,
+        company_id: CompanyId,
+    ) -> Result<app::setup_reports::OpeningBalancesState, AppError> {
+        self.read(company_id, |c| {
+            crate::setup_reports_repo::SqliteSetupReportsRepo { conn: c }
+                .get_opening_balances(company_id)
+        })
+    }
+
     fn save_opening_balances(
         &self,
         company_id: CompanyId,
