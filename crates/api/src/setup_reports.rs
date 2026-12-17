@@ -2,7 +2,7 @@
 
 use app::ports::AuditSink;
 use app::setup_reports::{
-    AccountingRegime, B01DnSummary, B02DnSummary, CompanySettings, SetupReportsRepo,
+    AccountingRegime, B01DnSummary, B02DnSummary, B03DnSummary, CompanySettings, SetupReportsRepo,
     SetupReportsService, VatMethod,
 };
 use axum::extract::{Path, State};
@@ -143,6 +143,27 @@ impl From<B02DnSummary> for B02DnDto {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct B03DnDto {
+    pub operating_inflow: String,
+    pub operating_outflow: String,
+    pub net_cash_flow: String,
+    pub opening_cash: String,
+    pub closing_cash: String,
+}
+
+impl From<B03DnSummary> for B03DnDto {
+    fn from(s: B03DnSummary) -> Self {
+        Self {
+            operating_inflow: s.operating_inflow.as_decimal().to_string(),
+            operating_outflow: s.operating_outflow.as_decimal().to_string(),
+            net_cash_flow: s.net_cash_flow.as_decimal().to_string(),
+            opening_cash: s.opening_cash.as_decimal().to_string(),
+            closing_cash: s.closing_cash.as_decimal().to_string(),
+        }
+    }
+}
+
 pub fn setup_reports_router<R, A>(state: SetupReportsState<R, A>) -> Router
 where
     R: SetupReportsRepo + Send + Sync + 'static,
@@ -164,6 +185,10 @@ where
         .route(
             "/api/v1/companies/{id}/reports/b02-dn",
             get(get_b02_dn::<R, A>),
+        )
+        .route(
+            "/api/v1/companies/{id}/reports/b03-dn",
+            get(get_b03_dn::<R, A>),
         )
         .with_state(state)
 }
@@ -301,4 +326,22 @@ where
         audit: state.audit.as_ref(),
     };
     Ok(Json(svc.b02_dn(company_id)?.into()))
+}
+
+async fn get_b03_dn<R, A>(
+    State(state): State<SetupReportsState<R, A>>,
+    headers: HeaderMap,
+    Path(company_id): Path<CompanyId>,
+) -> Result<Json<B03DnDto>, ApiError>
+where
+    R: SetupReportsRepo + Send + Sync + 'static,
+    A: AuditSink + Send + Sync + 'static,
+{
+    let session = extract_bearer_session(&headers, state.auth.as_ref())?;
+    let _ = resolve_company_actor(state.auth.as_ref(), &session, company_id)?;
+    let svc = SetupReportsService {
+        repo: state.repo.as_ref(),
+        audit: state.audit.as_ref(),
+    };
+    Ok(Json(svc.b03_dn(company_id)?.into()))
 }

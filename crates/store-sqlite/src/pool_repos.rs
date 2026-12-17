@@ -526,4 +526,13 @@ impl app::setup_reports::SetupReportsRepo for PoolModuleRepo {
             crate::setup_reports_repo::SqliteSetupReportsRepo { conn: c }.read_b02_dn(company_id)
         })
     }
+
+    fn read_b03_dn(
+        &self,
+        company_id: CompanyId,
+    ) -> Result<app::setup_reports::B03DnSummary, AppError> {
+        self.read(company_id, |c| {
+            crate::setup_reports_repo::SqliteSetupReportsRepo { conn: c }.read_b03_dn(company_id)
+        })
+    }
 }

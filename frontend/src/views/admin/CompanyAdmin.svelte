@@ -18,6 +18,42 @@
   let newId = $state('');
   let newName = $state('');
   let lookingUp = $state(false);
+  let opsCompanyId = $state('');
+  let opsMsg = $state('');
+
+  async function backupCompany() {
+    if (!opsCompanyId.trim()) return;
+    opsMsg = 'Đang sao lưu...';
+    try {
+      const res = await apiRequest<{ sha256: string; backup_path: string }>(
+        `/api/v1/admin/companies/${encodeURIComponent(opsCompanyId.trim())}/backup`,
+        { method: 'POST', token },
+      );
+      opsMsg = `Sao lưu thành công (${res.sha256.slice(0, 12)}…) → ${res.backup_path}`;
+    } catch (e) {
+      onError(e instanceof ApiClientError ? `${e.body.code}: ${e.body.message}` : 'Không thể sao lưu DB');
+      opsMsg = '';
+    }
+  }
+
+  async function checkHealth() {
+    if (!opsCompanyId.trim()) return;
+    opsMsg = 'Đang kiểm tra...';
+    try {
+      const res = await apiRequest<{
+        integrity_ok: boolean;
+        db_size_bytes: number;
+        wal_size_bytes: number;
+        schema_version: number;
+      }>(`/api/v1/admin/companies/${encodeURIComponent(opsCompanyId.trim())}/health`, {
+        token,
+      });
+      opsMsg = `DB ${res.integrity_ok ? 'OK' : 'LỖI'} · Schema v${res.schema_version} · ${(res.db_size_bytes / 1024).toFixed(1)} KB (WAL ${(res.wal_size_bytes / 1024).toFixed(1)} KB)`;
+    } catch (e) {
+      onError(e instanceof ApiClientError ? `${e.body.code}: ${e.body.message}` : 'Không thể kiểm tra DB');
+      opsMsg = '';
+    }
+  }
 
   async function lookupTaxCode() {
     const mst = newId.trim();
@@ -92,4 +128,21 @@
     ]}
     rows={rows as unknown as Record<string, unknown>[]}
   />
+  <div class="erp-card flex flex-wrap items-center gap-2">
+    <select class="erp-input w-56" bind:value={opsCompanyId}>
+      <option value="">-- Chọn MST vận hành DB --</option>
+      {#each rows as r}
+        <option value={r.id}>{r.id} — {r.name}</option>
+      {/each}
+    </select>
+    <button onclick={checkHealth} disabled={!opsCompanyId} class="erp-btn-secondary text-xs">
+      Kiểm tra sức khỏe DB
+    </button>
+    <button onclick={backupCompany} disabled={!opsCompanyId} class="erp-btn-primary text-xs">
+      Sao lưu DB (VACUUM INTO)
+    </button>
+    {#if opsMsg}
+      <span class="text-xs text-slate-600">{opsMsg}</span>
+    {/if}
+  </div>
 </div>

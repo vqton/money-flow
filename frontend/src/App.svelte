@@ -319,12 +319,19 @@
         </select>
       {/if}
     </div>
-    <span style="font-weight: 600; color: {online ? '#15803d' : '#b45309'};">
-      {online ? 'ONLINE' : 'OFFLINE'}
-      {#if storagePersisted !== null}
-        ({storagePersisted ? 'PERSISTED' : 'EPHEMERAL'})
+    <div class="flex items-center gap-3">
+      {#if companyId}
+        <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-mono">
+          DB: {companyId}.db · WAL
+        </span>
       {/if}
-    </span>
+      <span style="font-weight: 600; color: {online ? '#15803d' : '#b45309'};">
+        {online ? 'ONLINE' : 'OFFLINE'}
+        {#if storagePersisted !== null}
+          ({storagePersisted ? 'PERSISTED' : 'EPHEMERAL'})
+        {/if}
+      </span>
+    </div>
   </header>
 
   {#if storageWarning}

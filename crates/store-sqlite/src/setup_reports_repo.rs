@@ -1,8 +1,11 @@
 //! SQLite repository for company settings, opening balances, and `B 01-DN` / `B 02-DN` reports.
 
+use std::str::FromStr;
+
 use app::AppError;
 use app::setup_reports::{
-    AccountingRegime, B01DnSummary, B02DnSummary, CompanySettings, SetupReportsRepo, VatMethod,
+    AccountingRegime, B01DnSummary, B02DnSummary, B03DnSummary, CompanySettings, SetupReportsRepo,
+    VatMethod,
 };
 use domain::ids::CompanyId;
 use domain::inv::CostingMethod;
@@ -219,6 +222,75 @@ impl SetupReportsRepo for SqliteSetupReportsRepo<'_> {
             total_revenue: Money::from_decimal(Decimal::ZERO),
             total_expense: Money::from_decimal(Decimal::ZERO),
             net_profit: Money::from_decimal(Decimal::ZERO),
+        })
+    }
+
+    fn read_b03_dn(&self, company_id: CompanyId) -> Result<B03DnSummary, AppError> {
+        let cid = company_id.to_string();
+        let conn = self.conn;
+
+        let mut stmt = conn
+            .prepare(
+                "SELECT vl.debit, vl.credit
+                 FROM voucher_lines vl
+                 JOIN vouchers v ON v.id = vl.voucher_id
+                 WHERE v.company_id = ?1
+                   AND v.status = 'POSTED'
+                   AND (vl.account_code LIKE '111%' OR vl.account_code LIKE '112%')",
+            )
+            .map_err(|e| AppError::Storage(e.to_string()))?;
+
+        let mut inflow = Decimal::ZERO;
+        let mut outflow = Decimal::ZERO;
+        let rows = stmt
+            .query_map(params![cid], |r| {
+                let d: String = r.get(0)?;
+                let c: String = r.get(1)?;
+                Ok((d, c))
+            })
+            .map_err(|e| AppError::Storage(e.to_string()))?;
+
+        for row in rows {
+            let (d_str, c_str) = row.map_err(|e| AppError::Storage(e.to_string()))?;
+            let d = Decimal::from_str(&d_str).unwrap_or(Decimal::ZERO);
+            let c = Decimal::from_str(&c_str).unwrap_or(Decimal::ZERO);
+            inflow += d;
+            outflow += c;
+        }
+
+        let mut ob_stmt = conn
+            .prepare(
+                "SELECT debit, credit
+                 FROM opening_balances
+                 WHERE company_id = ?1
+                   AND (account_code LIKE '111%' OR account_code LIKE '112%')",
+            )
+            .map_err(|e| AppError::Storage(e.to_string()))?;
+
+        let mut opening = Decimal::ZERO;
+        let ob_rows = ob_stmt
+            .query_map(params![cid], |r| {
+                let d: String = r.get(0)?;
+                let c: String = r.get(1)?;
+                Ok((d, c))
+            })
+            .map_err(|e| AppError::Storage(e.to_string()))?;
+
+        for row in ob_rows {
+            let (d_str, c_str) = row.map_err(|e| AppError::Storage(e.to_string()))?;
+            let d = Decimal::from_str(&d_str).unwrap_or(Decimal::ZERO);
+            let c = Decimal::from_str(&c_str).unwrap_or(Decimal::ZERO);
+            opening += d - c;
+        }
+
+        let net = inflow - outflow;
+        let closing = opening + net;
+        Ok(B03DnSummary {
+            operating_inflow: Money::from_decimal(inflow),
+            operating_outflow: Money::from_decimal(outflow),
+            net_cash_flow: Money::from_decimal(net),
+            opening_cash: Money::from_decimal(opening),
+            closing_cash: Money::from_decimal(closing),
         })
     }
 }

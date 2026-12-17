@@ -21,9 +21,18 @@
   }
 
   let period = $state('2026-12');
+  interface B03DnDto {
+    operating_inflow: string;
+    operating_outflow: string;
+    net_cash_flow: string;
+    opening_cash: string;
+    closing_cash: string;
+  }
+
   let reportType = $state<'b01' | 'b02' | 'b03' | 'tb'>('b01');
   let b01 = $state<B01DnDto | null>(null);
   let b02 = $state<B02DnDto | null>(null);
+  let b03 = $state<B03DnDto | null>(null);
   let tbRows = $state<TrialBalanceRow[]>([]);
 
   async function load() {
@@ -32,13 +41,15 @@
       const [yStr, mStr] = period.split('-');
       const year = Number(yStr) || 2026;
       const month = Number(mStr) || 12;
-      const [r1, r2, tb] = await Promise.all([
+      const [r1, r2, r3, tb] = await Promise.all([
         apiRequest<B01DnDto>(`/api/v1/companies/${companyId}/reports/b01-dn?period=${encodeURIComponent(period)}`, { token, companyId }),
         apiRequest<B02DnDto>(`/api/v1/companies/${companyId}/reports/b02-dn?period=${encodeURIComponent(period)}`, { token, companyId }),
+        apiRequest<B03DnDto>(`/api/v1/companies/${companyId}/reports/b03-dn?period=${encodeURIComponent(period)}`, { token, companyId }),
         apiRequest<TrialBalanceRow[]>(`/api/v1/companies/${companyId}/trial-balance?year=${year}&month=${month}`, { token, companyId }).catch(() => []),
       ]);
       b01 = r1;
       b02 = r2;
+      b03 = r3;
       tbRows = tb;
     } catch (e) {
       onError(e instanceof ApiClientError ? `${e.body.code}: ${e.body.message}` : 'Failed to load reports');

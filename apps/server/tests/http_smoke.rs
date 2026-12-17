@@ -511,4 +511,15 @@ async fn server_http_smoke_end_to_end() {
     assert_eq!(health["company_id"], cid_str);
     assert_eq!(health["integrity_ok"], true);
     assert!(health["schema_version"].as_i64().unwrap_or(0) >= 1);
+
+    let (status, b03) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/companies/{cid_str}/reports/b03-dn"),
+        Some(&maker_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(b03["closing_cash"].as_str().is_some());
 }

@@ -47,6 +47,15 @@ pub struct B02DnSummary {
     pub net_profit: Money,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct B03DnSummary {
+    pub operating_inflow: Money,
+    pub operating_outflow: Money,
+    pub net_cash_flow: Money,
+    pub opening_cash: Money,
+    pub closing_cash: Money,
+}
+
 pub trait SetupReportsRepo {
     fn upsert_settings(&self, settings: &CompanySettings) -> Result<CompanySettings, AppError>;
     fn get_settings(&self, company_id: CompanyId) -> Result<CompanySettings, AppError>;
@@ -58,6 +67,7 @@ pub trait SetupReportsRepo {
     ) -> Result<(), AppError>;
     fn read_b01_dn(&self, company_id: CompanyId) -> Result<B01DnSummary, AppError>;
     fn read_b02_dn(&self, company_id: CompanyId) -> Result<B02DnSummary, AppError>;
+    fn read_b03_dn(&self, company_id: CompanyId) -> Result<B03DnSummary, AppError>;
 }
 
 pub struct SetupReportsService<'a, R: SetupReportsRepo, A: AuditSink> {
@@ -132,6 +142,19 @@ impl<'a, R: SetupReportsRepo, A: AuditSink> SetupReportsService<'a, R, A> {
             total_revenue: s.total_revenue,
             total_expense: s.total_expense,
             net_profit: Money::from_decimal(net),
+        })
+    }
+
+    pub fn b03_dn(&self, company_id: CompanyId) -> Result<B03DnSummary, AppError> {
+        let s = self.repo.read_b03_dn(company_id)?;
+        let net = s.operating_inflow.as_decimal() - s.operating_outflow.as_decimal();
+        let closing = s.opening_cash.as_decimal() + net;
+        Ok(B03DnSummary {
+            operating_inflow: s.operating_inflow,
+            operating_outflow: s.operating_outflow,
+            net_cash_flow: Money::from_decimal(net),
+            opening_cash: s.opening_cash,
+            closing_cash: Money::from_decimal(closing),
         })
     }
 }
