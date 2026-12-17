@@ -20,6 +20,7 @@ impl MasterDataBackend for MasterDataAdapter {
             "bank_accounts" => self.0.list_bank_accounts(company_id),
             "assets" => self.0.list_assets(company_id),
             "currencies" => self.0.list_currencies(company_id),
+            "uoms" => self.0.list_uoms(company_id),
             other => {
                 return Err(ApiError::from(app::AppError::Validation(format!(
                     "unknown master-data kind '{other}'"
@@ -56,6 +57,7 @@ impl MasterDataBackend for MasterDataAdapter {
             "bank_accounts" => self.0.upsert_bank_account(company_id, code, name, details),
             "assets" => self.0.upsert_asset(company_id, code, name, details),
             "currencies" => self.0.upsert_currency(company_id, code, name, details),
+            "uoms" => self.0.upsert_uom(company_id, code, name, details),
             other => {
                 return Err(ApiError::from(app::AppError::Validation(format!(
                     "unknown master-data kind '{other}'"

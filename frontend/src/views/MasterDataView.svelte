@@ -2,7 +2,7 @@
   import { apiRequest, ApiClientError } from '../api/client';
   import DataGrid from '../components/DataGrid.svelte';
   import EntryForm from '../components/EntryForm.svelte';
-  import { Users, Truck, UserCheck, Package, BookOpen, Landmark, Building, Coins, Percent, ArrowLeft } from 'lucide-svelte';
+  import { Users, Truck, UserCheck, Package, BookOpen, Landmark, Building, Coins, Percent, Ruler, ArrowLeft } from 'lucide-svelte';
 
   interface Props {
     token: string | null;
@@ -17,7 +17,7 @@
     details?: Record<string, unknown>;
   }
 
-  type Category = 'customers' | 'vendors' | 'employees' | 'items' | 'coa' | 'bank_accounts' | 'assets' | 'currencies' | 'tax';
+  type Category = 'customers' | 'vendors' | 'employees' | 'items' | 'coa' | 'bank_accounts' | 'assets' | 'currencies' | 'tax' | 'uoms';
 
   let viewMode = $state<'hub' | 'detail'>('hub');
   let subTab = $state<Category>('customers');
@@ -50,6 +50,7 @@
     { id: 'assets', title: '7. Tài sản & Chi phí', desc: 'TSCĐ (211), CCDC (242), Đối tượng THCP (154)', icon: Building },
     { id: 'currencies', title: '8. Loại tiền (FX)', desc: 'VND (hạch toán), USD, EUR, Tỷ giá quy đổi', icon: Coins },
     { id: 'tax', title: '9. Biểu thuế (Tax)', desc: 'Thuế GTGT 0/5/8/10/KCT (Luật định)', icon: Percent },
+    { id: 'uoms', title: '10. Đơn vị tính (UOM)', desc: 'Cái, Chiếc, Hộp, Thùng, Kg, Lít, Mét', icon: Ruler },
   ];
 
   const CURRENCY_ROWS: MasterItem[] = [

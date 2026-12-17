@@ -543,6 +543,71 @@ impl SqliteMasterDataRepo {
         })
     }
 
+    /// Lists units of measure (`uoms`) for `company_id`.
+    pub fn list_uoms(&self, company_id: &str) -> Result<Vec<MasterDataItem>, StoreError> {
+        let reader = self.pool.reader(company_id)?;
+        let conn = reader.lock().map_err(|_| StoreError::WriterClosed)?;
+        let mut stmt = conn.prepare(
+            "SELECT code, name_vi, name_en, is_active
+             FROM uoms WHERE company_id = ?1 ORDER BY code ASC",
+        )?;
+        let rows = stmt
+            .query_map(params![company_id], |r| {
+                let code: String = r.get(0)?;
+                let name: String = r.get(1)?;
+                let name_en: Option<String> = r.get(2)?;
+                let active: i64 = r.get(3)?;
+                Ok(MasterDataItem {
+                    code,
+                    name,
+                    is_active: active != 0,
+                    details: serde_json::json!({ "name_en": name_en }),
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    /// Upserts a unit of measure (`uoms`) for `company_id`.
+    pub fn upsert_uom(
+        &self,
+        company_id: &str,
+        code: &str,
+        name: &str,
+        details: &serde_json::Value,
+    ) -> Result<MasterDataItem, StoreError> {
+        let cid = company_id.to_owned();
+        let c = code.trim().to_uppercase();
+        let n = name.trim().to_owned();
+        let name_en = details
+            .get("name_en")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty());
+
+        let writer = self.pool.writer(&cid)?;
+        let res_code = c.clone();
+        let res_name = n.clone();
+        let res_details = serde_json::json!({ "name_en": name_en });
+        writer.write_immediate(move |tx| {
+            tx.execute(
+                "INSERT INTO uoms (company_id, code, name_vi, name_en)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(company_id, code) DO UPDATE SET
+                   name_vi = excluded.name_vi,
+                   name_en = excluded.name_en",
+                params![cid, c, n, name_en],
+            )?;
+            Ok(())
+        })?;
+        Ok(MasterDataItem {
+            code: res_code,
+            name: res_name,
+            is_active: true,
+            details: res_details,
+        })
+    }
+
     /// Sets `is_active` for a master data record.
     pub fn set_active(
         &self,
@@ -565,6 +630,7 @@ impl SqliteMasterDataRepo {
             "currencies" => {
                 "UPDATE currencies SET is_active = ?1 WHERE company_id = ?2 AND code = ?3"
             }
+            "uoms" => "UPDATE uoms SET is_active = ?1 WHERE company_id = ?2 AND code = ?3",
             _ => return Err(StoreError::WriterClosed),
         };
         let writer = self.pool.writer(&cid)?;
