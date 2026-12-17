@@ -144,6 +144,19 @@ impl SetupReportsRepo for SqliteSetupReportsRepo<'_> {
         cutover_date: &str,
         lines: &[OpeningBalanceLine],
     ) -> Result<(), AppError> {
+        let posted_count: i64 = self
+            .conn
+            .query_row(
+                "SELECT COUNT(1) FROM vouchers WHERE company_id = ?1 AND status = 'POSTED'",
+                params![company_id.to_string()],
+                |r| r.get(0),
+            )
+            .map_err(|e| AppError::Storage(e.to_string()))?;
+        if posted_count > 0 {
+            return Err(AppError::Validation(
+                "opening balances are locked after posted vouchers exist".to_owned(),
+            ));
+        }
         for l in lines {
             self.conn
                 .execute(
