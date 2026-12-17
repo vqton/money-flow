@@ -464,4 +464,51 @@ async fn server_http_smoke_end_to_end() {
     assert_eq!(pc_5m_posted["status"], "POSTED");
     assert_eq!(pc_5m_posted["vat_deductible"], false);
     assert_eq!(pc_5m_posted["cit_deductible"], false);
+
+    // Step 2: Period close requires ChiefAccountant (ClientAccountant gets 403 Forbidden).
+    let (status, _body) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/companies/{cid_str}/periods/2027/8/close"),
+        Some(&maker_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Step 2: Admin company backup & DB health (SystemAdmin only).
+    let (status, _) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/admin/companies/{cid_str}/backup"),
+        Some(&maker_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, backup) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/admin/companies/{cid_str}/backup"),
+        Some(&sysadmin_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(backup["company_id"], cid_str);
+    assert!(!backup["sha256"].as_str().unwrap_or("").is_empty());
+
+    let (status, health) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/admin/companies/{cid_str}/health"),
+        Some(&sysadmin_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(health["company_id"], cid_str);
+    assert_eq!(health["integrity_ok"], true);
+    assert!(health["schema_version"].as_i64().unwrap_or(0) >= 1);
 }

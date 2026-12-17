@@ -6,6 +6,7 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
 - **Cargo Execution:** Run all `cargo` commands from the repository root (`cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`).
 - **Toolchain Path:** Rust binaries reside in `D:\rust\cargo\bin`. If `cargo` is missing from the subshell `PATH`, prefix commands with `$env:PATH = "D:\rust\cargo\bin;$env:PATH"`.
 - **Code Inspection:** Use `read_file` with explicit `StartLine`/`EndLine` ranges for targeted reads, and `codegraph_explore` (with `projectPath: "d:/money-flow"`) when `.codegraph/` is present. Always run `codegraph sync` after completing tasks.
+- **Windows Test Lock:** If `target\debug\server.exe` is running, `cargo test -p server` fails with `os error 5`; stop `server.exe` first or run `cargo test -p store-sqlite -p api`.
 
 ## 2. Workflow & Execution Rules
 - **Plan Gate:** Never implement code changes without an approved `/plan`.
@@ -27,6 +28,7 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
 - **Company PK & Address:** `CompanyId` primary key is the Tax Code (`MST`), never a UUID. Vietnamese addresses use two levels (`Province/City` + `Ward/Commune, Street, House No.`).
 - **Simple PKs:** Use `INTEGER PRIMARY KEY AUTOINCREMENT` for internal table primary keys; avoid UUIDs where not required for distributed sync.
 - **Domain Naming:** Name files and modules after their domain/responsibility (e.g., `module_repos.rs`), never roadmap phase numbers (e.g., `p4_p8_*`).
+- **Layer 1 vs Layer 3 & UI Separation:** Keep immutable Layer 1 system definitions in `registry.db` (never mix into a single catch-all DataGrid—separate by category like FAO). Client-editable master data (e.g., custom UOMs) belongs in Layer 3 (`{company_id}.db` / `Danh mục` Hub).
 
 ## 4. Frontend & UI Standards
 - **Design System:** Style with Tailwind CSS v4 Slate/Indigo (`#f8fafc`, `#4f46e5`, `Be Vietnam Pro`, `lucide-svelte`, `DataGrid`/`EntryForm`). Never mark a gap closed with frontend-only `$state` stubs.

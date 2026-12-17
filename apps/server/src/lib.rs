@@ -328,8 +328,11 @@ pub fn build_app_from_stores_with_markitdown(
     let demo_enabled = std::env::var("DEMO_MODE")
         .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "1"))
         .unwrap_or(false);
-    let auth_backend: Arc<dyn api::auth::AuthBackend> =
-        Arc::new(RegistryAuthBackend::new(registry, session_ttl).with_demo_enabled(demo_enabled));
+    let auth_backend: Arc<dyn api::auth::AuthBackend> = Arc::new(
+        RegistryAuthBackend::new(registry, session_ttl)
+            .with_demo_enabled(demo_enabled)
+            .with_client_db_dir(client_pool.base_dir()),
+    );
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let gl_uow = SqliteGlUnitOfWork::new(Arc::clone(&client_pool), Arc::clone(&clock));
     let gl_service: Arc<dyn GlUseCases> = Arc::new(GlService::new(gl_uow, Arc::clone(&clock)));

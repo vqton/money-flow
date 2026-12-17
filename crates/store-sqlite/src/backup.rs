@@ -65,3 +65,48 @@ pub fn bump_restore_epoch(tx: &Transaction<'_>) -> Result<i64, StoreError> {
     )?;
     Ok(next)
 }
+
+/// Health metrics for a SQLite database file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DbHealthReport {
+    /// Whether `PRAGMA integrity_check` returned `ok`.
+    pub integrity_ok: bool,
+    /// Main database file size in bytes.
+    pub db_size_bytes: u64,
+    /// Companion `-wal` file size in bytes (0 if absent).
+    pub wal_size_bytes: u64,
+    /// Highest applied migration version (`schema_migrations`), or `0` if none.
+    pub schema_version: i64,
+}
+
+/// Checks SQLite database integrity, file/WAL sizes, and schema migration version.
+///
+/// # Errors
+///
+/// Returns [`StoreError`] if the database cannot be opened or queried.
+pub fn check_db_health(db_path: &Path, cfg: &SqliteConfig) -> Result<DbHealthReport, StoreError> {
+    let conn = open_connection(db_path, cfg)?;
+    let integrity: String = conn.query_row("PRAGMA integrity_check;", [], |r| r.get(0))?;
+    let integrity_ok = integrity.eq_ignore_ascii_case("ok");
+
+    let schema_version: i64 = conn
+        .query_row(
+            "SELECT COALESCE(MAX(version), 0) FROM schema_version",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+
+    let db_size_bytes = std::fs::metadata(db_path).map_or(0, |m| m.len());
+    let mut wal_os = db_path.as_os_str().to_os_string();
+    wal_os.push("-wal");
+    let wal_path = std::path::PathBuf::from(wal_os);
+    let wal_size_bytes = std::fs::metadata(&wal_path).map_or(0, |m| m.len());
+
+    Ok(DbHealthReport {
+        integrity_ok,
+        db_size_bytes,
+        wal_size_bytes,
+        schema_version,
+    })
+}

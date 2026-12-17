@@ -128,6 +128,16 @@ pub trait AuthBackend: Send + Sync {
         Err(ApiError::forbidden("not implemented"))
     }
 
+    /// Runs an online backup (`VACUUM INTO`) for a client database (`SystemAdmin` only).
+    fn backup_company_db(&self, _company_id: &str) -> Result<BackupResponse, ApiError> {
+        Err(ApiError::forbidden("not implemented"))
+    }
+
+    /// Checks SQLite health metrics for a client database (`SystemAdmin` only).
+    fn company_db_health(&self, _company_id: &str) -> Result<DbHealthResponse, ApiError> {
+        Err(ApiError::forbidden("not implemented"))
+    }
+
     /// Lists Layer 1 built-in system master data (read-only).
     fn list_system_master_data(
         &self,
@@ -382,6 +392,52 @@ pub async fn create_company(
     }
     let created = auth.create_company(id, name)?;
     Ok((StatusCode::CREATED, Json(created)))
+}
+
+/// Response DTO for `POST /api/v1/admin/companies/{id}/backup`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BackupResponse {
+    /// Company identifier.
+    pub company_id: String,
+    /// Backup file path on disk.
+    pub backup_path: String,
+    /// SHA-256 hex digest of the backup file.
+    pub sha256: String,
+}
+
+/// Response DTO for `GET /api/v1/admin/companies/{id}/health`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DbHealthResponse {
+    /// Company identifier.
+    pub company_id: String,
+    /// Whether `PRAGMA integrity_check` passed.
+    pub integrity_ok: bool,
+    /// Main database file size in bytes.
+    pub db_size_bytes: u64,
+    /// Companion `-wal` file size in bytes.
+    pub wal_size_bytes: u64,
+    /// Highest applied migration version.
+    pub schema_version: i64,
+}
+
+/// `POST /api/v1/admin/companies/{id}/backup` handler (`SystemAdmin` only).
+pub async fn backup_company(
+    State(auth): State<Arc<dyn AuthBackend>>,
+    RequireSystemAdmin(_admin): RequireSystemAdmin,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<Json<BackupResponse>, ApiError> {
+    let out = auth.backup_company_db(id.trim())?;
+    Ok(Json(out))
+}
+
+/// `GET /api/v1/admin/companies/{id}/health` handler (`SystemAdmin` only).
+pub async fn company_health(
+    State(auth): State<Arc<dyn AuthBackend>>,
+    RequireSystemAdmin(_admin): RequireSystemAdmin,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<Json<DbHealthResponse>, ApiError> {
+    let out = auth.company_db_health(id.trim())?;
+    Ok(Json(out))
 }
 
 /// Query parameters for `GET /api/v1/system/master-data`.

@@ -17,6 +17,7 @@ pub struct RegistryAuthBackend {
     registry: Mutex<RegistryStore>,
     session_ttl_secs: u64,
     demo_enabled: bool,
+    client_db_dir: Option<std::path::PathBuf>,
 }
 
 impl RegistryAuthBackend {
@@ -27,7 +28,15 @@ impl RegistryAuthBackend {
             registry: Mutex::new(registry),
             session_ttl_secs,
             demo_enabled: false,
+            client_db_dir: None,
         }
+    }
+
+    /// Sets the client database directory used for backup and health checks.
+    #[must_use]
+    pub fn with_client_db_dir(mut self, dir: impl Into<std::path::PathBuf>) -> Self {
+        self.client_db_dir = Some(dir.into());
+        self
     }
 
     /// Enables or disables 1-click Demo Mode.
@@ -237,6 +246,79 @@ impl AuthBackend for RegistryAuthBackend {
             id: id.to_owned(),
             name: name.to_owned(),
             status: "Active".to_owned(),
+        })
+    }
+
+    fn backup_company_db(&self, company_id: &str) -> Result<api::auth::BackupResponse, ApiError> {
+        if company_id.is_empty()
+            || company_id.contains('/')
+            || company_id.contains('\\')
+            || company_id.contains("..")
+        {
+            return Err(ApiError::from(app::AppError::Validation(
+                "invalid company_id".to_owned(),
+            )));
+        }
+        let dir = self.client_db_dir.as_ref().ok_or_else(ApiError::internal)?;
+        let src_path = dir.join(format!("{company_id}.db"));
+        if !src_path.exists() {
+            return Err(ApiError::from(app::AppError::NotFound(format!(
+                "client database not found for {company_id}"
+            ))));
+        }
+        let backup_dir = dir.join("backups");
+        std::fs::create_dir_all(&backup_dir).map_err(|_| ApiError::internal())?;
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let dst_path = backup_dir.join(format!("{company_id}-{ts}.db"));
+        let sha256 = store_sqlite::backup::backup_database(
+            &src_path,
+            &dst_path,
+            &store_sqlite::connection::SqliteConfig::default(),
+        )
+        .map_err(|e| {
+            tracing::error!(error = %e, company_id, "backup_company_db failed");
+            ApiError::internal()
+        })?;
+        Ok(api::auth::BackupResponse {
+            company_id: company_id.to_owned(),
+            backup_path: dst_path.to_string_lossy().into_owned(),
+            sha256,
+        })
+    }
+
+    fn company_db_health(&self, company_id: &str) -> Result<api::auth::DbHealthResponse, ApiError> {
+        if company_id.is_empty()
+            || company_id.contains('/')
+            || company_id.contains('\\')
+            || company_id.contains("..")
+        {
+            return Err(ApiError::from(app::AppError::Validation(
+                "invalid company_id".to_owned(),
+            )));
+        }
+        let dir = self.client_db_dir.as_ref().ok_or_else(ApiError::internal)?;
+        let db_path = dir.join(format!("{company_id}.db"));
+        if !db_path.exists() {
+            return Err(ApiError::from(app::AppError::NotFound(format!(
+                "client database not found for {company_id}"
+            ))));
+        }
+        let report = store_sqlite::backup::check_db_health(
+            &db_path,
+            &store_sqlite::connection::SqliteConfig::default(),
+        )
+        .map_err(|e| {
+            tracing::error!(error = %e, company_id, "company_db_health failed");
+            ApiError::internal()
+        })?;
+        Ok(api::auth::DbHealthResponse {
+            company_id: company_id.to_owned(),
+            integrity_ok: report.integrity_ok,
+            db_size_bytes: report.db_size_bytes,
+            wal_size_bytes: report.wal_size_bytes,
+            schema_version: report.schema_version,
         })
     }
 

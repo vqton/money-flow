@@ -69,6 +69,12 @@ impl ClientPool {
         self.state.lock().map(|g| g.entries.len()).unwrap_or(0)
     }
 
+    /// Returns the base directory containing client SQLite databases.
+    #[must_use]
+    pub fn base_dir(&self) -> &Path {
+        &self.base_dir
+    }
+
     /// Returns total LRU evictions performed since pool creation.
     #[must_use]
     pub fn evictions(&self) -> usize {

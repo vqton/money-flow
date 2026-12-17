@@ -86,6 +86,14 @@ pub fn router_with_auth(auth: Arc<dyn AuthBackend>) -> Router {
             get(auth::list_companies).post(auth::create_company),
         )
         .route(
+            "/api/v1/admin/companies/{id}/backup",
+            post(auth::backup_company),
+        )
+        .route(
+            "/api/v1/admin/companies/{id}/health",
+            get(auth::company_health),
+        )
+        .route(
             "/api/v1/admin/users/{id}",
             axum::routing::patch(auth::update_user),
         )
