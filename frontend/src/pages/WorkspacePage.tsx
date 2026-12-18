@@ -94,10 +94,7 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
     me.active_company_id ? 'ACC-DASH-001' : 'FIRM-DASH-001',
   );
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
-  const [selectedVoucherId, setSelectedVoucherId] = useState<string | null>(null);
-  const [vouchers] = useState<VoucherSummary[]>([
-    { id: '1', voucherNo: 'PKT-0012', date: '2026-12-15', description: 'Khấu hao TSCĐ T12', amount: 12_500_000, status: 'POSTED' },
-  ]);
+  const [selectedVoucher, setSelectedVoucher] = useState<VoucherSummary | undefined>(undefined);
   const [activePeriod, setActivePeriod] = useState('12/2026');
   const [enableConstruction] = useState(false);
   const [enableServices] = useState(false);
@@ -227,10 +224,9 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       {route === 'ACC-MDM-003' && <WarehousesPage />}
       {route === 'ACC-GL-001' && (
         <VoucherListPage
-          vouchers={vouchers}
           onCreateNew={() => setRoute('ACC-GL-002')}
-          onViewDetail={(id) => {
-            setSelectedVoucherId(id);
+          onViewDetail={(voucher) => {
+            setSelectedVoucher(voucher);
             setRoute('ACC-GL-003');
           }}
         />
@@ -244,7 +240,7 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       )}
       {route === 'ACC-GL-003' && (
         <VoucherDetailPage
-          voucher={vouchers.find((v) => v.id === selectedVoucherId)}
+          voucher={selectedVoucher}
           onBack={() => setRoute('ACC-GL-001')}
         />
       )}

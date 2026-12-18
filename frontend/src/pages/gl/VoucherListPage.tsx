@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Card, Input, Select, Space, Table, Typography } from 'antd';
+import { Alert, Button, Card, Input, Select, Space, Table, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { glApi } from '../../api/client';
@@ -15,17 +15,15 @@ export interface VoucherSummary {
 }
 
 export interface VoucherListPageProps {
-  vouchers: VoucherSummary[];
   onCreateNew: () => void;
-  onViewDetail: (id: string) => void;
+  onViewDetail: (voucher: VoucherSummary) => void;
 }
 
 export function VoucherListPage({
-  vouchers,
   onCreateNew,
   onViewDetail,
 }: VoucherListPageProps) {
-  const { data: remoteVouchers, isLoading } = useQuery({
+  const { data: remoteVouchers, isLoading, isError, error } = useQuery({
     queryKey: ['gl', 'vouchers'],
     queryFn: glApi.listVouchers,
     retry: false,
@@ -42,7 +40,7 @@ export function VoucherListPage({
         amount: Number(v.total_amount),
         status: v.status,
       }))
-    : vouchers;
+    : [];
 
   const filtered = source.filter((v) => {
     const q = search.trim().toLowerCase();
@@ -80,6 +78,9 @@ export function VoucherListPage({
           ]}
         />
       </Space>
+      {isError && (
+        <Alert type="error" showIcon style={{ marginBottom: 16 }} message={`Không tải được danh sách chứng từ: ${(error as Error).message}`} />
+      )}
       <Table
         rowKey="id"
         loading={isLoading}
@@ -106,7 +107,7 @@ export function VoucherListPage({
             title: 'Hành động',
             key: 'action',
             render: (_, r) => (
-              <Button type="link" onClick={() => onViewDetail(r.id)}>
+              <Button type="link" onClick={() => onViewDetail(r)}>
                 Xem chi tiết
               </Button>
             ),

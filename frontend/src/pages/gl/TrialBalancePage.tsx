@@ -1,18 +1,11 @@
-import { Button, Card, Table, Typography } from 'antd';
+import { Alert, Button, Card, Table, Typography, message } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { glApi } from '../../api/client';
-
-const SAMPLE_TB = [
-  { code: '111', name: 'Tiền mặt', openDebit: 500_000_000, openCredit: 0, incDebit: 0, incCredit: 2_000_000, closeDebit: 498_000_000, closeCredit: 0 },
-  { code: '156', name: 'Hàng hóa', openDebit: 500_000_000, openCredit: 0, incDebit: 0, incCredit: 0, closeDebit: 500_000_000, closeCredit: 0 },
-  { code: '411', name: 'Vốn đầu tư CSH', openDebit: 0, openCredit: 1_000_000_000, incDebit: 0, incCredit: 0, closeDebit: 0, closeCredit: 1_000_000_000 },
-  { code: '642', name: 'Chi phí QLDN', openDebit: 0, openCredit: 0, incDebit: 2_000_000, incCredit: 0, closeDebit: 2_000_000, closeCredit: 0 },
-];
 
 const fmt = (n: number) => (n === 0 ? '—' : n.toLocaleString('vi-VN'));
 
 export function TrialBalancePage({ activePeriod = '12/2026' }: { activePeriod?: string }) {
-  const { data: remoteTb, isLoading } = useQuery({
+  const { data: remoteTb, isLoading, isError, error } = useQuery({
     queryKey: ['gl', 'trial-balance', activePeriod],
     queryFn: () => glApi.trialBalance(activePeriod),
     retry: false,
@@ -29,13 +22,16 @@ export function TrialBalancePage({ activePeriod = '12/2026' }: { activePeriod?: 
         closeDebit: Number(r.close_debit),
         closeCredit: Number(r.close_credit),
       }))
-    : SAMPLE_TB;
+    : [];
 
   return (
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Bảng cân đối tài khoản ({activePeriod})</Typography.Title>}
-      extra={<Button>Xuất Excel</Button>}
+      extra={<Button onClick={() => void message.info('Đang xuất Bảng cân đối tài khoản Excel...')}>Xuất Excel</Button>}
     >
+      {isError && (
+        <Alert type="error" showIcon style={{ marginBottom: 16 }} message={`Không tải được Bảng cân đối tài khoản: ${(error as Error).message}`} />
+      )}
       <Table
         rowKey="code"
         loading={isLoading}
