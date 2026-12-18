@@ -42,7 +42,7 @@ pub fn compute_issue_cost(
             "INSUFFICIENT_STOCK".to_string(),
         ));
     }
-    let avg_cost = existing_value / existing_qty;
+    let avg_cost = (existing_value / existing_qty).round_dp(4);
     let issue_cost = (avg_cost * issue_qty).round_dp(4);
     let remaining_value = existing_value - issue_cost;
     Ok((avg_cost, issue_cost, remaining_value))
@@ -271,6 +271,35 @@ pub async fn post_goods_receipt(
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
+    let wh_exists = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM warehouses WHERE company_id = ? AND id = ?",
+    )
+    .bind(&client.company_id)
+    .bind(body.warehouse_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    if wh_exists == 0 {
+        return Err(ApiError::NotFound(format!(
+            "warehouse {} not found",
+            body.warehouse_id
+        )));
+    }
+
+    let item_exists =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM items WHERE company_id = ? AND id = ?")
+            .bind(&client.company_id)
+            .bind(body.item_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+    if item_exists == 0 {
+        return Err(ApiError::NotFound(format!(
+            "item {} not found",
+            body.item_id
+        )));
+    }
+
     let existing = sqlx::query_as::<_, (Decimal, Decimal)>(
         "SELECT qty_on_hand, total_value FROM inventory_balances
          WHERE company_id = ? AND warehouse_id = ? AND item_id = ? FOR UPDATE",
@@ -352,6 +381,35 @@ pub async fn post_goods_issue(
         .begin()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let wh_exists = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM warehouses WHERE company_id = ? AND id = ?",
+    )
+    .bind(&client.company_id)
+    .bind(body.warehouse_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    if wh_exists == 0 {
+        return Err(ApiError::NotFound(format!(
+            "warehouse {} not found",
+            body.warehouse_id
+        )));
+    }
+
+    let item_exists =
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM items WHERE company_id = ? AND id = ?")
+            .bind(&client.company_id)
+            .bind(body.item_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+    if item_exists == 0 {
+        return Err(ApiError::NotFound(format!(
+            "item {} not found",
+            body.item_id
+        )));
+    }
 
     let existing = sqlx::query_as::<_, (Decimal, Decimal)>(
         "SELECT qty_on_hand, total_value FROM inventory_balances
