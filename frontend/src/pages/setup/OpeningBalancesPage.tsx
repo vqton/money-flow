@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button, Card, InputNumber, Table, Typography, message } from 'antd';
+import { useMutation } from '@tanstack/react-query';
+import { setupApi } from '../../api/client';
 
 interface OpeningRow {
   code: string;
@@ -22,6 +24,14 @@ export function isOpeningBalanced(rows: Array<{ debit: number; credit: number }>
 
 export function OpeningBalancesPage() {
   const [rows, setRows] = useState<OpeningRow[]>(INITIAL_ROWS);
+  const saveMutation = useMutation({
+    mutationFn: () =>
+      setupApi.saveOpeningBalances(
+        rows.map((r) => ({ code: r.code, debit: String(r.debit), credit: String(r.credit) })),
+      ),
+    onSuccess: () => void message.success('Đã lưu số dư đầu kỳ'),
+    onError: (err: Error) => void message.error(err.message),
+  });
 
   const totalDebit = rows.reduce((sum, r) => sum + r.debit, 0);
   const totalCredit = rows.reduce((sum, r) => sum + r.credit, 0);
@@ -40,7 +50,8 @@ export function OpeningBalancesPage() {
         <Button
           type="primary"
           disabled={!isBalanced}
-          onClick={() => void message.success('Đã lưu số dư đầu kỳ')}
+          loading={saveMutation.isPending}
+          onClick={() => saveMutation.mutate()}
         >
           Lưu số dư
         </Button>

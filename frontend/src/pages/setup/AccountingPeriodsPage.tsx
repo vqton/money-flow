@@ -1,4 +1,6 @@
-import { Button, Card, Table, Typography } from 'antd';
+import { Button, Card, Table, Typography, message } from 'antd';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { setupApi } from '../../api/client';
 import { StatusBadge } from '../../components/StatusBadge';
 import type { AccountingPeriodOption } from '../../components/PeriodSelector';
 
@@ -11,6 +13,19 @@ export function AccountingPeriodsPage({
   periods,
   onTogglePeriod,
 }: AccountingPeriodsPageProps) {
+  const queryClient = useQueryClient();
+  const toggleMutation = useMutation({
+    mutationFn: ({ code, close }: { code: string; close: boolean }) =>
+      setupApi.togglePeriod(code, close),
+    onSuccess: async (_, vars) => {
+      await queryClient.invalidateQueries({ queryKey: ['accounting', 'periods'] });
+      onTogglePeriod(vars.code);
+      void message.success(vars.close ? `Đã khóa sổ kỳ ${vars.code}` : `Đã mở khóa kỳ ${vars.code}`);
+    },
+    onError: (err: Error) => {
+      void message.error(err.message);
+    },
+  });
   return (
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Kỳ kế toán</Typography.Title>}
@@ -32,7 +47,11 @@ export function AccountingPeriodsPage({
             title: 'Hành động',
             key: 'action',
             render: (_, record) => (
-              <Button type="link" onClick={() => onTogglePeriod(record.period_code)}>
+              <Button
+                type="link"
+                loading={toggleMutation.isPending}
+                onClick={() => toggleMutation.mutate({ code: record.period_code, close: !record.is_closed })}
+              >
                 {record.is_closed ? 'Mở khóa kỳ' : 'Khóa sổ kỳ'}
               </Button>
             ),

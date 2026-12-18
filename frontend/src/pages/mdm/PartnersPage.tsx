@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Button, Card, Drawer, Form, Input, Select, Space, Table, Tabs, Typography, message } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { mdmApi } from '../../api/client';
 
 interface PartnerRow {
   code: string;
@@ -16,11 +18,30 @@ const INITIAL_PARTNERS: PartnerRow[] = [
 ];
 
 export function PartnersPage() {
-  const [partners, setPartners] = useState<PartnerRow[]>(INITIAL_PARTNERS);
+  const queryClient = useQueryClient();
+  const { data: remotePartners } = useQuery({
+    queryKey: ['mdm', 'partners'],
+    queryFn: mdmApi.listPartners,
+    retry: false,
+  });
+  const [localPartners, setLocalPartners] = useState<PartnerRow[]>(INITIAL_PARTNERS);
+  const partners = remotePartners ?? localPartners;
   const [tab, setTab] = useState<'ALL' | 'CUSTOMER' | 'SUPPLIER'>('ALL');
   const [search, setSearch] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [form] = Form.useForm<PartnerRow>();
+
+  const createMutation = useMutation({
+    mutationFn: (values: PartnerRow) => mdmApi.createPartner(values),
+    onSuccess: async (_, values) => {
+      await queryClient.invalidateQueries({ queryKey: ['mdm', 'partners'] });
+      setLocalPartners((prev) => [...prev, values]);
+      setDrawerOpen(false);
+      form.resetFields();
+      void message.success('Đã thêm đối tượng');
+    },
+    onError: (err: Error) => void message.error(err.message),
+  });
 
   const filtered = partners.filter((p) => {
     const matchTab = tab === 'ALL' || p.type === tab || p.type === 'BOTH';
@@ -34,10 +55,7 @@ export function PartnersPage() {
       void message.error(`Mã đối tượng "${values.code}" đã tồn tại`);
       return;
     }
-    setPartners((prev) => [...prev, values]);
-    setDrawerOpen(false);
-    form.resetFields();
-    void message.success('Đã thêm đối tượng');
+    createMutation.mutate(values);
   };
 
   return (
