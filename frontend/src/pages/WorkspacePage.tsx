@@ -21,6 +21,18 @@ import { VoucherDetailPage } from './gl/VoucherDetailPage';
 import { GeneralLedgerPage } from './gl/GeneralLedgerPage';
 import { TrialBalancePage } from './gl/TrialBalancePage';
 import { PeriodClosePage } from './gl/PeriodClosePage';
+import { CashBankListPage } from './cash/CashBankListPage';
+import { CashBankFormPage } from './cash/CashBankFormPage';
+import { PurchaseListPage } from './trading/PurchaseListPage';
+import { PurchaseFormPage } from './trading/PurchaseFormPage';
+import { SalesListPage } from './trading/SalesListPage';
+import { SalesFormPage } from './trading/SalesFormPage';
+import { InventoryListPage } from './inventory/InventoryListPage';
+import { InventoryFormPage } from './inventory/InventoryFormPage';
+import { InventoryValuationPage } from './inventory/InventoryValuationPage';
+import { ArApSummaryPage } from './reporting/ArApSummaryPage';
+import { VatDeclarationPage } from './reporting/VatDeclarationPage';
+import { FinancialStatementsPage } from './reporting/FinancialStatementsPage';
 
 interface WorkspacePageProps {
   me: AuthMe;
@@ -46,6 +58,18 @@ const BREADCRUMBS: Record<RouteKey, string[]> = {
   'ACC-GL-004': ['Khách hàng', 'Kế toán Tổng hợp', 'Sổ cái & NKC'],
   'ACC-GL-005': ['Khách hàng', 'Kế toán Tổng hợp', 'Bảng cân đối TK'],
   'ACC-GL-006': ['Khách hàng', 'Kế toán Tổng hợp', 'Khóa sổ cuối kỳ'],
+  'ACC-CASH-001': ['Khách hàng', 'Tiền mặt & Ngân hàng'],
+  'ACC-CASH-002': ['Khách hàng', 'Tiền mặt & Ngân hàng', 'Lập Phiếu'],
+  'ACC-PUR-001': ['Khách hàng', 'Mua hàng'],
+  'ACC-PUR-002': ['Khách hàng', 'Mua hàng', 'Lập Hóa đơn Mua'],
+  'ACC-SAL-001': ['Khách hàng', 'Bán hàng'],
+  'ACC-SAL-002': ['Khách hàng', 'Bán hàng', 'Lập Hóa đơn Bán'],
+  'ACC-INV-001': ['Khách hàng', 'Kho', 'Nhập / Xuất / Chuyển'],
+  'ACC-INV-002': ['Khách hàng', 'Kho', 'Lập Phiếu Kho'],
+  'ACC-INV-004': ['Khách hàng', 'Kho', 'Tính giá BQGQ & Đối chiếu'],
+  'ACC-ARAP-001': ['Khách hàng', 'Công nợ'],
+  'ACC-TAX-001': ['Khách hàng', 'Thuế GTGT'],
+  'ACC-REP-001': ['Khách hàng', 'Báo cáo Tài chính'],
 };
 
 export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
@@ -217,6 +241,18 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
           }
         />
       )}
+      {route === 'ACC-CASH-001' && <CashBankListPage onCreateNew={() => setRoute('ACC-CASH-002')} />}
+      {route === 'ACC-CASH-002' && <CashBankFormPage onCancel={() => setRoute('ACC-CASH-001')} onSaved={() => setRoute('ACC-CASH-001')} />}
+      {route === 'ACC-PUR-001' && <PurchaseListPage onCreateNew={() => setRoute('ACC-PUR-002')} />}
+      {route === 'ACC-PUR-002' && <PurchaseFormPage onCancel={() => setRoute('ACC-PUR-001')} onSaved={() => setRoute('ACC-PUR-001')} />}
+      {route === 'ACC-SAL-001' && <SalesListPage onCreateNew={() => setRoute('ACC-SAL-002')} />}
+      {route === 'ACC-SAL-002' && <SalesFormPage onCancel={() => setRoute('ACC-SAL-001')} onSaved={() => setRoute('ACC-SAL-001')} />}
+      {route === 'ACC-INV-001' && <InventoryListPage onCreateNew={() => setRoute('ACC-INV-002')} />}
+      {route === 'ACC-INV-002' && <InventoryFormPage onCancel={() => setRoute('ACC-INV-001')} onSaved={() => setRoute('ACC-INV-001')} />}
+      {route === 'ACC-INV-004' && <InventoryValuationPage />}
+      {route === 'ACC-ARAP-001' && <ArApSummaryPage />}
+      {route === 'ACC-TAX-001' && <VatDeclarationPage />}
+      {route === 'ACC-REP-001' && <FinancialStatementsPage />}
     </AppShell>
   );
 }

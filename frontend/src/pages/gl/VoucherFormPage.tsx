@@ -37,6 +37,7 @@ export interface VoucherFormPageProps {
 export function VoucherFormPage({ isPeriodClosed, onCancel, onSaved }: VoucherFormPageProps) {
   const [voucherNo, setVoucherNo] = useState('PKT-0013');
   const [date, setDate] = useState('2026-12-18');
+  const [postingDate, setPostingDate] = useState('2026-12-18');
   const [description, setDescription] = useState('');
   const [lines, setLines] = useState<VoucherLineInput[]>([
     { key: '1', description: 'Chi phí quản lý', debitAccount: '6421', creditAccount: '1111', amount: 2_000_000 },
@@ -51,7 +52,7 @@ export function VoucherFormPage({ isPeriodClosed, onCancel, onSaved }: VoucherFo
   const addLine = () => {
     setLines((prev) => [
       ...prev,
-      { key: String(Date.now()), description: '', debitAccount: '', creditAccount: '', amount: 0 },
+      { key: crypto.randomUUID(), description: '', debitAccount: '', creditAccount: '', amount: 0 },
     ]);
   };
 
@@ -102,6 +103,9 @@ export function VoucherFormPage({ isPeriodClosed, onCancel, onSaved }: VoucherFo
         </Form.Item>
         <Form.Item label="Ngày CT">
           <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </Form.Item>
+        <Form.Item label="Ngày HT">
+          <Input type="date" value={postingDate} onChange={(e) => setPostingDate(e.target.value)} />
         </Form.Item>
         <Form.Item label="Diễn giải">
           <Input

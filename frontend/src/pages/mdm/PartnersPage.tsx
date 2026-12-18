@@ -30,6 +30,10 @@ export function PartnersPage() {
   });
 
   const handleAdd = (values: PartnerRow) => {
+    if (partners.some((p) => p.code.toLowerCase() === values.code.trim().toLowerCase())) {
+      void message.error(`Mã đối tượng "${values.code}" đã tồn tại`);
+      return;
+    }
     setPartners((prev) => [...prev, values]);
     setDrawerOpen(false);
     form.resetFields();
@@ -71,7 +75,14 @@ export function PartnersPage() {
           { title: 'Mã ĐT', dataIndex: 'code', key: 'code', width: 110 },
           { title: 'MST', dataIndex: 'mst', key: 'mst', width: 140 },
           { title: 'Tên đối tượng', dataIndex: 'name', key: 'name' },
-          { title: 'Loại', dataIndex: 'type', key: 'type', width: 130 },
+          {
+            title: 'Loại',
+            dataIndex: 'type',
+            key: 'type',
+            width: 130,
+            render: (t: PartnerRow['type']) =>
+              t === 'CUSTOMER' ? 'Khách hàng' : t === 'SUPPLIER' ? 'Nhà cung cấp' : 'Cả hai',
+          },
           { title: 'Điện thoại', dataIndex: 'phone', key: 'phone', width: 140 },
         ]}
       />

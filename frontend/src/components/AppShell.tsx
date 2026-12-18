@@ -34,7 +34,19 @@ export type RouteKey =
   | 'ACC-GL-003'
   | 'ACC-GL-004'
   | 'ACC-GL-005'
-  | 'ACC-GL-006';
+  | 'ACC-GL-006'
+  | 'ACC-CASH-001'
+  | 'ACC-CASH-002'
+  | 'ACC-PUR-001'
+  | 'ACC-PUR-002'
+  | 'ACC-SAL-001'
+  | 'ACC-SAL-002'
+  | 'ACC-INV-001'
+  | 'ACC-INV-002'
+  | 'ACC-INV-004'
+  | 'ACC-ARAP-001'
+  | 'ACC-TAX-001'
+  | 'ACC-REP-001';
 
 export interface AppShellProps {
   me: AuthMe;
@@ -69,13 +81,14 @@ export function AppShell({
 }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
   const isFirmPlane = activeRoute.startsWith('FIRM-');
+  const activeClient = clients.find((c) => c.company_id === me.active_company_id);
 
   const menuItems = isFirmPlane
     ? [
         { key: 'FIRM-DASH-001', icon: <DashboardOutlined />, label: 'Tổng quan Văn phòng' },
         { key: 'FIRM-CLI-001', icon: <TeamOutlined />, label: 'Danh sách Khách hàng' },
         { key: 'FIRM-ONB-001', icon: <UserAddOutlined />, label: 'Tiếp nhận Khách hàng' },
-        ...(me.active_company_id
+        ...(activeClient?.status === 'ACTIVE'
           ? [{ key: 'ACC-DASH-001', icon: <BankOutlined />, label: 'Vào Bàn làm việc KH' }]
           : []),
       ]
@@ -91,6 +104,28 @@ export function AppShell({
             { key: 'ACC-GL-004', label: 'Sổ cái & NKC' },
             { key: 'ACC-GL-005', label: 'Bảng cân đối TK' },
             { key: 'ACC-GL-006', label: 'Khóa sổ cuối kỳ' },
+          ],
+        },
+        { key: 'ACC-CASH-001', icon: <BankOutlined />, label: 'Tiền mặt & Ngân hàng' },
+        { key: 'ACC-PUR-001', icon: <BookOutlined />, label: 'Mua hàng' },
+        { key: 'ACC-SAL-001', icon: <BookOutlined />, label: 'Bán hàng' },
+        {
+          key: 'inv-group',
+          icon: <BookOutlined />,
+          label: 'Kho',
+          children: [
+            { key: 'ACC-INV-001', label: 'Nhập / Xuất / Chuyển' },
+            { key: 'ACC-INV-004', label: 'Tính giá BQGQ & Đối chiếu' },
+          ],
+        },
+        { key: 'ACC-ARAP-001', icon: <TeamOutlined />, label: 'Công nợ' },
+        {
+          key: 'rep-group',
+          icon: <BookOutlined />,
+          label: 'Thuế & BCTC',
+          children: [
+            { key: 'ACC-TAX-001', label: 'Thuế GTGT' },
+            { key: 'ACC-REP-001', label: 'Báo cáo Tài chính' },
           ],
         },
         {
