@@ -4,6 +4,7 @@ pub mod accounting_core;
 pub mod config;
 pub mod error;
 pub mod firm;
+pub mod treasury;
 
 use actix_web::{HttpResponse, Responder, get};
 use serde::Serialize;
@@ -44,7 +45,14 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(accounting_core::vouchers::post_voucher)
         .service(accounting_core::vouchers::void_voucher)
         .service(accounting_core::vouchers::list_vouchers)
-        .service(accounting_core::vouchers::trial_balance);
+        .service(accounting_core::vouchers::trial_balance)
+        .service(treasury::create_customer)
+        .service(treasury::list_customers)
+        .service(treasury::create_supplier)
+        .service(treasury::list_suppliers)
+        .service(treasury::create_bank_account)
+        .service(treasury::list_bank_accounts)
+        .service(treasury::ar_ap_reconciliation);
 }
 
 #[cfg(test)]
