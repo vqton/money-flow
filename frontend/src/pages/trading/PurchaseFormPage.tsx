@@ -22,7 +22,7 @@ export function PurchaseFormPage({ onCancel, onSaved }: { onCancel: () => void; 
       <Form
         layout="vertical"
         style={{ maxWidth: 560 }}
-        initialValues={{ date: new Date().toISOString().slice(0, 10), autoWarehouse: true, amount: 0, vatRate: 10 }}
+        initialValues={{ date: new Date().toISOString().slice(0, 10), autoWarehouse: true, amount: 1, vatRate: 10 }}
         onFinish={(values) => createMutation.mutate(values)}
       >
         <Form.Item name="supplier" label="Nhà cung cấp" rules={[{ required: true }]}>

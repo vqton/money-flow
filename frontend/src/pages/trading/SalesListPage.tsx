@@ -1,15 +1,11 @@
-import { Button, Card, Table, Typography } from 'antd';
+import { Alert, Button, Card, Table, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { tradingApi } from '../../api/client';
 import { StatusBadge } from '../../components/StatusBadge';
 
-const SAMPLE_SALES = [
-  { id: '1', date: '2026-12-14', invoiceNo: '0000567', customer: 'Cty TNHH Thương mại An Bình', total: 88_000_000, status: 'POSTED' as const },
-];
-
 export function SalesListPage({ onCreateNew }: { onCreateNew: () => void }) {
-  const { data: remote, isLoading } = useQuery({
+  const { data: remote, isLoading, isError, error } = useQuery({
     queryKey: ['trading', 'sales'],
     queryFn: tradingApi.listSales,
     retry: false,
@@ -24,7 +20,7 @@ export function SalesListPage({ onCreateNew }: { onCreateNew: () => void }) {
         total: Number(r.total),
         status: r.status,
       }))
-    : SAMPLE_SALES;
+    : [];
 
   return (
     <Card
@@ -35,6 +31,9 @@ export function SalesListPage({ onCreateNew }: { onCreateNew: () => void }) {
         </Button>
       }
     >
+      {isError && (
+        <Alert type="error" showIcon style={{ marginBottom: 16 }} message={`Không tải được danh sách bán hàng: ${(error as Error).message}`} />
+      )}
       <Table
         rowKey="id"
         loading={isLoading}

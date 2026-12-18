@@ -1,15 +1,11 @@
-import { Button, Card, Space, Table, Typography } from 'antd';
+import { Alert, Button, Card, Space, Table, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { cashApi } from '../../api/client';
 import { StatusBadge } from '../../components/StatusBadge';
 
-const SAMPLE_CASH = [
-  { id: '1', date: '2026-12-18', voucherNo: 'PT-0012', kind: 'Phiếu thu', partner: 'Cty TNHH An Bình', amount: 25_000_000, status: 'POSTED' as const },
-];
-
 export function CashBankListPage({ onCreateNew }: { onCreateNew: () => void }) {
-  const { data: remote, isLoading } = useQuery({
+  const { data: remote, isLoading, isError, error } = useQuery({
     queryKey: ['cash', 'list'],
     queryFn: cashApi.list,
     retry: false,
@@ -25,7 +21,7 @@ export function CashBankListPage({ onCreateNew }: { onCreateNew: () => void }) {
         amount: Number(r.amount),
         status: r.status,
       }))
-    : SAMPLE_CASH;
+    : [];
 
   return (
     <Card
@@ -38,6 +34,9 @@ export function CashBankListPage({ onCreateNew }: { onCreateNew: () => void }) {
         </Space>
       }
     >
+      {isError && (
+        <Alert type="error" showIcon style={{ marginBottom: 16 }} message={`Không tải được danh sách thu/chi: ${(error as Error).message}`} />
+      )}
       <Table
         rowKey="id"
         loading={isLoading}

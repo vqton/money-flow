@@ -33,7 +33,7 @@ export function CashBankFormPage({ onCancel, onSaved }: CashBankFormPageProps) {
           kind: 'RECEIPT_CASH',
           account: '1111',
           date: new Date().toISOString().slice(0, 10),
-          amount: 0,
+          amount: 1,
         }}
         onFinish={(values) => createMutation.mutate(values)}
       >
