@@ -22,6 +22,8 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
   3. **DO:** Write failing test(s) first (**Red**), make the smallest surgical change to pass (**Green**), then refactor.
   4. **CHECK:** Run targeted checks (`cargo check -p <crate>`, `cargo test -p <crate>`) first, then the final sequential gate (`cargo fmt --check`, `cargo test`, `cargo clippy --workspace --all-targets -- -D warnings`).
   5. **DISTILL:** Report only directly observed outputs/paths, update specs/docs when contracts change, and capture reusable lessons via `/learn`.
+- **Post-Implementation Review Gate:** Always run `/requesting-code-review` when implementation is done (before `git sync`).
+- **Client DB Pool & Status Gate:** Cache per-client `MySqlPool` instances (double-checked write lock) and enforce `status == "ACTIVE"` in `ActiveClient::resolve` for all `/api/v1/accounting/*` endpoints.
 
 ## 3. Domain, Data & Statutory Rules
 - **Statutory Vocabulary:** Use **Vietnamese Accounting Law 88/2015/QH13** and **Circular 99/2025/TT-BTC** as the single source of truth for all Vietnamese accounting labels.
