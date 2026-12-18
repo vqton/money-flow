@@ -15,6 +15,7 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
 - **Finish Before Next:** Complete the active vertical slice (`spec -> domain -> app -> store-sqlite -> api -> test -> codegraph sync -> commit`) before starting the next phase.
 - **Backend-First:** Always verify and implement required backend API endpoints and tests before building frontend views that consume them.
 - **Proven Packages First:** When a solid, battle-tested crate or package solves an infrastructure problem (e.g., `include_dir` for migration discovery), use it instead of hand-rolled lists.
+- **PostgreSQL & SQLx Gate:** Use `sqlx::PgPool` with `$1..$N` bindings, `RETURNING id`, `NUMERIC(18,4)` (`rust_decimal::Decimal`), and `23505` for unique-violation `422` mapping.
 - **SQL & Route-to-Test Gate:** Never write raw SQL in `apps/server` (keep all SQL in `crates/store-sqlite` with in-memory migrated DB unit tests). Every new or modified HTTP route in `crates/api` must have a matching integration test in `apps/server/tests/http_smoke.rs`. Never use `CAST(... AS REAL)` for monetary aggregation in SQLite — sum `TEXT` amounts in Rust with `rust_decimal::Decimal`.
 - **Schema-to-DTO & Server-Derived UI Roles:** Always verify `migrations/{registry,client}/*.sql` column types (`TEXT` vs `INTEGER`) before writing `rusqlite` `r.get` or DTOs, and cover every `registry.rs` query in `auth_registry.rs`. Never infer roles from `username` in UI — derive `is_system_admin` and tenant roles strictly from `GET /api/v1/auth/me`.
 - **Execution Loop (`PLAN → THINK → DO → CHECK → DISTILL → EVOLVE`):** Apply **TDD (`Red → Green → Refactor`)** on every task:
@@ -37,7 +38,7 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
 
 ## 4. Frontend & UI Standards
 - **Design System:** Style with Tailwind CSS v4 Slate/Indigo (`#f8fafc`, `#4f46e5`, `Be Vietnam Pro`, `lucide-svelte`, `DataGrid`/`EntryForm`). Never mark a gap closed with frontend-only `$state` stubs.
-- **Frontend Verification Gate:** Run `npm test` (Vitest) + `npm run check && npm run build` in `frontend/` after any `.svelte` or `frontend/src/` change.
+- **Frontend Verification Gate:** Run `npm test` (Vitest) + `npm run build` (`tsc -b && vite build`) in `frontend/` after any `frontend/src/` change. Always call `queryClient.clear()` on client switch and logout.
 
 ## 5. Skills & Communication
 - **Communication:** Keep **caveman** (`full`) mode active in chat using [caveman](.agents/skills/caveman/SKILL.md), and format commit messages using [caveman-commit](.agents/skills/caveman-commit/SKILL.md) (use normal prose inside code, docs, and specs).
