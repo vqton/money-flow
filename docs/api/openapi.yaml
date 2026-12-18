@@ -66,12 +66,68 @@ paths:
       responses:
         '200':
           description: Switched
+  /accounting/config:
+    get:
+      summary: Get active client company configuration
+      responses:
+        '200':
+          description: Company configuration
+    put:
+      summary: Update active client company configuration
+      responses:
+        '200':
+          description: Updated configuration
   /accounting/periods:
     get:
       summary: List accounting periods
       responses:
         '200':
           description: Periods
+  /accounting/accounts:
+    get:
+      summary: List chart of accounts
+      responses:
+        '200':
+          description: Accounts
+  /accounting/opening-balances:
+    post:
+      summary: Save opening balances
+      responses:
+        '200':
+          description: Saved
+  /accounting/partners:
+    get:
+      summary: List customers and suppliers
+      responses:
+        '200':
+          description: Partners
+    post:
+      summary: Create customer or supplier
+      responses:
+        '201':
+          description: Created
+  /accounting/items:
+    get:
+      summary: List items and services
+      responses:
+        '200':
+          description: Items
+    post:
+      summary: Create item or service
+      responses:
+        '201':
+          description: Created
+  /accounting/warehouses:
+    get:
+      summary: List warehouses
+      responses:
+        '200':
+          description: Warehouses
+    post:
+      summary: Create warehouse
+      responses:
+        '201':
+          description: Created
   /accounting/vouchers:
     get:
       summary: List vouchers
