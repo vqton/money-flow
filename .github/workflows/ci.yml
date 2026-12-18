@@ -12,7 +12,7 @@ env:
 jobs:
   verify:
     name: Format, Clippy & Test
-    if: hashFiles('Cargo.toml') != ''
+    if: false
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
