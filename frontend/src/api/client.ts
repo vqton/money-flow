@@ -128,6 +128,12 @@ export const mdmApi = {
     ),
   createItem: (payload: { code: string; name: string; uom: string; kind: string; inventory_account: string; vat_rate: string }) =>
     apiFetch<void>('/api/v1/accounting/items', { method: 'POST', body: JSON.stringify(payload) }),
+  listWarehouses: () =>
+    apiFetch<Array<{ code: string; name: string; address: string; status: string }>>(
+      '/api/v1/accounting/warehouses',
+    ),
+  createWarehouse: (payload: { code: string; name: string; address: string }) =>
+    apiFetch<void>('/api/v1/accounting/warehouses', { method: 'POST', body: JSON.stringify(payload) }),
 };
 
 export const glApi = {

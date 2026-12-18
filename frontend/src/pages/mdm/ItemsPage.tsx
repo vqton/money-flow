@@ -1,37 +1,51 @@
 import { useState } from 'react';
-import { Button, Card, Drawer, Form, Input, Select, Table, Typography, message } from 'antd';
+import { Alert, Button, Card, Drawer, Form, Input, Select, Table, Typography, message } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { mdmApi } from '../../api/client';
 
-interface ItemRow {
+interface ItemFormValues {
   code: string;
   name: string;
   uom: string;
   kind: 'GOODS' | 'SERVICE';
-  inventoryAccount: string;
-  vatRate: string;
+  inventory_account: string;
+  vat_rate: string;
 }
 
-const INITIAL_ITEMS: ItemRow[] = [
-  { code: 'HH001', name: 'Máy in laser Canon LBP2900', uom: 'Cái', kind: 'GOODS', inventoryAccount: '156', vatRate: '10%' },
-  { code: 'DV001', name: 'Dịch vụ bảo trì thiết bị văn phòng', uom: 'Lần', kind: 'SERVICE', inventoryAccount: '—', vatRate: '8%' },
-];
-
 export function ItemsPage() {
-  const [items, setItems] = useState<ItemRow[]>(INITIAL_ITEMS);
+  const queryClient = useQueryClient();
+  const { data: items = [], isLoading, isError, error } = useQuery({
+    queryKey: ['mdm', 'items'],
+    queryFn: mdmApi.listItems,
+    retry: false,
+  });
   const [search, setSearch] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [form] = Form.useForm<ItemRow>();
+  const [form] = Form.useForm<ItemFormValues>();
+
+  const createMutation = useMutation({
+    mutationFn: (values: ItemFormValues) => mdmApi.createItem(values),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['mdm', 'items'] });
+      setDrawerOpen(false);
+      form.resetFields();
+      void message.success('Đã thêm vật tư / hàng hóa');
+    },
+    onError: (err: Error) => void message.error(err.message),
+  });
 
   const filtered = items.filter((i) => {
     const q = search.trim().toLowerCase();
     return !q || i.code.toLowerCase().includes(q) || i.name.toLowerCase().includes(q);
   });
 
-  const handleAdd = (values: ItemRow) => {
-    setItems((prev) => [...prev, values]);
-    setDrawerOpen(false);
-    form.resetFields();
-    void message.success('Đã thêm vật tư / hàng hóa');
+  const handleAdd = (values: ItemFormValues) => {
+    if (items.some((i) => i.code.toLowerCase() === values.code.trim().toLowerCase())) {
+      void message.error(`Mã hàng "${values.code}" đã tồn tại`);
+      return;
+    }
+    createMutation.mutate(values);
   };
 
   return (
@@ -43,6 +57,14 @@ export function ItemsPage() {
         </Button>
       }
     >
+      {isError && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={`Không tải được danh mục hàng hóa: ${(error as Error).message}`}
+        />
+      )}
       <Input.Search
         placeholder="Tìm theo mã hoặc tên hàng..."
         allowClear
@@ -52,18 +74,24 @@ export function ItemsPage() {
       />
       <Table
         rowKey="code"
+        loading={isLoading}
         dataSource={filtered}
         pagination={{ pageSize: 20 }}
         columns={[
           { title: 'Mã hàng', dataIndex: 'code', key: 'code', width: 120 },
           { title: 'Tên hàng hóa / Dịch vụ', dataIndex: 'name', key: 'name' },
           { title: 'ĐVT', dataIndex: 'uom', key: 'uom', width: 90 },
-          { title: 'TK Kho', dataIndex: 'inventoryAccount', key: 'inventoryAccount', width: 100 },
-          { title: 'Thuế GTGT', dataIndex: 'vatRate', key: 'vatRate', width: 110 },
+          { title: 'TK Kho', dataIndex: 'inventory_account', key: 'inventory_account', width: 100 },
+          { title: 'Thuế GTGT', dataIndex: 'vat_rate', key: 'vat_rate', width: 110 },
         ]}
       />
       <Drawer title="Thêm Hàng hóa / Dịch vụ" open={drawerOpen} onClose={() => setDrawerOpen(false)} width={420}>
-        <Form form={form} layout="vertical" onFinish={handleAdd} initialValues={{ kind: 'GOODS', inventoryAccount: '156', vatRate: '10%' }}>
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={handleAdd}
+          initialValues={{ kind: 'GOODS', inventory_account: '156', vat_rate: '10%' }}
+        >
           <Form.Item name="code" label="Mã hàng" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
@@ -76,13 +104,15 @@ export function ItemsPage() {
           <Form.Item name="kind" label="Loại">
             <Select options={[{ value: 'GOODS', label: 'Hàng hóa' }, { value: 'SERVICE', label: 'Dịch vụ' }]} />
           </Form.Item>
-          <Form.Item name="inventoryAccount" label="TK Kho">
+          <Form.Item name="inventory_account" label="TK Kho">
             <Input />
           </Form.Item>
-          <Form.Item name="vatRate" label="Thuế suất GTGT">
+          <Form.Item name="vat_rate" label="Thuế suất GTGT">
             <Select options={[{ value: '0%', label: '0%' }, { value: '8%', label: '8%' }, { value: '10%', label: '10%' }]} />
           </Form.Item>
-          <Button type="primary" htmlType="submit" block>Lưu hàng hóa</Button>
+          <Button type="primary" htmlType="submit" loading={createMutation.isPending} block>
+            Lưu hàng hóa
+          </Button>
         </Form>
       </Drawer>
     </Card>
