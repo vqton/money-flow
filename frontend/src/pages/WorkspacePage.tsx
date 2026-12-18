@@ -12,6 +12,15 @@ import { CompanySetupPage } from './setup/CompanySetupPage';
 import { AccountingPeriodsPage } from './setup/AccountingPeriodsPage';
 import { ChartOfAccountsPage } from './setup/ChartOfAccountsPage';
 import { OpeningBalancesPage } from './setup/OpeningBalancesPage';
+import { PartnersPage } from './mdm/PartnersPage';
+import { ItemsPage } from './mdm/ItemsPage';
+import { WarehousesPage } from './mdm/WarehousesPage';
+import { VoucherListPage, type VoucherSummary } from './gl/VoucherListPage';
+import { VoucherFormPage } from './gl/VoucherFormPage';
+import { VoucherDetailPage } from './gl/VoucherDetailPage';
+import { GeneralLedgerPage } from './gl/GeneralLedgerPage';
+import { TrialBalancePage } from './gl/TrialBalancePage';
+import { PeriodClosePage } from './gl/PeriodClosePage';
 
 interface WorkspacePageProps {
   me: AuthMe;
@@ -28,6 +37,15 @@ const BREADCRUMBS: Record<RouteKey, string[]> = {
   'ACC-SET-002': ['Khách hàng', 'Thiết lập', 'Kỳ kế toán'],
   'ACC-SET-003': ['Khách hàng', 'Thiết lập', 'Hệ thống Tài khoản'],
   'ACC-SET-004': ['Khách hàng', 'Thiết lập', 'Số dư Đầu kỳ'],
+  'ACC-MDM-001': ['Khách hàng', 'Danh mục', 'Khách hàng & NCC'],
+  'ACC-MDM-002': ['Khách hàng', 'Danh mục', 'Vật tư & Hàng hóa'],
+  'ACC-MDM-003': ['Khách hàng', 'Danh mục', 'Kho hàng & ĐVT'],
+  'ACC-GL-001': ['Khách hàng', 'Kế toán Tổng hợp', 'Danh sách Chứng từ'],
+  'ACC-GL-002': ['Khách hàng', 'Kế toán Tổng hợp', 'Lập Chứng từ'],
+  'ACC-GL-003': ['Khách hàng', 'Kế toán Tổng hợp', 'Chi tiết Chứng từ'],
+  'ACC-GL-004': ['Khách hàng', 'Kế toán Tổng hợp', 'Sổ cái & NKC'],
+  'ACC-GL-005': ['Khách hàng', 'Kế toán Tổng hợp', 'Bảng cân đối TK'],
+  'ACC-GL-006': ['Khách hàng', 'Kế toán Tổng hợp', 'Khóa sổ cuối kỳ'],
 };
 
 export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
@@ -36,6 +54,10 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
     me.active_company_id ? 'ACC-DASH-001' : 'FIRM-DASH-001',
   );
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
+  const [selectedVoucherId, setSelectedVoucherId] = useState<string | null>(null);
+  const [vouchers] = useState<VoucherSummary[]>([
+    { id: '1', voucherNo: 'PKT-0012', date: '2026-12-15', description: 'Khấu hao TSCĐ T12', amount: 12_500_000, status: 'POSTED' },
+  ]);
   const [activePeriod, setActivePeriod] = useState('12/2026');
   const [periods, setPeriods] = useState<AccountingPeriodOption[]>([
     { period_code: '11/2026', is_closed: true },
@@ -156,6 +178,45 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       )}
       {route === 'ACC-SET-003' && <ChartOfAccountsPage />}
       {route === 'ACC-SET-004' && <OpeningBalancesPage />}
+      {route === 'ACC-MDM-001' && <PartnersPage />}
+      {route === 'ACC-MDM-002' && <ItemsPage />}
+      {route === 'ACC-MDM-003' && <WarehousesPage />}
+      {route === 'ACC-GL-001' && (
+        <VoucherListPage
+          vouchers={vouchers}
+          onCreateNew={() => setRoute('ACC-GL-002')}
+          onViewDetail={(id) => {
+            setSelectedVoucherId(id);
+            setRoute('ACC-GL-003');
+          }}
+        />
+      )}
+      {route === 'ACC-GL-002' && (
+        <VoucherFormPage
+          isPeriodClosed={periods.find((p) => p.period_code === activePeriod)?.is_closed}
+          onCancel={() => setRoute('ACC-GL-001')}
+          onSaved={() => setRoute('ACC-GL-001')}
+        />
+      )}
+      {route === 'ACC-GL-003' && (
+        <VoucherDetailPage
+          voucher={vouchers.find((v) => v.id === selectedVoucherId)}
+          onBack={() => setRoute('ACC-GL-001')}
+        />
+      )}
+      {route === 'ACC-GL-004' && <GeneralLedgerPage />}
+      {route === 'ACC-GL-005' && <TrialBalancePage />}
+      {route === 'ACC-GL-006' && (
+        <PeriodClosePage
+          activePeriod={activePeriod}
+          isClosed={Boolean(periods.find((p) => p.period_code === activePeriod)?.is_closed)}
+          onLockPeriod={() =>
+            setPeriods((prev) =>
+              prev.map((p) => (p.period_code === activePeriod ? { ...p, is_closed: true } : p)),
+            )
+          }
+        />
+      )}
     </AppShell>
   );
 }

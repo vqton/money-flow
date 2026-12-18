@@ -68,5 +68,9 @@ async fn live_postgres_control_plane_smoke() {
         .uri("/api/v1/ops/readiness")
         .to_request();
     let resp = test::call_service(&app, req).await;
-    assert!(resp.status().is_success(), "readiness failed: {:?}", resp.status());
+    assert!(
+        resp.status().is_success(),
+        "readiness failed: {:?}",
+        resp.status()
+    );
 }

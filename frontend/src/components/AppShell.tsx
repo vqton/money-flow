@@ -25,7 +25,16 @@ export type RouteKey =
   | 'ACC-SET-001'
   | 'ACC-SET-002'
   | 'ACC-SET-003'
-  | 'ACC-SET-004';
+  | 'ACC-SET-004'
+  | 'ACC-MDM-001'
+  | 'ACC-MDM-002'
+  | 'ACC-MDM-003'
+  | 'ACC-GL-001'
+  | 'ACC-GL-002'
+  | 'ACC-GL-003'
+  | 'ACC-GL-004'
+  | 'ACC-GL-005'
+  | 'ACC-GL-006';
 
 export interface AppShellProps {
   me: AuthMe;
@@ -72,6 +81,28 @@ export function AppShell({
       ]
     : [
         { key: 'ACC-DASH-001', icon: <DashboardOutlined />, label: 'Bàn làm việc' },
+        {
+          key: 'gl-group',
+          icon: <BookOutlined />,
+          label: 'Kế toán Tổng hợp',
+          children: [
+            { key: 'ACC-GL-001', label: 'Danh sách Chứng từ' },
+            { key: 'ACC-GL-002', label: 'Lập Chứng từ' },
+            { key: 'ACC-GL-004', label: 'Sổ cái & NKC' },
+            { key: 'ACC-GL-005', label: 'Bảng cân đối TK' },
+            { key: 'ACC-GL-006', label: 'Khóa sổ cuối kỳ' },
+          ],
+        },
+        {
+          key: 'mdm-group',
+          icon: <TeamOutlined />,
+          label: 'Danh mục',
+          children: [
+            { key: 'ACC-MDM-001', label: 'Khách hàng & NCC' },
+            { key: 'ACC-MDM-002', label: 'Vật tư & Hàng hóa' },
+            { key: 'ACC-MDM-003', label: 'Kho hàng & ĐVT' },
+          ],
+        },
         {
           key: 'setup-group',
           icon: <SettingOutlined />,
