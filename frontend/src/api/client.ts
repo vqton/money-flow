@@ -1,7 +1,6 @@
-export interface ApiErrorBody {
-  code: string;
-  message: string;
-}
+import type { components } from './schema';
+
+export type ApiErrorBody = components['schemas']['ApiError'];
 
 export class ApiClientError extends Error {
   status: number;
@@ -43,21 +42,9 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   return (await res.json()) as T;
 }
 
-export interface AuthMe {
-  user_id: number;
-  username: string;
-  full_name: string;
-  active_company_id: string | null;
-  is_system_admin?: boolean;
-  tenant_role?: string | null;
-}
+export type AuthMe = components['schemas']['AuthMe'];
 
-export interface ClientCompany {
-  company_id: string;
-  legal_name: string;
-  status: 'ONBOARDING' | 'ACTIVE' | 'SUSPENDED';
-  database_name: string;
-}
+export type ClientCompany = components['schemas']['ClientCompany'];
 
 export const authApi = {
   me: () => apiFetch<AuthMe>('/api/v1/auth/me'),

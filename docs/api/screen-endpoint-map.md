@@ -2,12 +2,13 @@
 
 | Screen ID | Screen Name | Backend Endpoint(s) |
 |---|---|---|
-| `AUTH-001` | Login | `POST /api/v1/auth/login`, `GET /api/v1/auth/me` |
+| `AUTH-001` | Login / Logout | `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout` |
 | `AUTH-002` | Profile & Password | `POST /api/v1/auth/change-password` |
 | `FIRM-DASH-001`, `FIRM-CLI-001..002` | Firm Dashboard & Clients | `GET /api/v1/firm/clients`, `POST /api/v1/firm/clients/{id}/switch` |
 | `FIRM-ONB-001` | Client Onboarding | `POST /api/v1/firm/clients` |
 | `FIRM-OPS-001`, `FIRM-AUD-001`, `FIRM-SET-001` | Firm Ops, Audit, Settings | `GET /api/v1/ops/readiness`, `GET /api/v1/firm/audit`, `PUT /api/v1/firm/settings` |
-| `ACC-SET-001..004` | Company, Periods, CoA, Opening | `GET/PUT /api/v1/accounting/config`, `GET/POST /api/v1/accounting/periods`, `GET /api/v1/accounting/accounts`, `POST /api/v1/accounting/opening-balances` |
+| `ACC-DASH-001` | Client Workspace | `GET /api/v1/accounting/dashboard` |
+| `ACC-SET-001..004` | Company, Periods, CoA, Opening | `GET/PUT /api/v1/accounting/config`, `GET/POST /api/v1/accounting/periods/{code}/close|reopen`, `GET /api/v1/accounting/accounts`, `POST /api/v1/accounting/opening-balances` |
 | `ACC-MDM-001..003` | Partners, Items, Warehouses | `GET/POST /api/v1/accounting/partners`, `/items`, `/warehouses` |
 | `ACC-GL-001..006` | Vouchers, GL, Trial Balance, Close | `GET/POST /api/v1/accounting/vouchers`, `POST .../reverse`, `GET /api/v1/accounting/reports/trial-balance`, `POST /api/v1/accounting/periods/{code}/close` |
 | `ACC-CASH-001..002` | Cash & Bank | `GET/POST /api/v1/accounting/cash` |
