@@ -1,0 +1,132 @@
+import { useState } from 'react';
+import { Alert, Button, Card, Form, Input, Result, Select, Space, Steps, Typography } from 'antd';
+
+export interface ClientOnboardingPageProps {
+  onCancel: () => void;
+  onComplete: () => void;
+}
+
+export function ClientOnboardingPage({ onCancel, onComplete }: ClientOnboardingPageProps) {
+  const [step, setStep] = useState(0);
+  const [mst, setMst] = useState('');
+  const [legalName, setLegalName] = useState('');
+  const [regime, setRegime] = useState('TT99_2025');
+  const [industry, setIndustry] = useState('TRADING');
+  const isValidMst = /^\d{10}(-\d{3})?$/.test(mst.trim());
+
+  const steps = [
+    { title: 'Pháp lý & MST' },
+    { title: 'Chế độ KT' },
+    { title: 'Cấp phát CSDL' },
+    { title: 'Danh mục & Số dư' },
+    { title: 'Kích hoạt' },
+  ];
+
+  return (
+    <Card
+      title={<Typography.Title level={4} style={{ margin: 0 }}>Tiếp nhận Khách hàng mới</Typography.Title>}
+      extra={<Button onClick={onCancel}>Hủy</Button>}
+    >
+      <Steps current={step} items={steps} style={{ marginBottom: 24 }} />
+
+      {step === 0 && (
+        <Form layout="vertical" style={{ maxWidth: 520 }}>
+          <Form.Item
+            label="Mã số thuế (MST)"
+            required
+            validateStatus={mst.trim() && !isValidMst ? 'error' : undefined}
+            help={mst.trim() && !isValidMst ? 'MST phải gồm 10 chữ số hoặc 10-3 chữ số (VD: 0312345678)' : undefined}
+          >
+            <Input
+              placeholder="VD: 0312345678"
+              value={mst}
+              onChange={(e) => setMst(e.target.value)}
+            />
+          </Form.Item>
+          <Form.Item label="Tên doanh nghiệp" required>
+            <Input
+              placeholder="VD: Công ty TNHH Thương mại Minh Phát"
+              value={legalName}
+              onChange={(e) => setLegalName(e.target.value)}
+            />
+          </Form.Item>
+          <Form.Item label="Ngành nghề chính">
+            <Select
+              value={industry}
+              onChange={setIndustry}
+              options={[
+                { value: 'TRADING', label: 'Thương mại / Bán buôn / Bán lẻ' },
+                { value: 'CONSTRUCTION', label: 'Xây lắp' },
+                { value: 'SERVICES', label: 'Dịch vụ' },
+              ]}
+            />
+          </Form.Item>
+        </Form>
+      )}
+
+      {step === 1 && (
+        <Form layout="vertical" style={{ maxWidth: 520 }}>
+          <Form.Item label="Chế độ kế toán áp dụng" required>
+            <Select
+              value={regime}
+              onChange={setRegime}
+              options={[
+                { value: 'TT99_2025', label: 'Thông tư 99/2025/TT-BTC' },
+                { value: 'TT133_2016', label: 'Thông tư 133/2016/TT-BTC (DNNVV)' },
+              ]}
+            />
+          </Form.Item>
+          <Alert
+            type="info"
+            showIcon
+            message="Chế độ kế toán được xác định độc lập với ngành nghề kinh doanh."
+          />
+        </Form>
+      )}
+
+      {step === 2 && (
+        <Alert
+          type="success"
+          showIcon
+          message={`Sẵn sàng cấp phát CSDL riêng: accounting_client_${mst || 'mst'}`}
+          description="Hệ thống sẽ tạo cơ sở dữ liệu riêng và chạy toàn bộ client migrations."
+        />
+      )}
+
+      {step === 3 && (
+        <Alert
+          type="info"
+          showIcon
+          message="Khởi tạo Hệ thống Tài khoản & Số dư đầu kỳ"
+          description="Sau khi kích hoạt, bạn có thể nhập số dư đầu kỳ tại Thiết lập > Số dư Đầu kỳ."
+        />
+      )}
+
+      {step === 4 && (
+        <Result
+          status="success"
+          title="Hồ sơ tiếp nhận đã sẵn sàng kích hoạt"
+          subTitle={`MST: ${mst || '—'} | ${legalName || '—'} | Chế độ: ${regime}`}
+          extra={[
+            <Button type="primary" key="done" onClick={onComplete}>
+              Hoàn tất & Về danh sách
+            </Button>,
+          ]}
+        />
+      )}
+
+      {step < 4 && (
+        <Space style={{ marginTop: 24 }}>
+          {step > 0 && <Button onClick={() => setStep(step - 1)}>Quay lại</Button>}
+          <Button
+            type="primary"
+            disabled={step === 0 && (!isValidMst || !legalName.trim())}
+            onClick={() => setStep(step + 1)}
+          >
+            Tiếp tục
+          </Button>
+        </Space>
+      )}
+    </Card>
+  );
+}
