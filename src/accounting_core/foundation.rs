@@ -1,0 +1,381 @@
+//! Accounting Foundation: company profile, Chart of Accounts, and accounting periods.
+
+use crate::{
+    accounting_core::context::ActiveClient, config::AppConfig, error::ApiError,
+    firm::auth::AuthenticatedUser,
+};
+use actix_web::{HttpResponse, get, post, web};
+use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
+use sqlx::MySqlPool;
+
+/// Validates `normal_balance` (`DEBIT` or `CREDIT`).
+pub fn validate_normal_balance(val: &str) -> Result<&str, ApiError> {
+    match val {
+        "DEBIT" | "CREDIT" => Ok(val),
+        _ => Err(ApiError::UnprocessableEntity(
+            "normal_balance must be DEBIT or CREDIT".to_string(),
+        )),
+    }
+}
+
+/// Validates that `start_date <= end_date`.
+pub fn validate_period_dates(start: NaiveDate, end: NaiveDate) -> Result<(), ApiError> {
+    if start <= end {
+        Ok(())
+    } else {
+        Err(ApiError::UnprocessableEntity(
+            "start_date must be <= end_date".to_string(),
+        ))
+    }
+}
+
+/// Core statutory accounts seeded idempotently for `TT99_2025` / `TT133_2016`.
+pub fn default_coa_seed() -> &'static [(&'static str, &'static str, &'static str)] {
+    &[
+        ("1111", "Tiền Việt Nam", "DEBIT"),
+        ("1121", "Tiền gửi ngân hàng (VND)", "DEBIT"),
+        ("131", "Phải thu của khách hàng", "DEBIT"),
+        ("156", "Hàng hóa", "DEBIT"),
+        ("331", "Phải trả cho người bán", "CREDIT"),
+        ("3331", "Thuế GTGT phải nộp", "CREDIT"),
+        ("411", "Vốn đầu tư của chủ sở hữu", "CREDIT"),
+        ("5111", "Doanh thu bán hàng hóa", "CREDIT"),
+        ("632", "Giá vốn hàng bán", "DEBIT"),
+        ("642", "Chi phí quản lý doanh nghiệp", "DEBIT"),
+    ]
+}
+
+/// Company profile DTO.
+#[derive(Debug, Serialize)]
+pub struct CompanyProfileDto {
+    /// Tax Code (MST).
+    pub company_id: String,
+    /// Legal name.
+    pub legal_name: String,
+    /// Applicable accounting regime (`TT99_2025` | `TT133_2016`).
+    pub regime_code: String,
+    /// Fiscal year start month (`1..=12`).
+    pub fiscal_year_start_month: i8,
+    /// Functional currency (`VND`).
+    pub functional_currency: String,
+}
+
+/// Returns the active client's `company_profile`.
+#[get("/api/v1/accounting/company")]
+pub async fn get_company_profile(
+    control_pool: web::Data<MySqlPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+) -> Result<HttpResponse, ApiError> {
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let row = sqlx::query_as::<_, (String, String, String, i8, String)>(
+        "SELECT company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency
+         FROM company_profile WHERE company_id = ?",
+    )
+    .bind(&client.company_id)
+    .fetch_optional(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let (company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency) =
+        row.ok_or_else(|| ApiError::NotFound("company_profile not initialized".to_string()))?;
+
+    Ok(HttpResponse::Ok().json(CompanyProfileDto {
+        company_id,
+        legal_name,
+        regime_code,
+        fiscal_year_start_month,
+        functional_currency,
+    }))
+}
+
+/// Chart of Accounts item DTO.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct AccountDto {
+    /// Account code (e.g. `1111`).
+    pub account_code: String,
+    /// Vietnamese account name.
+    pub name_vi: String,
+    /// Normal balance (`DEBIT` | `CREDIT`).
+    pub normal_balance: String,
+    /// Whether the account is active.
+    pub is_active: bool,
+}
+
+/// Lists all accounts in the active client's Chart of Accounts.
+#[get("/api/v1/accounting/accounts")]
+pub async fn list_accounts(
+    control_pool: web::Data<MySqlPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+) -> Result<HttpResponse, ApiError> {
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let rows = sqlx::query_as::<_, (String, String, String, bool)>(
+        "SELECT account_code, name_vi, normal_balance, is_active
+         FROM chart_of_accounts WHERE company_id = ? ORDER BY account_code",
+    )
+    .bind(&client.company_id)
+    .fetch_all(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let accounts: Vec<AccountDto> = rows
+        .into_iter()
+        .map(
+            |(account_code, name_vi, normal_balance, is_active)| AccountDto {
+                account_code,
+                name_vi,
+                normal_balance,
+                is_active,
+            },
+        )
+        .collect();
+
+    Ok(HttpResponse::Ok().json(accounts))
+}
+
+/// Request payload to create/upsert an account.
+#[derive(Debug, Deserialize)]
+pub struct UpsertAccountRequest {
+    /// Account code.
+    pub account_code: String,
+    /// Vietnamese account name.
+    pub name_vi: String,
+    /// `DEBIT` or `CREDIT`.
+    pub normal_balance: String,
+}
+
+/// Creates or updates an account in the active client's Chart of Accounts.
+#[post("/api/v1/accounting/accounts")]
+pub async fn upsert_account(
+    control_pool: web::Data<MySqlPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+    body: web::Json<UpsertAccountRequest>,
+) -> Result<HttpResponse, ApiError> {
+    let code = body.account_code.trim();
+    let name = body.name_vi.trim();
+    if code.is_empty() || name.is_empty() {
+        return Err(ApiError::UnprocessableEntity(
+            "account_code and name_vi must not be empty".to_string(),
+        ));
+    }
+    let normal_balance = validate_normal_balance(&body.normal_balance)?;
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+
+    sqlx::query(
+        "INSERT INTO chart_of_accounts (account_code, company_id, name_vi, normal_balance, is_active)
+         VALUES (?, ?, ?, ?, TRUE)
+         ON DUPLICATE KEY UPDATE name_vi = VALUES(name_vi), normal_balance = VALUES(normal_balance)",
+    )
+    .bind(code)
+    .bind(&client.company_id)
+    .bind(name)
+    .bind(normal_balance)
+    .execute(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    Ok(HttpResponse::Ok().json(AccountDto {
+        account_code: code.to_string(),
+        name_vi: name.to_string(),
+        normal_balance: normal_balance.to_string(),
+        is_active: true,
+    }))
+}
+
+/// Idempotently seeds core statutory accounts for the active client.
+#[post("/api/v1/accounting/accounts/seed")]
+pub async fn seed_accounts(
+    control_pool: web::Data<MySqlPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+) -> Result<HttpResponse, ApiError> {
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let mut tx = client
+        .pool
+        .begin()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let mut seeded_count: u64 = 0;
+    for (code, name_vi, normal_balance) in default_coa_seed() {
+        let res = sqlx::query(
+            "INSERT IGNORE INTO chart_of_accounts (account_code, company_id, name_vi, normal_balance, is_active)
+             VALUES (?, ?, ?, ?, TRUE)",
+        )
+        .bind(code)
+        .bind(&client.company_id)
+        .bind(name_vi)
+        .bind(normal_balance)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+        seeded_count += res.rows_affected();
+    }
+
+    tx.commit()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "seeded": seeded_count
+    })))
+}
+
+/// Accounting period DTO.
+#[derive(Debug, Serialize)]
+pub struct PeriodDto {
+    /// Period code (e.g. `2026-01`).
+    pub period_code: String,
+    /// Period start date.
+    pub start_date: NaiveDate,
+    /// Period end date.
+    pub end_date: NaiveDate,
+    /// Whether the period is closed.
+    pub is_closed: bool,
+}
+
+/// Lists all accounting periods for the active client.
+#[get("/api/v1/accounting/periods")]
+pub async fn list_periods(
+    control_pool: web::Data<MySqlPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+) -> Result<HttpResponse, ApiError> {
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let rows = sqlx::query_as::<_, (String, NaiveDate, NaiveDate, bool)>(
+        "SELECT period_code, start_date, end_date, is_closed
+         FROM accounting_periods WHERE company_id = ? ORDER BY start_date",
+    )
+    .bind(&client.company_id)
+    .fetch_all(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let periods: Vec<PeriodDto> = rows
+        .into_iter()
+        .map(|(period_code, start_date, end_date, is_closed)| PeriodDto {
+            period_code,
+            start_date,
+            end_date,
+            is_closed,
+        })
+        .collect();
+
+    Ok(HttpResponse::Ok().json(periods))
+}
+
+/// Request payload to create an accounting period.
+#[derive(Debug, Deserialize)]
+pub struct CreatePeriodRequest {
+    /// Period code (e.g. `2026-01`).
+    pub period_code: String,
+    /// Start date (`YYYY-MM-DD`).
+    pub start_date: NaiveDate,
+    /// End date (`YYYY-MM-DD`).
+    pub end_date: NaiveDate,
+}
+
+/// Creates a new open accounting period for the active client.
+#[post("/api/v1/accounting/periods")]
+pub async fn create_period(
+    control_pool: web::Data<MySqlPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+    body: web::Json<CreatePeriodRequest>,
+) -> Result<HttpResponse, ApiError> {
+    let code = body.period_code.trim();
+    if code.is_empty() {
+        return Err(ApiError::UnprocessableEntity(
+            "period_code must not be empty".to_string(),
+        ));
+    }
+    validate_period_dates(body.start_date, body.end_date)?;
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+
+    sqlx::query(
+        "INSERT INTO accounting_periods (company_id, period_code, start_date, end_date, is_closed)
+         VALUES (?, ?, ?, ?, FALSE)",
+    )
+    .bind(&client.company_id)
+    .bind(code)
+    .bind(body.start_date)
+    .bind(body.end_date)
+    .execute(&client.pool)
+    .await
+    .map_err(|e| match &e {
+        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("1062") => {
+            ApiError::UnprocessableEntity(format!("period {code} already exists"))
+        }
+        _ => ApiError::Internal(e.to_string()),
+    })?;
+
+    Ok(HttpResponse::Created().json(PeriodDto {
+        period_code: code.to_string(),
+        start_date: body.start_date,
+        end_date: body.end_date,
+        is_closed: false,
+    }))
+}
+
+/// Closes an accounting period (`is_closed = TRUE`).
+#[post("/api/v1/accounting/periods/{period_code}/close")]
+pub async fn close_period(
+    control_pool: web::Data<MySqlPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+    path: web::Path<String>,
+) -> Result<HttpResponse, ApiError> {
+    let period_code = path.into_inner();
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+
+    let result = sqlx::query(
+        "UPDATE accounting_periods SET is_closed = TRUE WHERE company_id = ? AND period_code = ?",
+    )
+    .bind(&client.company_id)
+    .bind(&period_code)
+    .execute(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    if result.rows_affected() == 0 {
+        return Err(ApiError::NotFound(format!(
+            "period {period_code} not found"
+        )));
+    }
+
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "period_code": period_code,
+        "is_closed": true
+    })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normal_balance_validation() {
+        assert_eq!(validate_normal_balance("DEBIT").unwrap(), "DEBIT");
+        assert_eq!(validate_normal_balance("CREDIT").unwrap(), "CREDIT");
+        assert!(validate_normal_balance("OTHER").is_err());
+    }
+
+    #[test]
+    fn period_date_validation() {
+        let d1 = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        let d2 = NaiveDate::from_ymd_opt(2026, 1, 31).unwrap();
+        assert!(validate_period_dates(d1, d2).is_ok());
+        assert!(validate_period_dates(d1, d1).is_ok());
+        assert!(validate_period_dates(d2, d1).is_err());
+    }
+
+    #[test]
+    fn default_coa_seed_has_core_accounts() {
+        let seed = default_coa_seed();
+        assert!(seed.iter().any(|(c, _, _)| *c == "1111"));
+        assert!(seed.iter().any(|(c, _, _)| *c == "5111"));
+    }
+}

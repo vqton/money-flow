@@ -33,7 +33,14 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(firm::registry::list_clients)
         .service(firm::registry::switch_client)
         .service(firm::onboarding::provision_client)
-        .service(firm::onboarding::activate_client);
+        .service(firm::onboarding::activate_client)
+        .service(accounting_core::foundation::get_company_profile)
+        .service(accounting_core::foundation::list_accounts)
+        .service(accounting_core::foundation::upsert_account)
+        .service(accounting_core::foundation::seed_accounts)
+        .service(accounting_core::foundation::list_periods)
+        .service(accounting_core::foundation::create_period)
+        .service(accounting_core::foundation::close_period);
 }
 
 #[cfg(test)]

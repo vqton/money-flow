@@ -1,5 +1,8 @@
 //! Core Accounting module: pure double-entry invariants and posting primitives.
 
+pub mod context;
+pub mod foundation;
+
 use rust_decimal::Decimal;
 use thiserror::Error;
 
