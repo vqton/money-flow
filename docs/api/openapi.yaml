@@ -1,0 +1,129 @@
+openapi: 3.1.0
+info:
+  title: accounting (money-flow) API
+  version: 1.0.0
+servers:
+  - url: /api/v1
+paths:
+  /auth/login:
+    post:
+      summary: Login with username and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthMe'
+  /auth/me:
+    get:
+      summary: Get current authenticated user
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthMe'
+  /auth/logout:
+    post:
+      summary: Logout current session
+      responses:
+        '204':
+          description: Logged out
+  /firm/clients:
+    get:
+      summary: List client companies
+      responses:
+        '200':
+          description: Client list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClientCompany'
+    post:
+      summary: Register and onboard new client
+      responses:
+        '201':
+          description: Created client
+  /firm/clients/{company_id}/switch:
+    post:
+      summary: Switch active client company
+      parameters:
+        - name: company_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Switched
+  /accounting/periods:
+    get:
+      summary: List accounting periods
+      responses:
+        '200':
+          description: Periods
+  /accounting/vouchers:
+    get:
+      summary: List vouchers
+      responses:
+        '200':
+          description: Voucher list
+    post:
+      summary: Create draft or posted voucher
+      responses:
+        '201':
+          description: Created voucher
+  /accounting/vouchers/{id}/reverse:
+    post:
+      summary: Reverse a posted voucher
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reversed voucher
+components:
+  schemas:
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string }
+    AuthMe:
+      type: object
+      required: [user_id, username, full_name, is_system_admin]
+      properties:
+        user_id: { type: integer }
+        username: { type: string }
+        full_name: { type: string }
+        active_company_id: { type: [string, 'null'] }
+        is_system_admin: { type: boolean }
+        tenant_role: { type: [string, 'null'] }
+    ClientCompany:
+      type: object
+      required: [company_id, legal_name, status, database_name]
+      properties:
+        company_id: { type: string }
+        legal_name: { type: string }
+        status: { type: string, enum: [ONBOARDING, ACTIVE, SUSPENDED] }
+        database_name: { type: string }
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
