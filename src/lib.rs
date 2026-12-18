@@ -4,6 +4,7 @@ pub mod accounting_core;
 pub mod config;
 pub mod error;
 pub mod firm;
+pub mod reporting;
 pub mod trading;
 pub mod treasury;
 
@@ -60,7 +61,10 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(trading::list_items)
         .service(trading::post_goods_receipt)
         .service(trading::post_goods_issue)
-        .service(trading::inventory_reconciliation);
+        .service(trading::inventory_reconciliation)
+        .service(reporting::vat_summary)
+        .service(reporting::income_statement)
+        .service(reporting::balance_sheet);
 }
 
 #[cfg(test)]
