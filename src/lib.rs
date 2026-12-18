@@ -5,6 +5,7 @@ pub mod config;
 pub mod error;
 pub mod firm;
 pub mod industries;
+pub mod ops;
 pub mod reporting;
 pub mod trading;
 pub mod treasury;
@@ -71,7 +72,11 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(industries::record_project_cost)
         .service(industries::project_wip_summary)
         .service(industries::create_service_contract)
-        .service(industries::list_service_contracts);
+        .service(industries::list_service_contracts)
+        .service(ops::register_document)
+        .service(ops::list_documents)
+        .service(ops::db_health)
+        .service(ops::readiness);
 }
 
 #[cfg(test)]
