@@ -1,11 +1,26 @@
-import { Button, Card, Table, Tabs, Typography, message } from 'antd';
+import { Alert, Button, Card, Table, Tabs, Typography, message } from 'antd';
+import { useQuery } from '@tanstack/react-query';
+import { reportingApi } from '../../api/client';
 
 export function ArApSummaryPage() {
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ['reporting', 'ar-ap'],
+    queryFn: reportingApi.arApSummary,
+  });
+
   return (
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Tổng hợp & Tuổi nợ Phải thu / Phải trả</Typography.Title>}
       extra={<Button onClick={() => void message.info('Đang xuất bảng tổng hợp công nợ Excel...')}>Xuất Excel</Button>}
     >
+      {isError && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={`Không tải được báo cáo công nợ: ${(error as Error).message}`}
+        />
+      )}
       <Tabs
         items={[
           {
@@ -14,15 +29,15 @@ export function ArApSummaryPage() {
             children: (
               <Table
                 rowKey="code"
+                loading={isLoading}
                 pagination={false}
-                dataSource={[
-                  { code: 'KH001', name: 'Cty TNHH Thương mại An Bình', closing: 88_000_000, overdue: 0 },
-                ]}
+                dataSource={(data?.ar ?? []) as Record<string, unknown>[]}
+                locale={{ emptyText: 'Chưa có công nợ phải thu trong kỳ.' }}
                 columns={[
                   { title: 'Mã KH', dataIndex: 'code', width: 110 },
                   { title: 'Tên khách hàng', dataIndex: 'name' },
-                  { title: 'Dư cuối kỳ', dataIndex: 'closing', align: 'right', render: (v: number) => v.toLocaleString('vi-VN') },
-                  { title: 'Quá hạn >30 ngày', dataIndex: 'overdue', align: 'right', render: (v: number) => v.toLocaleString('vi-VN') },
+                  { title: 'Dư cuối kỳ', dataIndex: 'closing', align: 'right', render: (v: number) => (v ?? 0).toLocaleString('vi-VN') },
+                  { title: 'Quá hạn >30 ngày', dataIndex: 'overdue', align: 'right', render: (v: number) => (v ?? 0).toLocaleString('vi-VN') },
                 ]}
               />
             ),
@@ -33,15 +48,15 @@ export function ArApSummaryPage() {
             children: (
               <Table
                 rowKey="code"
+                loading={isLoading}
                 pagination={false}
-                dataSource={[
-                  { code: 'NCC001', name: 'Cty CP Phân phối Nam Việt', closing: 110_000_000, overdue: 0 },
-                ]}
+                dataSource={(data?.ap ?? []) as Record<string, unknown>[]}
+                locale={{ emptyText: 'Chưa có công nợ phải trả trong kỳ.' }}
                 columns={[
                   { title: 'Mã NCC', dataIndex: 'code', width: 110 },
                   { title: 'Tên nhà cung cấp', dataIndex: 'name' },
-                  { title: 'Dư cuối kỳ', dataIndex: 'closing', align: 'right', render: (v: number) => v.toLocaleString('vi-VN') },
-                  { title: 'Quá hạn >30 ngày', dataIndex: 'overdue', align: 'right', render: (v: number) => v.toLocaleString('vi-VN') },
+                  { title: 'Dư cuối kỳ', dataIndex: 'closing', align: 'right', render: (v: number) => (v ?? 0).toLocaleString('vi-VN') },
+                  { title: 'Quá hạn >30 ngày', dataIndex: 'overdue', align: 'right', render: (v: number) => (v ?? 0).toLocaleString('vi-VN') },
                 ]}
               />
             ),

@@ -1,17 +1,26 @@
 import { Alert, Button, Card, Table, Tabs, Typography, message } from 'antd';
+import { useQuery } from '@tanstack/react-query';
+import { reportingApi } from '../../api/client';
 
-export function FinancialStatementsPage() {
+export function FinancialStatementsPage({ activePeriod = '12/2026' }: { activePeriod?: string }) {
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ['reporting', 'financial-statements', activePeriod],
+    queryFn: () => reportingApi.financialStatements(activePeriod),
+  });
+
   return (
     <Card
-      title={<Typography.Title level={4} style={{ margin: 0 }}>Báo cáo Tài chính (TT 99/2025/TT-BTC)</Typography.Title>}
+      title={<Typography.Title level={4} style={{ margin: 0 }}>Báo cáo Tài chính ({activePeriod})</Typography.Title>}
       extra={<Button type="primary" onClick={() => void message.info('Đang xuất bộ Báo cáo Tài chính...')}>Xuất PDF / Excel</Button>}
     >
-      <Alert
-        type="success"
-        showIcon
-        style={{ marginBottom: 16 }}
-        message="Kiểm tra chéo: Tổng Tài sản (1.000.000.000 đ) == Tổng Nguồn vốn (1.000.000.000 đ)."
-      />
+      {isError && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={`Không tải được Báo cáo Tài chính: ${(error as Error).message}`}
+        />
+      )}
       <Tabs
         items={[
           {
@@ -20,17 +29,14 @@ export function FinancialStatementsPage() {
             children: (
               <Table
                 rowKey="code"
+                loading={isLoading}
                 pagination={false}
-                dataSource={[
-                  { code: '100', name: 'A. TÀI SẢN NGẮN HẠN', amount: 1_000_000_000 },
-                  { code: '270', name: 'TỔNG CỘNG TÀI SẢN', amount: 1_000_000_000 },
-                  { code: '400', name: 'B. VỐN CHỦ SỞ HỮU', amount: 1_000_000_000 },
-                  { code: '440', name: 'TỔNG CỘNG NGUỒN VỐN', amount: 1_000_000_000 },
-                ]}
+                dataSource={(data?.balance_sheet ?? []) as Record<string, unknown>[]}
+                locale={{ emptyText: 'Chưa có số liệu Báo cáo Tình hình Tài chính.' }}
                 columns={[
                   { title: 'Mã số', dataIndex: 'code', width: 90 },
                   { title: 'Chỉ tiêu', dataIndex: 'name' },
-                  { title: 'Số cuối kỳ (VND)', dataIndex: 'amount', align: 'right', render: (v: number) => v.toLocaleString('vi-VN') },
+                  { title: 'Số cuối kỳ (VND)', dataIndex: 'amount', align: 'right', render: (v: number) => (v ?? 0).toLocaleString('vi-VN') },
                 ]}
               />
             ),
