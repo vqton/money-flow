@@ -4,6 +4,7 @@ pub mod accounting_core;
 pub mod config;
 pub mod error;
 pub mod firm;
+pub mod trading;
 pub mod treasury;
 
 use actix_web::{HttpResponse, Responder, get};
@@ -52,7 +53,14 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(treasury::list_suppliers)
         .service(treasury::create_bank_account)
         .service(treasury::list_bank_accounts)
-        .service(treasury::ar_ap_reconciliation);
+        .service(treasury::ar_ap_reconciliation)
+        .service(trading::create_warehouse)
+        .service(trading::list_warehouses)
+        .service(trading::create_item)
+        .service(trading::list_items)
+        .service(trading::post_goods_receipt)
+        .service(trading::post_goods_issue)
+        .service(trading::inventory_reconciliation);
 }
 
 #[cfg(test)]
