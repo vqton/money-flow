@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Button, Card, Input, Select, Space, Table, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
+import { useQuery } from '@tanstack/react-query';
+import { glApi } from '../../api/client';
 import { StatusBadge, type StatusKind } from '../../components/StatusBadge';
 
 export interface VoucherSummary {
@@ -23,10 +25,26 @@ export function VoucherListPage({
   onCreateNew,
   onViewDetail,
 }: VoucherListPageProps) {
+  const { data: remoteVouchers, isLoading } = useQuery({
+    queryKey: ['gl', 'vouchers'],
+    queryFn: glApi.listVouchers,
+    retry: false,
+  });
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
-  const filtered = vouchers.filter((v) => {
+  const source: VoucherSummary[] = remoteVouchers
+    ? remoteVouchers.map((v) => ({
+        id: v.id,
+        voucherNo: v.voucher_no,
+        date: v.voucher_date,
+        description: v.description,
+        amount: Number(v.total_amount),
+        status: v.status,
+      }))
+    : vouchers;
+
+  const filtered = source.filter((v) => {
     const q = search.trim().toLowerCase();
     const matchSearch = !q || v.voucherNo.toLowerCase().includes(q) || v.description.toLowerCase().includes(q);
     const matchStatus = statusFilter === 'ALL' || v.status === statusFilter;
@@ -64,6 +82,7 @@ export function VoucherListPage({
       </Space>
       <Table
         rowKey="id"
+        loading={isLoading}
         dataSource={filtered}
         pagination={{ pageSize: 20 }}
         columns={[

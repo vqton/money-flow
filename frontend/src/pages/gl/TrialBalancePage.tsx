@@ -1,4 +1,6 @@
 import { Button, Card, Table, Typography } from 'antd';
+import { useQuery } from '@tanstack/react-query';
+import { glApi } from '../../api/client';
 
 const SAMPLE_TB = [
   { code: '111', name: 'Tiền mặt', openDebit: 500_000_000, openCredit: 0, incDebit: 0, incCredit: 2_000_000, closeDebit: 498_000_000, closeCredit: 0 },
@@ -9,15 +11,35 @@ const SAMPLE_TB = [
 
 const fmt = (n: number) => (n === 0 ? '—' : n.toLocaleString('vi-VN'));
 
-export function TrialBalancePage() {
+export function TrialBalancePage({ activePeriod = '12/2026' }: { activePeriod?: string }) {
+  const { data: remoteTb, isLoading } = useQuery({
+    queryKey: ['gl', 'trial-balance', activePeriod],
+    queryFn: () => glApi.trialBalance(activePeriod),
+    retry: false,
+  });
+
+  const data = remoteTb
+    ? remoteTb.map((r) => ({
+        code: r.code,
+        name: r.name,
+        openDebit: Number(r.open_debit),
+        openCredit: Number(r.open_credit),
+        incDebit: Number(r.inc_debit),
+        incCredit: Number(r.inc_credit),
+        closeDebit: Number(r.close_debit),
+        closeCredit: Number(r.close_credit),
+      }))
+    : SAMPLE_TB;
+
   return (
     <Card
-      title={<Typography.Title level={4} style={{ margin: 0 }}>Bảng cân đối tài khoản</Typography.Title>}
+      title={<Typography.Title level={4} style={{ margin: 0 }}>Bảng cân đối tài khoản ({activePeriod})</Typography.Title>}
       extra={<Button>Xuất Excel</Button>}
     >
       <Table
         rowKey="code"
-        dataSource={SAMPLE_TB}
+        loading={isLoading}
+        dataSource={data}
         pagination={false}
         columns={[
           { title: 'Số TK', dataIndex: 'code', key: 'code', width: 90 },
