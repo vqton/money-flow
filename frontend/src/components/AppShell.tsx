@@ -50,8 +50,11 @@ export type RouteKey =
   | 'AUTH-002'
   | 'FIRM-OPS-001'
   | 'FIRM-AUD-001'
+  | 'FIRM-SET-001'
   | 'ACC-DOC-001'
-  | 'ACC-AUD-001';
+  | 'ACC-AUD-001'
+  | 'ACC-CON-001'
+  | 'ACC-SVC-001';
 
 export interface AppShellProps {
   me: AuthMe;
@@ -61,6 +64,8 @@ export interface AppShellProps {
   activePeriod: string;
   periods: AccountingPeriodOption[];
   regimeLabel?: string;
+  enableConstruction?: boolean;
+  enableServices?: boolean;
   breadcrumb: string[];
   onNavigate: (route: RouteKey) => void;
   onSwitchClient: (companyId: string) => Promise<void> | void;
@@ -77,6 +82,8 @@ export function AppShell({
   activePeriod,
   periods,
   regimeLabel = 'TT99/2025',
+  enableConstruction = false,
+  enableServices = false,
   breadcrumb,
   onNavigate,
   onSwitchClient,
@@ -95,6 +102,9 @@ export function AppShell({
         { key: 'FIRM-ONB-001', icon: <UserAddOutlined />, label: 'Tiếp nhận Khách hàng' },
         { key: 'FIRM-OPS-001', icon: <SettingOutlined />, label: 'Sức khỏe CSDL & Sao lưu' },
         { key: 'FIRM-AUD-001', icon: <BookOutlined />, label: 'Nhật ký Hệ thống' },
+        ...(me.is_system_admin === true
+          ? [{ key: 'FIRM-SET-001', icon: <SettingOutlined />, label: 'Cài đặt Văn phòng' }]
+          : []),
         { key: 'AUTH-002', icon: <TeamOutlined />, label: 'Hồ sơ & Mật khẩu' },
         ...(activeClient?.status === 'ACTIVE'
           ? [{ key: 'ACC-DASH-001', icon: <BankOutlined />, label: 'Vào Bàn làm việc KH' }]
@@ -138,6 +148,8 @@ export function AppShell({
         },
         { key: 'ACC-DOC-001', icon: <BookOutlined />, label: 'Kho Tài liệu' },
         { key: 'ACC-AUD-001', icon: <BookOutlined />, label: 'Nhật ký Thao tác' },
+        ...(enableConstruction ? [{ key: 'ACC-CON-001', icon: <BookOutlined />, label: 'Xây lắp' }] : []),
+        ...(enableServices ? [{ key: 'ACC-SVC-001', icon: <BookOutlined />, label: 'Dịch vụ' }] : []),
         {
           key: 'mdm-group',
           icon: <TeamOutlined />,

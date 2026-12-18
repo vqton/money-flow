@@ -38,6 +38,9 @@ import { DbHealthPage } from './firm/DbHealthPage';
 import { FirmAuditPage } from './firm/FirmAuditPage';
 import { DocumentRepositoryPage } from './ops/DocumentRepositoryPage';
 import { ClientAuditPage } from './ops/ClientAuditPage';
+import { FirmSettingsPage } from './firm/FirmSettingsPage';
+import { ConstructionProjectsPage } from './industries/ConstructionProjectsPage';
+import { ServiceContractsPage } from './industries/ServiceContractsPage';
 
 interface WorkspacePageProps {
   me: AuthMe;
@@ -78,8 +81,11 @@ const BREADCRUMBS: Record<RouteKey, string[]> = {
   'AUTH-002': ['Tài khoản', 'Hồ sơ & Đổi mật khẩu'],
   'FIRM-OPS-001': ['Văn phòng', 'Sức khỏe CSDL & Sao lưu'],
   'FIRM-AUD-001': ['Văn phòng', 'Nhật ký Hệ thống'],
+  'FIRM-SET-001': ['Văn phòng', 'Cài đặt Văn phòng'],
   'ACC-DOC-001': ['Khách hàng', 'Kho Tài liệu'],
   'ACC-AUD-001': ['Khách hàng', 'Nhật ký Thao tác'],
+  'ACC-CON-001': ['Khách hàng', 'Xây lắp'],
+  'ACC-SVC-001': ['Khách hàng', 'Dịch vụ'],
 };
 
 export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
@@ -93,6 +99,8 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
     { id: '1', voucherNo: 'PKT-0012', date: '2026-12-15', description: 'Khấu hao TSCĐ T12', amount: 12_500_000, status: 'POSTED' },
   ]);
   const [activePeriod, setActivePeriod] = useState('12/2026');
+  const [enableConstruction] = useState(false);
+  const [enableServices] = useState(false);
   const [periods, setPeriods] = useState<AccountingPeriodOption[]>([
     { period_code: '11/2026', is_closed: true },
     { period_code: '12/2026', is_closed: false },
@@ -133,6 +141,8 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       activeRoute={route}
       activePeriod={activePeriod}
       periods={periods}
+      enableConstruction={enableConstruction}
+      enableServices={enableServices}
       breadcrumb={BREADCRUMBS[route]}
       onNavigate={setRoute}
       onSwitchClient={(id) => switchMutation.mutateAsync(id).then(() => undefined)}
@@ -268,6 +278,9 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       {route === 'FIRM-AUD-001' && <FirmAuditPage />}
       {route === 'ACC-DOC-001' && <DocumentRepositoryPage />}
       {route === 'ACC-AUD-001' && <ClientAuditPage />}
+      {route === 'FIRM-SET-001' && <FirmSettingsPage />}
+      {route === 'ACC-CON-001' && <ConstructionProjectsPage />}
+      {route === 'ACC-SVC-001' && <ServiceContractsPage />}
     </AppShell>
   );
 }
