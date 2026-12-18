@@ -1,4 +1,6 @@
 import { Button, Card, Form, Input, InputNumber, Select, Space, Typography, message } from 'antd';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { cashApi } from '../../api/client';
 
 export interface CashBankFormPageProps {
   onCancel: () => void;
@@ -7,6 +9,16 @@ export interface CashBankFormPageProps {
 
 export function CashBankFormPage({ onCancel, onSaved }: CashBankFormPageProps) {
   const [form] = Form.useForm();
+  const queryClient = useQueryClient();
+  const createMutation = useMutation({
+    mutationFn: (values: Record<string, unknown>) => cashApi.create(values),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['cash', 'list'] });
+      void message.success('Đã ghi sổ phiếu thu/chi');
+      onSaved();
+    },
+    onError: (err: Error) => void message.error(err.message),
+  });
 
   return (
     <Card
@@ -23,10 +35,7 @@ export function CashBankFormPage({ onCancel, onSaved }: CashBankFormPageProps) {
           date: new Date().toISOString().slice(0, 10),
           amount: 0,
         }}
-        onFinish={() => {
-          void message.success('Đã ghi sổ phiếu thu/chi');
-          onSaved();
-        }}
+        onFinish={(values) => createMutation.mutate(values)}
       >
         <Form.Item name="kind" label="Loại chứng từ" rules={[{ required: true }]}>
           <Select
@@ -59,7 +68,7 @@ export function CashBankFormPage({ onCancel, onSaved }: CashBankFormPageProps) {
           <Input />
         </Form.Item>
         <Space>
-          <Button type="primary" htmlType="submit">Ghi sổ</Button>
+          <Button type="primary" htmlType="submit" loading={createMutation.isPending}>Ghi sổ</Button>
           <Button onClick={onCancel}>Hủy</Button>
         </Space>
       </Form>

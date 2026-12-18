@@ -1,16 +1,32 @@
 import { Button, Card, Space, Table, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
+import { useQuery } from '@tanstack/react-query';
+import { cashApi } from '../../api/client';
 import { StatusBadge } from '../../components/StatusBadge';
-
-export interface CashBankListPageProps {
-  onCreateNew: () => void;
-}
 
 const SAMPLE_CASH = [
   { id: '1', date: '2026-12-18', voucherNo: 'PT-0012', kind: 'Phiếu thu', partner: 'Cty TNHH An Bình', amount: 25_000_000, status: 'POSTED' as const },
 ];
 
-export function CashBankListPage({ onCreateNew }: CashBankListPageProps) {
+export function CashBankListPage({ onCreateNew }: { onCreateNew: () => void }) {
+  const { data: remote, isLoading } = useQuery({
+    queryKey: ['cash', 'list'],
+    queryFn: cashApi.list,
+    retry: false,
+  });
+
+  const data = remote
+    ? remote.map((r) => ({
+        id: r.id,
+        date: r.date,
+        voucherNo: r.voucher_no,
+        kind: r.kind,
+        partner: r.partner,
+        amount: Number(r.amount),
+        status: r.status,
+      }))
+    : SAMPLE_CASH;
+
   return (
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Thu / Chi Tiền mặt & Ngân hàng</Typography.Title>}
@@ -24,7 +40,8 @@ export function CashBankListPage({ onCreateNew }: CashBankListPageProps) {
     >
       <Table
         rowKey="id"
-        dataSource={SAMPLE_CASH}
+        loading={isLoading}
+        dataSource={data}
         pagination={{ pageSize: 20 }}
         columns={[
           { title: 'Ngày CT', dataIndex: 'date', width: 110 },

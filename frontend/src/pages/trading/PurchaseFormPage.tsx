@@ -1,6 +1,19 @@
 import { Button, Card, Checkbox, Form, Input, InputNumber, Select, Space, Typography, message } from 'antd';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { tradingApi } from '../../api/client';
 
 export function PurchaseFormPage({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => void }) {
+  const queryClient = useQueryClient();
+  const createMutation = useMutation({
+    mutationFn: (values: Record<string, unknown>) => tradingApi.createPurchase(values),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['trading', 'purchases'] });
+      void message.success('Đã ghi sổ hóa đơn mua hàng');
+      onSaved();
+    },
+    onError: (err: Error) => void message.error(err.message),
+  });
+
   return (
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Lập Hóa đơn Mua hàng</Typography.Title>}
@@ -10,10 +23,7 @@ export function PurchaseFormPage({ onCancel, onSaved }: { onCancel: () => void; 
         layout="vertical"
         style={{ maxWidth: 560 }}
         initialValues={{ date: new Date().toISOString().slice(0, 10), autoWarehouse: true, amount: 0, vatRate: 10 }}
-        onFinish={() => {
-          void message.success('Đã ghi sổ hóa đơn mua hàng');
-          onSaved();
-        }}
+        onFinish={(values) => createMutation.mutate(values)}
       >
         <Form.Item name="supplier" label="Nhà cung cấp" rules={[{ required: true }]}>
           <Input placeholder="MST / Tên nhà cung cấp..." />
@@ -37,7 +47,7 @@ export function PurchaseFormPage({ onCancel, onSaved }: { onCancel: () => void; 
           <Checkbox>Tự động lập Phiếu Nhập kho</Checkbox>
         </Form.Item>
         <Space>
-          <Button type="primary" htmlType="submit">Ghi sổ</Button>
+          <Button type="primary" htmlType="submit" loading={createMutation.isPending}>Ghi sổ</Button>
           <Button onClick={onCancel}>Hủy</Button>
         </Space>
       </Form>
