@@ -85,7 +85,23 @@ export interface VoucherDto {
   status: 'DRAFT' | 'POSTED' | 'REVERSED';
 }
 
+export interface CompanyConfigDto {
+  company_id: string;
+  legal_name: string;
+  regime: string;
+  costing_method: string;
+  block_negative_stock: boolean;
+  enable_construction: boolean;
+  enable_services: boolean;
+}
+
 export const setupApi = {
+  getConfig: () => apiFetch<CompanyConfigDto>('/api/v1/accounting/config'),
+  updateConfig: (payload: Partial<CompanyConfigDto>) =>
+    apiFetch<CompanyConfigDto>('/api/v1/accounting/config', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
   listPeriods: () => apiFetch<PeriodDto[]>('/api/v1/accounting/periods'),
   togglePeriod: (periodCode: string, close: boolean) =>
     apiFetch<PeriodDto>(`/api/v1/accounting/periods/${encodeURIComponent(periodCode)}/${close ? 'close' : 'reopen'}`, {
