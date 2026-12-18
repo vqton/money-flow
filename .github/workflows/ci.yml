@@ -7,7 +7,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Least privilege: CI only needs to read the repository.
+# Least privilege. Jobs that need more ask for it explicitly.
 permissions:
   contents: read
 
@@ -19,11 +19,79 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  RUSTUP_MAX_RETRIES: 10
   RUST_BACKTRACE: 1
+  # No debug info in CI builds: much smaller PDBs, faster compile and link on
+  # Windows, and a smaller cache. The test profile inherits from dev.
+  # Trade-off: panic backtraces show function names but not line numbers.
+  CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
+  # Decides whether the Rust jobs are needed.
+  # Skips them only for documentation-only pull requests. Anything unclear
+  # (API failure, huge diff, push, manual run) runs everything.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.detect.outputs.run }}
+    steps:
+      - id: detect
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          run=true
+          reason="$EVENT_NAME always runs the full pipeline"
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            files=$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename' || true)
+            count=$(printf '%s\n' "$files" | grep -c . || true)
+
+            if [ -z "$files" ]; then
+              reason="could not list changed files, running everything"
+            elif [ "$count" -ge 3000 ]; then
+              reason="3000 or more changed files, running everything"
+            else
+              only_docs=true
+              while IFS= read -r f; do
+                case "$f" in
+                  # README files can be compiled into doctests via include_str!,
+                  # so a README change always runs the full pipeline.
+                  README.md|*/README.md) only_docs=false; break ;;
+                  *.md|docs/*|LICENSE*|.github/ISSUE_TEMPLATE/*|.github/PULL_REQUEST_TEMPLATE*) ;;
+                  *) only_docs=false; break ;;
+                esac
+              done <<< "$files"
+
+              if [ "$only_docs" = true ]; then
+                run=false
+                reason="documentation-only pull request ($count files), Rust jobs skipped"
+              else
+                reason="code or config changed ($count files)"
+              fi
+            fi
+          fi
+
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "### Change detection: $reason" >> "$GITHUB_STEP_SUMMARY"
+
+  # The three Rust jobs run in parallel, so total time is the slowest job and
+  # not the sum of all steps.
+
   fmt:
     name: Format
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -36,10 +104,12 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all --check
 
-  verify:
-    name: Clippy & Test (Windows)
+  clippy:
+    name: Clippy (Windows)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -49,11 +119,49 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          # Only main writes the cache, so pull requests cannot evict it.
+          # Only main writes the cache; pull requests restore it and never evict it.
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+  test:
+    name: Test (Windows)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Run workspace tests
         run: cargo test --workspace --locked
+
+  # The one check to require in branch protection. It passes when every job
+  # passed or was legitimately skipped, and fails on any failure or cancel.
+  # Requiring the individual jobs instead would block docs-only PRs forever,
+  # because skipped jobs never report a status.
+  ci-ok:
+    name: CI passed
+    if: always()
+    needs: [changes, fmt, clippy, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*)
+              echo "::error::One or more required jobs did not pass"
+              exit 1
+              ;;
+          esac
