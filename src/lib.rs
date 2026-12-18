@@ -1,0 +1,38 @@
+//! `accounting` — Unified Modular Monolith for Vietnamese Accounting Service Providers.
+
+pub mod accounting_core;
+pub mod config;
+pub mod error;
+pub mod firm;
+
+use actix_web::{HttpResponse, Responder, get};
+use serde::Serialize;
+
+#[derive(Serialize)]
+struct HealthResponse {
+    status: &'static str,
+    service: &'static str,
+}
+
+/// Health check endpoint for on-premises operational monitoring.
+#[get("/health")]
+pub async fn health() -> impl Responder {
+    HttpResponse::Ok().json(HealthResponse {
+        status: "ok",
+        service: "accounting",
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use actix_web::{App, test};
+
+    #[actix_web::test]
+    async fn health_endpoint_returns_ok() {
+        let app = test::init_service(App::new().service(health)).await;
+        let req = test::TestRequest::get().uri("/health").to_request();
+        let resp = test::call_service(&app, req).await;
+        assert!(resp.status().is_success());
+    }
+}
