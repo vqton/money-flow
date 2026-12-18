@@ -18,7 +18,7 @@ Audit-grade double-entry accounting engine for Vietnamese statutory accounting s
 - **Phase 8:** Tax & Financial Statements (`src/reporting/`)
 - **Phase 9:** Construction & Services (`src/industries/`)
 - **Phase 10–12:** Documents, Production Hardening & Readiness (`src/ops/`)
-- **Frontend & Screen Design:** React 19 + TypeScript + Vite 6 + Ant Design 5 (`frontend/`), complete 47-screen design & wireframes (`docs/design/D01`–`D13`)
+- **Frontend & Screen Design:** React 19 + TypeScript + Vite 6 + Ant Design 5 (`frontend/`, Waves 1–4 implemented), complete 47-screen design & wireframes (`docs/design/D01`–`D13`)
 
 ## Verification
 ```powershell

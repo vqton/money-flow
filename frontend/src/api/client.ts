@@ -48,6 +48,8 @@ export interface AuthMe {
   username: string;
   full_name: string;
   active_company_id: string | null;
+  is_system_admin?: boolean;
+  tenant_role?: string | null;
 }
 
 export interface ClientCompany {
@@ -74,4 +76,102 @@ export const firmApi = {
       `/api/v1/firm/clients/${encodeURIComponent(companyId)}/switch`,
       { method: 'POST' },
     ),
+  registerClient: (payload: { company_id: string; legal_name: string; regime: string; industry: string }) =>
+    apiFetch<ClientCompany>('/api/v1/firm/clients', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
+
+export interface PeriodDto {
+  period_code: string;
+  is_closed: boolean;
+}
+
+export interface VoucherDto {
+  id: string;
+  voucher_no: string;
+  voucher_date: string;
+  posting_date: string;
+  description: string;
+  total_amount: string;
+  status: 'DRAFT' | 'POSTED' | 'REVERSED';
+}
+
+export const setupApi = {
+  listPeriods: () => apiFetch<PeriodDto[]>('/api/v1/accounting/periods'),
+  togglePeriod: (periodCode: string, close: boolean) =>
+    apiFetch<PeriodDto>(`/api/v1/accounting/periods/${encodeURIComponent(periodCode)}/${close ? 'close' : 'reopen'}`, {
+      method: 'POST',
+    }),
+  listAccounts: () => apiFetch<Array<{ code: string; name: string; nature: string }>>('/api/v1/accounting/accounts'),
+  saveOpeningBalances: (rows: Array<{ code: string; debit: string; credit: string }>) =>
+    apiFetch<void>('/api/v1/accounting/opening-balances', {
+      method: 'POST',
+      body: JSON.stringify({ rows }),
+    }),
+};
+
+export const mdmApi = {
+  listPartners: () =>
+    apiFetch<Array<{ code: string; mst: string; name: string; type: 'CUSTOMER' | 'SUPPLIER' | 'BOTH'; phone: string }>>(
+      '/api/v1/accounting/partners',
+    ),
+  createPartner: (payload: { code: string; mst: string; name: string; type: string; phone: string }) =>
+    apiFetch<void>('/api/v1/accounting/partners', { method: 'POST', body: JSON.stringify(payload) }),
+  listItems: () =>
+    apiFetch<Array<{ code: string; name: string; uom: string; kind: 'GOODS' | 'SERVICE'; inventory_account: string; vat_rate: string }>>(
+      '/api/v1/accounting/items',
+    ),
+  createItem: (payload: { code: string; name: string; uom: string; kind: string; inventory_account: string; vat_rate: string }) =>
+    apiFetch<void>('/api/v1/accounting/items', { method: 'POST', body: JSON.stringify(payload) }),
+};
+
+export const glApi = {
+  listVouchers: () => apiFetch<VoucherDto[]>('/api/v1/accounting/vouchers'),
+  createVoucher: (payload: {
+    voucher_no: string;
+    voucher_date: string;
+    posting_date: string;
+    description: string;
+    post: boolean;
+    lines: Array<{ description: string; debit_account: string; credit_account: string; amount: string }>;
+  }) => apiFetch<VoucherDto>('/api/v1/accounting/vouchers', { method: 'POST', body: JSON.stringify(payload) }),
+  reverseVoucher: (id: string) =>
+    apiFetch<VoucherDto>(`/api/v1/accounting/vouchers/${encodeURIComponent(id)}/reverse`, { method: 'POST' }),
+  trialBalance: (period: string) =>
+    apiFetch<Array<{ code: string; name: string; open_debit: string; open_credit: string; inc_debit: string; inc_credit: string; close_debit: string; close_credit: string }>>(
+      `/api/v1/accounting/reports/trial-balance?period=${encodeURIComponent(period)}`,
+    ),
+};
+
+export const cashApi = {
+  list: () => apiFetch<Array<{ id: string; date: string; voucher_no: string; kind: string; partner: string; amount: string; status: 'DRAFT' | 'POSTED' | 'REVERSED' }>>('/api/v1/accounting/cash'),
+  create: (payload: Record<string, unknown>) =>
+    apiFetch<void>('/api/v1/accounting/cash', { method: 'POST', body: JSON.stringify(payload) }),
+};
+
+export const tradingApi = {
+  listPurchases: () => apiFetch<Array<{ id: string; date: string; invoice_no: string; supplier: string; total: string; status: 'DRAFT' | 'POSTED' | 'REVERSED' }>>('/api/v1/accounting/purchases'),
+  createPurchase: (payload: Record<string, unknown>) =>
+    apiFetch<void>('/api/v1/accounting/purchases', { method: 'POST', body: JSON.stringify(payload) }),
+  listSales: () => apiFetch<Array<{ id: string; date: string; invoice_no: string; customer: string; total: string; status: 'DRAFT' | 'POSTED' | 'REVERSED' }>>('/api/v1/accounting/sales'),
+  createSale: (payload: Record<string, unknown>) =>
+    apiFetch<void>('/api/v1/accounting/sales', { method: 'POST', body: JSON.stringify(payload) }),
+};
+
+export const inventoryApi = {
+  listMovements: () => apiFetch<Array<{ id: string; date: string; doc_no: string; kind: string; warehouse: string; status: 'DRAFT' | 'POSTED' | 'REVERSED' }>>('/api/v1/accounting/inventory'),
+  createMovement: (payload: Record<string, unknown>) =>
+    apiFetch<void>('/api/v1/accounting/inventory', { method: 'POST', body: JSON.stringify(payload) }),
+  runValuation: (period: string) =>
+    apiFetch<void>(`/api/v1/accounting/inventory/valuation?period=${encodeURIComponent(period)}`, { method: 'POST' }),
+};
+
+export const reportingApi = {
+  arApSummary: () => apiFetch<{ ar: unknown[]; ap: unknown[] }>('/api/v1/accounting/reports/ar-ap'),
+  vatDeclaration: (period: string) =>
+    apiFetch<{ in_list: unknown[]; out_list: unknown[] }>(`/api/v1/accounting/reports/vat?period=${encodeURIComponent(period)}`),
+  financialStatements: (period: string) =>
+    apiFetch<{ balance_sheet: unknown[] }>(`/api/v1/accounting/reports/financial-statements?period=${encodeURIComponent(period)}`),
 };

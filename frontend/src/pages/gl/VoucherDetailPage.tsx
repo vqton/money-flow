@@ -1,4 +1,6 @@
-import { Button, Card, Descriptions, Space, Typography, message } from 'antd';
+import { Button, Card, Descriptions, Popconfirm, Space, Typography, message } from 'antd';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { glApi } from '../../api/client';
 import { StatusBadge } from '../../components/StatusBadge';
 import type { VoucherSummary } from './VoucherListPage';
 
@@ -8,6 +10,18 @@ export interface VoucherDetailPageProps {
 }
 
 export function VoucherDetailPage({ voucher, onBack }: VoucherDetailPageProps) {
+  const queryClient = useQueryClient();
+  const reverseMutation = useMutation({
+    mutationFn: (id: string) => glApi.reverseVoucher(id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['gl', 'vouchers'] });
+      void message.success('Đã tạo chứng từ ghi đảo');
+      onBack();
+    },
+    onError: (err: Error) => {
+      void message.error(err.message);
+    },
+  });
   if (!voucher) {
     return (
       <Card>
@@ -33,9 +47,16 @@ export function VoucherDetailPage({ voucher, onBack }: VoucherDetailPageProps) {
         <Space>
           <Button onClick={onBack}>Quay lại</Button>
           {voucher.status === 'POSTED' && (
-            <Button danger onClick={() => void message.info('Đã tạo chứng từ ghi đảo')}>
-              Ghi đảo (Reverse)
-            </Button>
+            <Popconfirm
+              title="Xác nhận ghi đảo chứng từ này?"
+              okText="Ghi đảo"
+              cancelText="Hủy"
+              onConfirm={() => reverseMutation.mutate(voucher.id)}
+            >
+              <Button danger loading={reverseMutation.isPending}>
+                Ghi đảo (Reverse)
+              </Button>
+            </Popconfirm>
           )}
         </Space>
       }

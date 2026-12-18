@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Alert, Button, Card, Form, Input, Result, Select, Space, Steps, Typography } from 'antd';
+import { Alert, Button, Card, Form, Input, Result, Select, Space, Steps, Typography, message } from 'antd';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { firmApi } from '../../api/client';
 
 export interface ClientOnboardingPageProps {
   onCancel: () => void;
@@ -7,12 +9,31 @@ export interface ClientOnboardingPageProps {
 }
 
 export function ClientOnboardingPage({ onCancel, onComplete }: ClientOnboardingPageProps) {
+  const queryClient = useQueryClient();
   const [step, setStep] = useState(0);
   const [mst, setMst] = useState('');
   const [legalName, setLegalName] = useState('');
   const [regime, setRegime] = useState('TT99_2025');
   const [industry, setIndustry] = useState('TRADING');
   const isValidMst = /^\d{10}(-\d{3})?$/.test(mst.trim());
+
+  const registerMutation = useMutation({
+    mutationFn: () =>
+      firmApi.registerClient({
+        company_id: mst.trim(),
+        legal_name: legalName.trim(),
+        regime,
+        industry,
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['firm', 'clients'] });
+      void message.success('Đã tiếp nhận khách hàng mới');
+      onComplete();
+    },
+    onError: (err: Error) => {
+      void message.error(err.message);
+    },
+  });
 
   const steps = [
     { title: 'Pháp lý & MST' },
@@ -108,8 +129,13 @@ export function ClientOnboardingPage({ onCancel, onComplete }: ClientOnboardingP
           title="Hồ sơ tiếp nhận đã sẵn sàng kích hoạt"
           subTitle={`MST: ${mst || '—'} | ${legalName || '—'} | Chế độ: ${regime}`}
           extra={[
-            <Button type="primary" key="done" onClick={onComplete}>
-              Hoàn tất & Về danh sách
+            <Button
+              type="primary"
+              key="done"
+              loading={registerMutation.isPending}
+              onClick={() => registerMutation.mutate()}
+            >
+              Hoàn tất & Kích hoạt
             </Button>,
           ]}
         />

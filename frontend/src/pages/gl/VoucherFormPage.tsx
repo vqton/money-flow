@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Alert, Button, Card, Form, Input, InputNumber, Space, Table, Typography, message } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { glApi } from '../../api/client';
 
 export interface VoucherLineInput {
   key: string;
@@ -24,6 +26,12 @@ export function validateVoucherLines(lines: VoucherLineInput[]): {
   if (hasInvalidLine) {
     return { valid: false, totalAmount: 0, error: 'Mỗi dòng phải có TK Nợ, TK Có và Số tiền > 0.' };
   }
+  const hasSameAccount = lines.some(
+    (l) => l.debitAccount.trim() && l.debitAccount.trim() === l.creditAccount.trim(),
+  );
+  if (hasSameAccount) {
+    return { valid: false, totalAmount: 0, error: 'TK Nợ và TK Có trên cùng một dòng không được trùng nhau.' };
+  }
   const totalAmount = lines.reduce((sum, l) => sum + l.amount, 0);
   return { valid: true, totalAmount };
 }
@@ -35,13 +43,39 @@ export interface VoucherFormPageProps {
 }
 
 export function VoucherFormPage({ isPeriodClosed, onCancel, onSaved }: VoucherFormPageProps) {
-  const [voucherNo, setVoucherNo] = useState('PKT-0013');
-  const [date, setDate] = useState('2026-12-18');
-  const [postingDate, setPostingDate] = useState('2026-12-18');
+  const queryClient = useQueryClient();
+  const [voucherNo, setVoucherNo] = useState('');
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [postingDate, setPostingDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [description, setDescription] = useState('');
   const [lines, setLines] = useState<VoucherLineInput[]>([
     { key: '1', description: 'Chi phí quản lý', debitAccount: '6421', creditAccount: '1111', amount: 2_000_000 },
   ]);
+
+  const saveMutation = useMutation({
+    mutationFn: (post: boolean) =>
+      glApi.createVoucher({
+        voucher_no: voucherNo,
+        voucher_date: date,
+        posting_date: postingDate,
+        description,
+        post,
+        lines: lines.map((l) => ({
+          description: l.description,
+          debit_account: l.debitAccount,
+          credit_account: l.creditAccount,
+          amount: String(l.amount),
+        })),
+      }),
+    onSuccess: async (_, post) => {
+      await queryClient.invalidateQueries({ queryKey: ['gl', 'vouchers'] });
+      void message.success(post ? 'Đã ghi sổ chứng từ' : 'Đã lưu nháp chứng từ');
+      onSaved();
+    },
+    onError: (err: Error) => {
+      void message.error(err.message);
+    },
+  });
 
   const validation = validateVoucherLines(lines);
 
@@ -68,20 +102,16 @@ export function VoucherFormPage({ isPeriodClosed, onCancel, onSaved }: VoucherFo
           <Button onClick={onCancel}>Quay lại</Button>
           <Button
             disabled={!validation.valid}
-            onClick={() => {
-              void message.success('Đã lưu nháp chứng từ');
-              onSaved();
-            }}
+            loading={saveMutation.isPending}
+            onClick={() => saveMutation.mutate(false)}
           >
             Lưu nháp
           </Button>
           <Button
             type="primary"
             disabled={!validation.valid || isPeriodClosed}
-            onClick={() => {
-              void message.success('Đã ghi sổ chứng từ');
-              onSaved();
-            }}
+            loading={saveMutation.isPending}
+            onClick={() => saveMutation.mutate(true)}
           >
             Ghi sổ
           </Button>

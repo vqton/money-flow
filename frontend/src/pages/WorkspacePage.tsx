@@ -33,6 +33,11 @@ import { InventoryValuationPage } from './inventory/InventoryValuationPage';
 import { ArApSummaryPage } from './reporting/ArApSummaryPage';
 import { VatDeclarationPage } from './reporting/VatDeclarationPage';
 import { FinancialStatementsPage } from './reporting/FinancialStatementsPage';
+import { ProfilePage } from './ProfilePage';
+import { DbHealthPage } from './firm/DbHealthPage';
+import { FirmAuditPage } from './firm/FirmAuditPage';
+import { DocumentRepositoryPage } from './ops/DocumentRepositoryPage';
+import { ClientAuditPage } from './ops/ClientAuditPage';
 
 interface WorkspacePageProps {
   me: AuthMe;
@@ -70,6 +75,11 @@ const BREADCRUMBS: Record<RouteKey, string[]> = {
   'ACC-ARAP-001': ['Khách hàng', 'Công nợ'],
   'ACC-TAX-001': ['Khách hàng', 'Thuế GTGT'],
   'ACC-REP-001': ['Khách hàng', 'Báo cáo Tài chính'],
+  'AUTH-002': ['Tài khoản', 'Hồ sơ & Đổi mật khẩu'],
+  'FIRM-OPS-001': ['Văn phòng', 'Sức khỏe CSDL & Sao lưu'],
+  'FIRM-AUD-001': ['Văn phòng', 'Nhật ký Hệ thống'],
+  'ACC-DOC-001': ['Khách hàng', 'Kho Tài liệu'],
+  'ACC-AUD-001': ['Khách hàng', 'Nhật ký Thao tác'],
 };
 
 export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
@@ -253,6 +263,11 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       {route === 'ACC-ARAP-001' && <ArApSummaryPage />}
       {route === 'ACC-TAX-001' && <VatDeclarationPage />}
       {route === 'ACC-REP-001' && <FinancialStatementsPage />}
+      {route === 'AUTH-002' && <ProfilePage me={me} />}
+      {route === 'FIRM-OPS-001' && <DbHealthPage />}
+      {route === 'FIRM-AUD-001' && <FirmAuditPage />}
+      {route === 'ACC-DOC-001' && <DocumentRepositoryPage />}
+      {route === 'ACC-AUD-001' && <ClientAuditPage />}
     </AppShell>
   );
 }

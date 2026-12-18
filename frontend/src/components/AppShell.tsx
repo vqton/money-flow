@@ -46,7 +46,12 @@ export type RouteKey =
   | 'ACC-INV-004'
   | 'ACC-ARAP-001'
   | 'ACC-TAX-001'
-  | 'ACC-REP-001';
+  | 'ACC-REP-001'
+  | 'AUTH-002'
+  | 'FIRM-OPS-001'
+  | 'FIRM-AUD-001'
+  | 'ACC-DOC-001'
+  | 'ACC-AUD-001';
 
 export interface AppShellProps {
   me: AuthMe;
@@ -80,7 +85,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
-  const isFirmPlane = activeRoute.startsWith('FIRM-');
+  const isFirmPlane = activeRoute.startsWith('FIRM-') || activeRoute === 'AUTH-002';
   const activeClient = clients.find((c) => c.company_id === me.active_company_id);
 
   const menuItems = isFirmPlane
@@ -88,6 +93,9 @@ export function AppShell({
         { key: 'FIRM-DASH-001', icon: <DashboardOutlined />, label: 'Tổng quan Văn phòng' },
         { key: 'FIRM-CLI-001', icon: <TeamOutlined />, label: 'Danh sách Khách hàng' },
         { key: 'FIRM-ONB-001', icon: <UserAddOutlined />, label: 'Tiếp nhận Khách hàng' },
+        { key: 'FIRM-OPS-001', icon: <SettingOutlined />, label: 'Sức khỏe CSDL & Sao lưu' },
+        { key: 'FIRM-AUD-001', icon: <BookOutlined />, label: 'Nhật ký Hệ thống' },
+        { key: 'AUTH-002', icon: <TeamOutlined />, label: 'Hồ sơ & Mật khẩu' },
         ...(activeClient?.status === 'ACTIVE'
           ? [{ key: 'ACC-DASH-001', icon: <BankOutlined />, label: 'Vào Bàn làm việc KH' }]
           : []),
@@ -128,6 +136,8 @@ export function AppShell({
             { key: 'ACC-REP-001', label: 'Báo cáo Tài chính' },
           ],
         },
+        { key: 'ACC-DOC-001', icon: <BookOutlined />, label: 'Kho Tài liệu' },
+        { key: 'ACC-AUD-001', icon: <BookOutlined />, label: 'Nhật ký Thao tác' },
         {
           key: 'mdm-group',
           icon: <TeamOutlined />,
