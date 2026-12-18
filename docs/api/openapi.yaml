@@ -128,6 +128,63 @@ paths:
       responses:
         '201':
           description: Created
+  /accounting/uoms:
+    get:
+      summary: List units of measure
+      responses:
+        '200':
+          description: UOMs
+  /accounting/purchases:
+    get:
+      summary: List purchase invoices
+      responses:
+        '200':
+          description: Purchase invoices
+    post:
+      summary: Create purchase invoice
+      responses:
+        '201':
+          description: Created
+        '422':
+          description: Business rule violation (PERIOD_CLOSED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /accounting/sales:
+    get:
+      summary: List sales invoices
+      responses:
+        '200':
+          description: Sales invoices
+    post:
+      summary: Create sales invoice
+      responses:
+        '201':
+          description: Created
+        '422':
+          description: Business rule violation (PERIOD_CLOSED, NEGATIVE_STOCK)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /accounting/inventory:
+    get:
+      summary: List inventory movements
+      responses:
+        '200':
+          description: Inventory movements
+    post:
+      summary: Create inventory movement
+      responses:
+        '201':
+          description: Created
+        '422':
+          description: Business rule violation (PERIOD_CLOSED, NEGATIVE_STOCK)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
   /accounting/vouchers:
     get:
       summary: List vouchers

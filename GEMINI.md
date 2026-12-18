@@ -26,6 +26,8 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
   5. **DISTILL:** Report only directly observed outputs/paths, update specs/docs when contracts change, and capture reusable lessons via `/learn`.
 - **Post-Implementation Review Gate:** Always run `/requesting-code-review` when implementation is done (before `git sync`).
 - **Resolve-Before-Sync Gate:** Never run `git sync` while `/requesting-code-review` findings remain open; resolve all issues and re-verify (`cargo fmt --all --check` for Rust, `npm test && npm run build` for `frontend/`) first.
+- **No Silent Sample Fallback:** Never fall back to hardcoded `SAMPLE_*` arrays on `useQuery` failure; display an error `Alert` and default to `[]`.
+- **Idempotent PG Tests:** Clean up synthetic test markers before inserting in `#[ignore]`d PostgreSQL integration tests so repeated runs pass.
 - **README Sync:** Update `README.md` when a new phase is completed before `git sync`.
 - **Client DB Pool & Status Gate:** Cache per-client `MySqlPool` instances (double-checked write lock) and enforce `status == "ACTIVE"` in `ActiveClient::resolve` for all `/api/v1/accounting/*` endpoints.
 

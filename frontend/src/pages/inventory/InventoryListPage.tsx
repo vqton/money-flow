@@ -1,8 +1,27 @@
-import { Button, Card, Table, Typography } from 'antd';
+import { Alert, Button, Card, Table, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
+import { useQuery } from '@tanstack/react-query';
+import { inventoryApi } from '../../api/client';
 import { StatusBadge } from '../../components/StatusBadge';
 
 export function InventoryListPage({ onCreateNew }: { onCreateNew: () => void }) {
+  const { data: remote, isLoading, isError, error } = useQuery({
+    queryKey: ['inventory', 'movements'],
+    queryFn: inventoryApi.listMovements,
+    retry: false,
+  });
+
+  const data = remote
+    ? remote.map((r) => ({
+        id: r.id,
+        date: r.date,
+        docNo: r.doc_no,
+        kind: r.kind,
+        warehouse: r.warehouse,
+        status: r.status,
+      }))
+    : [];
+
   return (
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Danh sách Nhập / Xuất / Chuyển kho</Typography.Title>}
@@ -12,11 +31,18 @@ export function InventoryListPage({ onCreateNew }: { onCreateNew: () => void }) 
         </Button>
       }
     >
+      {isError && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={`Không tải được danh sách phiếu kho: ${(error as Error).message}`}
+        />
+      )}
       <Table
         rowKey="id"
-        dataSource={[
-          { id: '1', date: '2026-12-10', docNo: 'PNK-0008', kind: 'Nhập kho', warehouse: 'Kho Tổng TP.HCM', status: 'POSTED' as const },
-        ]}
+        loading={isLoading}
+        dataSource={data}
         pagination={{ pageSize: 20 }}
         columns={[
           { title: 'Ngày', dataIndex: 'date', width: 110 },

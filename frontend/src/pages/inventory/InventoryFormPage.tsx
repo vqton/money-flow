@@ -1,29 +1,52 @@
 import { useState } from 'react';
 import { Alert, Button, Card, Form, Input, InputNumber, Select, Space, Typography, message } from 'antd';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { inventoryApi, mdmApi } from '../../api/client';
 
 export function InventoryFormPage({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => void }) {
+  const queryClient = useQueryClient();
   const [kind, setKind] = useState<'IN' | 'OUT' | 'TRANSFER'>('OUT');
-  const [qty, setQty] = useState(10);
-  const availableStock = 50;
-  const negativeStock = kind !== 'IN' && qty > availableStock;
+  const [qty, setQty] = useState(1);
+
+  const { data: warehouses = [] } = useQuery({
+    queryKey: ['mdm', 'warehouses'],
+    queryFn: mdmApi.listWarehouses,
+    retry: false,
+  });
+  const { data: items = [] } = useQuery({
+    queryKey: ['mdm', 'items'],
+    queryFn: mdmApi.listItems,
+    retry: false,
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (values: Record<string, unknown>) =>
+      inventoryApi.createMovement({ ...values, kind, qty }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['inventory', 'movements'] });
+      void message.success('Đã ghi sổ phiếu kho');
+      onSaved();
+    },
+    onError: (err: Error) => void message.error(err.message),
+  });
 
   return (
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Phiếu Nhập / Xuất / Chuyển kho</Typography.Title>}
       extra={<Button onClick={onCancel}>Quay lại</Button>}
     >
-      {negativeStock && (
+      {createMutation.isError && (
         <Alert
           type="error"
           showIcon
           style={{ marginBottom: 16 }}
-          message={`Không đủ tồn kho: Tồn hiện tại ${availableStock}, số lượng xuất ${qty} (Chặn xuất âm kho).`}
+          message={(createMutation.error as Error).message}
         />
       )}
       <Form
         layout="vertical"
         style={{ maxWidth: 520 }}
-        initialValues={{ warehouse: 'KHO-TONG', item: 'HH001', date: new Date().toISOString().slice(0, 10) }}
+        onFinish={(values) => createMutation.mutate(values)}
       >
         <Form.Item label="Loại phiếu">
           <Select
@@ -36,42 +59,34 @@ export function InventoryFormPage({ onCancel, onSaved }: { onCancel: () => void;
             ]}
           />
         </Form.Item>
-        <Form.Item name="warehouse" label="Kho">
+        <Form.Item name="warehouse" label="Kho" rules={[{ required: true }]}>
           <Select
-            options={[
-              { value: 'KHO-TONG', label: 'Kho Tổng TP.HCM' },
-              { value: 'KHO-HN', label: 'Kho Chi nhánh Hà Nội' },
-            ]}
+            placeholder="Chọn kho..."
+            options={warehouses.map((w) => ({ value: w.code, label: `${w.code} — ${w.name}` }))}
           />
         </Form.Item>
         {kind === 'TRANSFER' && (
-          <Form.Item name="targetWarehouse" label="Kho nhận">
+          <Form.Item name="targetWarehouse" label="Kho nhận" rules={[{ required: true }]}>
             <Select
-              options={[
-                { value: 'KHO-HN', label: 'Kho Chi nhánh Hà Nội' },
-                { value: 'KHO-TONG', label: 'Kho Tổng TP.HCM' },
-              ]}
+              placeholder="Chọn kho nhận..."
+              options={warehouses.map((w) => ({ value: w.code, label: `${w.code} — ${w.name}` }))}
             />
           </Form.Item>
         )}
-        <Form.Item name="item" label="Vật tư / Hàng hóa">
-          <Select options={[{ value: 'HH001', label: 'HH001 — Máy in laser Canon LBP2900' }]} />
+        <Form.Item name="item" label="Vật tư / Hàng hóa" rules={[{ required: true }]}>
+          <Select
+            placeholder="Chọn vật tư / hàng hóa..."
+            options={items.map((i) => ({ value: i.code, label: `${i.code} — ${i.name}` }))}
+          />
         </Form.Item>
-        <Form.Item name="date" label="Ngày chứng từ">
+        <Form.Item name="date" label="Ngày chứng từ" rules={[{ required: true }]}>
           <Input type="date" />
         </Form.Item>
-        <Form.Item label={`Số lượng (Tồn hiện tại: ${availableStock})`}>
+        <Form.Item label="Số lượng" required>
           <InputNumber min={1} value={qty} onChange={(v) => setQty(v ?? 1)} style={{ width: '100%' }} />
         </Form.Item>
         <Space>
-          <Button
-            type="primary"
-            disabled={negativeStock}
-            onClick={() => {
-              void message.success('Đã ghi sổ phiếu kho');
-              onSaved();
-            }}
-          >
+          <Button type="primary" htmlType="submit" loading={createMutation.isPending}>
             Ghi sổ
           </Button>
           <Button onClick={onCancel}>Hủy</Button>

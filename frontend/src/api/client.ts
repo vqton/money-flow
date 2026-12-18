@@ -134,6 +134,8 @@ export const mdmApi = {
     ),
   createWarehouse: (payload: { code: string; name: string; address: string }) =>
     apiFetch<void>('/api/v1/accounting/warehouses', { method: 'POST', body: JSON.stringify(payload) }),
+  listUoms: () =>
+    apiFetch<Array<{ code: string; name: string; is_active: boolean }>>('/api/v1/accounting/uoms'),
 };
 
 export const glApi = {
