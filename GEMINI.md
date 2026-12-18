@@ -42,6 +42,7 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
 ## 4. Frontend & UI Standards
 - **Design System:** Style with Tailwind CSS v4 Slate/Indigo (`#f8fafc`, `#4f46e5`, `Be Vietnam Pro`, `lucide-svelte`, `DataGrid`/`EntryForm`). Never mark a gap closed with frontend-only `$state` stubs.
 - **Frontend Verification Gate:** Run `npm test` (Vitest) + `npm run build` (`tsc -b && vite build`) in `frontend/` after any `frontend/src/` change. Always call `queryClient.clear()` on client switch and logout.
+- **Vitest DOM Behavioral Testing:** Never write superficial `typeof Component === 'function'` tests; use `react-dom/server` (`renderToStaticMarkup`) + `vi.mock('@tanstack/react-query')` to assert loading, success, empty, and error DOM states.
 
 ## 5. Skills & Communication
 - **Communication:** Keep **caveman** (`full`) mode active in chat using [caveman](.agents/skills/caveman/SKILL.md), and format commit messages using [caveman-commit](.agents/skills/caveman-commit/SKILL.md) (use normal prose inside code, docs, and specs).

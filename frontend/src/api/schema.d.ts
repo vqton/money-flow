@@ -26,5 +26,34 @@ export interface components {
       code: string;
       message: string;
     };
+    UomItem: {
+      code: string;
+      name: string;
+      is_active: boolean;
+    };
+    PurchaseSummary: {
+      id: string;
+      date: string;
+      invoice_no: string;
+      supplier: string;
+      total: string;
+      status: 'DRAFT' | 'POSTED' | 'REVERSED';
+    };
+    SalesSummary: {
+      id: string;
+      date: string;
+      invoice_no: string;
+      customer: string;
+      total: string;
+      status: 'DRAFT' | 'POSTED' | 'REVERSED';
+    };
+    InventoryMovement: {
+      id: string;
+      date: string;
+      doc_no: string;
+      kind: string;
+      warehouse: string;
+      status: 'DRAFT' | 'POSTED' | 'REVERSED';
+    };
   };
 }

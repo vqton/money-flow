@@ -1,46 +1,45 @@
-import { Alert, Button, Card, Table, Typography, message } from 'antd';
-
-export function computeWeightedAverage(
-  openingQty: number,
-  openingValue: number,
-  inQty: number,
-  inValue: number,
-): number {
-  const totalQty = openingQty + inQty;
-  if (totalQty <= 0) return 0;
-  return Math.round((openingValue + inValue) / totalQty);
-}
+import { Alert, Card, Table, Typography } from 'antd';
+import { useQuery } from '@tanstack/react-query';
+import { inventoryApi } from '../../api/client';
+import { StatusBadge } from '../../components/StatusBadge';
 
 export function InventoryValuationPage() {
-  const unitCost = computeWeightedAverage(100, 1_000_000, 100, 1_200_000);
+  const { data: movements = [], isLoading, isError, error } = useQuery({
+    queryKey: ['inventory', 'movements'],
+    queryFn: inventoryApi.listMovements,
+  });
 
   return (
     <Card
-      title={<Typography.Title level={4} style={{ margin: 0 }}>Tính giá Bình quân & Đối chiếu Kho - Sổ cái</Typography.Title>}
-      extra={
-        <Button type="primary" onClick={() => void message.success('Đã chạy tính giá bình quân gia quyền')}>
-          Chạy tính giá BQGQ
-        </Button>
-      }
+      title={<Typography.Title level={4} style={{ margin: 0 }}>Tồn kho & Đối chiếu Kho - Sổ cái</Typography.Title>}
     >
       <Alert
-        type="success"
+        type="warning"
         showIcon
         style={{ marginBottom: 16 }}
-        message="Đối chiếu TK 156: Giá trị Tồn kho (550.000 đ) khớp với Dư Nợ Sổ cái TK 156 (550.000 đ)."
+        message="Chính sách tính giá xuất kho (Bình quân gia quyền) chưa được phê duyệt"
+        description="Hệ thống chỉ hiển thị danh sách phiếu kho thực tế từ máy chủ; không hiển thị đơn giá hoặc giá trị tồn kho tiền tệ cho đến khi chính sách được phê duyệt."
       />
+      {isError && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={`Không tải được dữ liệu kho: ${(error as Error).message}`}
+        />
+      )}
       <Table
-        rowKey="code"
-        pagination={false}
-        dataSource={[
-          { code: 'HH001', name: 'Máy in laser Canon LBP2900', avgCost: unitCost, remainQty: 50, remainValue: 50 * unitCost },
-        ]}
+        rowKey="id"
+        loading={isLoading}
+        dataSource={movements}
+        locale={{ emptyText: 'Chưa có phát sinh nhập/xuất kho trong kỳ.' }}
+        pagination={{ pageSize: 20 }}
         columns={[
-          { title: 'Mã hàng', dataIndex: 'code', width: 120 },
-          { title: 'Tên hàng', dataIndex: 'name' },
-          { title: 'Đơn giá BQGQ', dataIndex: 'avgCost', align: 'right', render: (v: number) => v.toLocaleString('vi-VN') },
-          { title: 'Tồn cuối kỳ', dataIndex: 'remainQty', align: 'right' },
-          { title: 'Giá trị tồn', dataIndex: 'remainValue', align: 'right', render: (v: number) => v.toLocaleString('vi-VN') },
+          { title: 'Ngày', dataIndex: 'date', width: 110 },
+          { title: 'Số phiếu', dataIndex: 'doc_no', width: 120 },
+          { title: 'Loại', dataIndex: 'kind', width: 120 },
+          { title: 'Kho', dataIndex: 'warehouse' },
+          { title: 'Trạng thái', dataIndex: 'status', render: (s) => <StatusBadge status={s} /> },
         ]}
       />
     </Card>

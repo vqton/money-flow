@@ -133,15 +133,40 @@ paths:
       summary: List units of measure
       responses:
         '200':
-          description: UOMs
+          description: UOM list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UomItem'
   /accounting/purchases:
     get:
       summary: List purchase invoices
       responses:
         '200':
           description: Purchase invoices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PurchaseSummary'
     post:
       summary: Create purchase invoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [supplier, serial, invoiceNo, date, amount]
+              properties:
+                supplier: { type: string }
+                serial: { type: string }
+                invoiceNo: { type: string }
+                date: { type: string, format: date }
+                amount: { type: string }
       responses:
         '201':
           description: Created
@@ -157,8 +182,27 @@ paths:
       responses:
         '200':
           description: Sales invoices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SalesSummary'
     post:
       summary: Create sales invoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customer, serial, invoiceNo, date, amount]
+              properties:
+                customer: { type: string }
+                serial: { type: string }
+                invoiceNo: { type: string }
+                date: { type: string, format: date }
+                amount: { type: string }
       responses:
         '201':
           description: Created
@@ -174,8 +218,27 @@ paths:
       responses:
         '200':
           description: Inventory movements
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventoryMovement'
     post:
       summary: Create inventory movement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, warehouse, item, date, qty]
+              properties:
+                kind: { type: string, enum: [IN, OUT, TRANSFER] }
+                warehouse: { type: string }
+                item: { type: string }
+                date: { type: string, format: date }
+                qty: { type: string }
       responses:
         '201':
           description: Created
@@ -240,3 +303,40 @@ components:
       properties:
         code: { type: string }
         message: { type: string }
+    UomItem:
+      type: object
+      required: [code, name, is_active]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        is_active: { type: boolean }
+    PurchaseSummary:
+      type: object
+      required: [id, date, invoice_no, supplier, total, status]
+      properties:
+        id: { type: string }
+        date: { type: string, format: date }
+        invoice_no: { type: string }
+        supplier: { type: string }
+        total: { type: string }
+        status: { type: string, enum: [DRAFT, POSTED, REVERSED] }
+    SalesSummary:
+      type: object
+      required: [id, date, invoice_no, customer, total, status]
+      properties:
+        id: { type: string }
+        date: { type: string, format: date }
+        invoice_no: { type: string }
+        customer: { type: string }
+        total: { type: string }
+        status: { type: string, enum: [DRAFT, POSTED, REVERSED] }
+    InventoryMovement:
+      type: object
+      required: [id, date, doc_no, kind, warehouse, status]
+      properties:
+        id: { type: string }
+        date: { type: string, format: date }
+        doc_no: { type: string }
+        kind: { type: string }
+        warehouse: { type: string }
+        status: { type: string, enum: [DRAFT, POSTED, REVERSED] }
