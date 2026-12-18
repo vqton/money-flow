@@ -28,6 +28,6 @@ pub struct ClientRecord {
     pub legal_name: String,
     /// Current lifecycle status.
     pub status: ClientStatus,
-    /// Dedicated MariaDB database name resolved server-side.
+    /// Dedicated PostgreSQL database name resolved server-side.
     pub database_name: String,
 }

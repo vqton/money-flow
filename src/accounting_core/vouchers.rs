@@ -10,7 +10,7 @@ use actix_web::{HttpResponse, get, post, web};
 use chrono::{Datelike, NaiveDate};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use sqlx::MySqlPool;
+use sqlx::PgPool;
 
 /// Formats a gapless voucher number (`JV-YYYYMM-NNNNNN`).
 pub fn format_voucher_number(posting_date: NaiveDate, seq: u64) -> String {
@@ -65,7 +65,7 @@ pub struct VoucherDto {
 /// Posts a balanced voucher atomically with period lock, COA check, idempotency, and audit log.
 #[post("/api/v1/accounting/vouchers")]
 pub async fn post_voucher(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     body: web::Json<PostVoucherRequest>,
@@ -101,7 +101,7 @@ pub async fn post_voucher(
     if let Some((id, voucher_number, posting_date, period_code, description, status)) =
         sqlx::query_as::<_, (i64, String, NaiveDate, String, String, String)>(
             "SELECT id, voucher_number, posting_date, period_code, description, status
-             FROM vouchers WHERE company_id = ? AND idempotency_key = ?",
+             FROM vouchers WHERE company_id = $1 AND idempotency_key = $2",
         )
         .bind(&client.company_id)
         .bind(idempotency_key)
@@ -122,7 +122,7 @@ pub async fn post_voucher(
     // Period lock check (FOR UPDATE serializes concurrent postings in the same period)
     let period_row = sqlx::query_as::<_, (String, bool)>(
         "SELECT period_code, is_closed FROM accounting_periods
-         WHERE company_id = ? AND ? BETWEEN start_date AND end_date
+         WHERE company_id = $1 AND $2 BETWEEN start_date AND end_date
          LIMIT 1 FOR UPDATE",
     )
     .bind(&client.company_id)
@@ -142,7 +142,7 @@ pub async fn post_voucher(
     for line in &domain_lines {
         let exists = sqlx::query_scalar::<_, i64>(
             "SELECT COUNT(*) FROM chart_of_accounts
-             WHERE company_id = ? AND account_code = ? AND is_active = TRUE",
+             WHERE company_id = $1 AND account_code = $2 AND is_active = TRUE",
         )
         .bind(&client.company_id)
         .bind(&line.account_code)
@@ -160,7 +160,7 @@ pub async fn post_voucher(
 
     // Gapless sequence within period
     let count = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM vouchers WHERE company_id = ? AND period_code = ? FOR UPDATE",
+        "SELECT COUNT(*) FROM vouchers WHERE company_id = $1 AND period_code = $2",
     )
     .bind(&client.company_id)
     .bind(&period_code)
@@ -169,9 +169,10 @@ pub async fn post_voucher(
     .map_err(|e| ApiError::Internal(e.to_string()))?;
     let voucher_number = format_voucher_number(body.posting_date, (count + 1) as u64);
 
-    let res = sqlx::query(
+    let voucher_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO vouchers (company_id, voucher_number, posting_date, period_code, description, status, idempotency_key, created_by)
-         VALUES (?, ?, ?, ?, ?, 'POSTED', ?, ?)",
+         VALUES ($1, $2, $3, $4, $5, 'POSTED', $6, $7)
+         RETURNING id",
     )
     .bind(&client.company_id)
     .bind(&voucher_number)
@@ -180,16 +181,14 @@ pub async fn post_voucher(
     .bind(body.description.trim())
     .bind(idempotency_key)
     .bind(user.user_id)
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    let voucher_id = res.last_insert_id() as i64;
 
     for (idx, line) in domain_lines.iter().enumerate() {
         sqlx::query(
             "INSERT INTO voucher_lines (voucher_id, company_id, line_no, account_code, debit, credit)
-             VALUES (?, ?, ?, ?, ?, ?)",
+             VALUES ($1, $2, $3, $4, $5, $6)",
         )
         .bind(voucher_id)
         .bind(&client.company_id)
@@ -204,7 +203,7 @@ pub async fn post_voucher(
 
     sqlx::query(
         "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id)
-         VALUES (?, ?, 'CREATE_VOUCHER', 'voucher', ?)",
+         VALUES ($1, $2, 'CREATE_VOUCHER', 'voucher', $3)",
     )
     .bind(&client.company_id)
     .bind(user.user_id)
@@ -237,7 +236,7 @@ pub struct VoidVoucherRequest {
 /// Voids a posted voucher (non-destructive) if its period is still open.
 #[post("/api/v1/accounting/vouchers/{id}/void")]
 pub async fn void_voucher(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     path: web::Path<i64>,
@@ -262,7 +261,7 @@ pub async fn void_voucher(
         "SELECT v.status, p.is_closed
          FROM vouchers v
          JOIN accounting_periods p ON p.company_id = v.company_id AND p.period_code = v.period_code
-         WHERE v.company_id = ? AND v.id = ? FOR UPDATE",
+         WHERE v.company_id = $1 AND v.id = $2 FOR UPDATE",
     )
     .bind(&client.company_id)
     .bind(voucher_id)
@@ -285,8 +284,8 @@ pub async fn void_voucher(
     }
 
     sqlx::query(
-        "UPDATE vouchers SET status = 'VOIDED', voided_by = ?, voided_at = UTC_TIMESTAMP(), void_reason = ?
-         WHERE company_id = ? AND id = ?",
+        "UPDATE vouchers SET status = 'VOIDED', voided_by = $1, voided_at = NOW(), void_reason = $2
+         WHERE company_id = $3 AND id = $4",
     )
     .bind(user.user_id)
     .bind(reason)
@@ -298,7 +297,7 @@ pub async fn void_voucher(
 
     sqlx::query(
         "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id)
-         VALUES (?, ?, 'VOID_VOUCHER', 'voucher', ?)",
+         VALUES ($1, $2, 'VOID_VOUCHER', 'voucher', $3)",
     )
     .bind(&client.company_id)
     .bind(user.user_id)
@@ -320,14 +319,14 @@ pub async fn void_voucher(
 /// Lists vouchers for the active client.
 #[get("/api/v1/accounting/vouchers")]
 pub async fn list_vouchers(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
     let rows = sqlx::query_as::<_, (i64, String, NaiveDate, String, String, String)>(
         "SELECT id, voucher_number, posting_date, period_code, description, status
-         FROM vouchers WHERE company_id = ? ORDER BY posting_date DESC, id DESC LIMIT 100",
+         FROM vouchers WHERE company_id = $1 ORDER BY posting_date DESC, id DESC LIMIT 100",
     )
     .bind(&client.company_id)
     .fetch_all(&client.pool)
@@ -365,7 +364,7 @@ pub struct TrialBalanceRow {
 /// Computes exact `Decimal` trial balance from `POSTED` voucher lines.
 #[get("/api/v1/accounting/gl/trial-balance")]
 pub async fn trial_balance(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
@@ -374,7 +373,7 @@ pub async fn trial_balance(
         "SELECT l.account_code, COALESCE(SUM(l.debit), 0), COALESCE(SUM(l.credit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id
-         WHERE l.company_id = ? AND v.status = 'POSTED'
+         WHERE l.company_id = $1 AND v.status = 'POSTED'
          GROUP BY l.account_code
          ORDER BY l.account_code",
     )

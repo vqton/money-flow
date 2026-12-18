@@ -7,7 +7,7 @@ use std::env;
 pub struct AppConfig {
     /// HTTP bind address (e.g., `127.0.0.1:8080`).
     pub bind_addr: String,
-    /// MariaDB connection URL for the Firm Control Plane database.
+    /// PostgreSQL connection URL for the Firm Control Plane database.
     pub control_database_url: String,
 }
 
@@ -16,7 +16,7 @@ impl AppConfig {
     pub fn from_env() -> Self {
         let bind_addr = env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".to_string());
         let control_database_url = env::var("CONTROL_DATABASE_URL").unwrap_or_else(|_| {
-            "mysql://root:password@127.0.0.1:3306/accounting_control".to_string()
+            "postgres://dev:123456@127.0.0.1:5432/accounting_control".to_string()
         });
         Self {
             bind_addr,

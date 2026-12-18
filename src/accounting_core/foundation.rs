@@ -7,7 +7,7 @@ use crate::{
 use actix_web::{HttpResponse, get, post, web};
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
-use sqlx::MySqlPool;
+use sqlx::PgPool;
 
 /// Validates `normal_balance` (`DEBIT` or `CREDIT`).
 pub fn validate_normal_balance(val: &str) -> Result<&str, ApiError> {
@@ -56,7 +56,7 @@ pub struct CompanyProfileDto {
     /// Applicable accounting regime (`TT99_2025` | `TT133_2016`).
     pub regime_code: String,
     /// Fiscal year start month (`1..=12`).
-    pub fiscal_year_start_month: i8,
+    pub fiscal_year_start_month: i16,
     /// Functional currency (`VND`).
     pub functional_currency: String,
 }
@@ -64,14 +64,14 @@ pub struct CompanyProfileDto {
 /// Returns the active client's `company_profile`.
 #[get("/api/v1/accounting/company")]
 pub async fn get_company_profile(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-    let row = sqlx::query_as::<_, (String, String, String, i8, String)>(
+    let row = sqlx::query_as::<_, (String, String, String, i16, String)>(
         "SELECT company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency
-         FROM company_profile WHERE company_id = ?",
+         FROM company_profile WHERE company_id = $1",
     )
     .bind(&client.company_id)
     .fetch_optional(&client.pool)
@@ -106,14 +106,14 @@ pub struct AccountDto {
 /// Lists all accounts in the active client's Chart of Accounts.
 #[get("/api/v1/accounting/accounts")]
 pub async fn list_accounts(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
     let rows = sqlx::query_as::<_, (String, String, String, bool)>(
         "SELECT account_code, name_vi, normal_balance, is_active
-         FROM chart_of_accounts WHERE company_id = ? ORDER BY account_code",
+         FROM chart_of_accounts WHERE company_id = $1 ORDER BY account_code",
     )
     .bind(&client.company_id)
     .fetch_all(&client.pool)
@@ -149,7 +149,7 @@ pub struct UpsertAccountRequest {
 /// Creates or updates an account in the active client's Chart of Accounts.
 #[post("/api/v1/accounting/accounts")]
 pub async fn upsert_account(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     body: web::Json<UpsertAccountRequest>,
@@ -166,8 +166,8 @@ pub async fn upsert_account(
 
     sqlx::query(
         "INSERT INTO chart_of_accounts (account_code, company_id, name_vi, normal_balance, is_active)
-         VALUES (?, ?, ?, ?, TRUE)
-         ON DUPLICATE KEY UPDATE name_vi = VALUES(name_vi), normal_balance = VALUES(normal_balance)",
+         VALUES ($1, $2, $3, $4, TRUE)
+         ON CONFLICT (account_code) DO UPDATE SET name_vi = EXCLUDED.name_vi, normal_balance = EXCLUDED.normal_balance",
     )
     .bind(code)
     .bind(&client.company_id)
@@ -188,7 +188,7 @@ pub async fn upsert_account(
 /// Idempotently seeds core statutory accounts for the active client.
 #[post("/api/v1/accounting/accounts/seed")]
 pub async fn seed_accounts(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
@@ -202,8 +202,9 @@ pub async fn seed_accounts(
     let mut seeded_count: u64 = 0;
     for (code, name_vi, normal_balance) in default_coa_seed() {
         let res = sqlx::query(
-            "INSERT IGNORE INTO chart_of_accounts (account_code, company_id, name_vi, normal_balance, is_active)
-             VALUES (?, ?, ?, ?, TRUE)",
+            "INSERT INTO chart_of_accounts (account_code, company_id, name_vi, normal_balance, is_active)
+             VALUES ($1, $2, $3, $4, TRUE)
+             ON CONFLICT (account_code) DO NOTHING",
         )
         .bind(code)
         .bind(&client.company_id)
@@ -240,14 +241,14 @@ pub struct PeriodDto {
 /// Lists all accounting periods for the active client.
 #[get("/api/v1/accounting/periods")]
 pub async fn list_periods(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
     let rows = sqlx::query_as::<_, (String, NaiveDate, NaiveDate, bool)>(
         "SELECT period_code, start_date, end_date, is_closed
-         FROM accounting_periods WHERE company_id = ? ORDER BY start_date",
+         FROM accounting_periods WHERE company_id = $1 ORDER BY start_date",
     )
     .bind(&client.company_id)
     .fetch_all(&client.pool)
@@ -281,7 +282,7 @@ pub struct CreatePeriodRequest {
 /// Creates a new open accounting period for the active client.
 #[post("/api/v1/accounting/periods")]
 pub async fn create_period(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     body: web::Json<CreatePeriodRequest>,
@@ -297,7 +298,7 @@ pub async fn create_period(
 
     sqlx::query(
         "INSERT INTO accounting_periods (company_id, period_code, start_date, end_date, is_closed)
-         VALUES (?, ?, ?, ?, FALSE)",
+         VALUES ($1, $2, $3, $4, FALSE)",
     )
     .bind(&client.company_id)
     .bind(code)
@@ -306,7 +307,7 @@ pub async fn create_period(
     .execute(&client.pool)
     .await
     .map_err(|e| match &e {
-        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("1062") => {
+        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("23505") => {
             ApiError::UnprocessableEntity(format!("period {code} already exists"))
         }
         _ => ApiError::Internal(e.to_string()),
@@ -323,7 +324,7 @@ pub async fn create_period(
 /// Closes an accounting period (`is_closed = TRUE`).
 #[post("/api/v1/accounting/periods/{period_code}/close")]
 pub async fn close_period(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     path: web::Path<String>,
@@ -332,7 +333,7 @@ pub async fn close_period(
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
 
     let result = sqlx::query(
-        "UPDATE accounting_periods SET is_closed = TRUE WHERE company_id = ? AND period_code = ?",
+        "UPDATE accounting_periods SET is_closed = TRUE WHERE company_id = $1 AND period_code = $2",
     )
     .bind(&client.company_id)
     .bind(&period_code)

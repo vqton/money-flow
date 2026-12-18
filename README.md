@@ -4,10 +4,10 @@ Audit-grade double-entry accounting engine for Vietnamese statutory accounting s
 
 ## Architecture
 - **Pattern:** Unified Modular Monolith (`src/`)
-- **Backend:** Rust 2024 + Actix Web 4 + SQLx 0.8 (MariaDB) + `rust_decimal::Decimal`
+- **Backend:** Rust 2024 + Actix Web 4 + SQLx 0.8 (PostgreSQL) + `rust_decimal::Decimal`
 - **Two-Plane Database:**
   - Firm Control Plane (`migrations/control/`): provider auth (Argon2id + HTTP-only sessions), client registry, trusted DB resolver, operational audit.
-  - Client Accounting Plane (`migrations/client/`): dedicated MariaDB database per client (`accounting_client_<mst>`).
+  - Client Accounting Plane (`migrations/client/`): dedicated PostgreSQL database per client (`accounting_client_<mst>`).
 
 ## Implemented Phases
 - **Phase 1–2:** Engineering Foundation & Firm Control Plane (`src/firm/`)

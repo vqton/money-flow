@@ -7,7 +7,7 @@ use crate::{
 use actix_web::{HttpResponse, get, post, web};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use sqlx::MySqlPool;
+use sqlx::PgPool;
 
 /// Partner DTO (Customer or Supplier — kept strictly separate per statutory rules).
 #[derive(Debug, Serialize)]
@@ -71,7 +71,7 @@ pub fn validate_partner_code(raw: &str) -> Result<&str, ApiError> {
 /// Creates a customer in the active client's database.
 #[post("/api/v1/treasury/customers")]
 pub async fn create_customer(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     body: web::Json<CreatePartnerRequest>,
@@ -85,23 +85,24 @@ pub async fn create_customer(
     }
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
 
-    let res =
-        sqlx::query("INSERT INTO customers (company_id, code, name, tax_code) VALUES (?, ?, ?, ?)")
-            .bind(&client.company_id)
-            .bind(code)
-            .bind(name)
-            .bind(body.tax_code.as_deref())
-            .execute(&client.pool)
-            .await
-            .map_err(|e| match &e {
-                sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("1062") => {
-                    ApiError::UnprocessableEntity(format!("customer {code} already exists"))
-                }
-                _ => ApiError::Internal(e.to_string()),
-            })?;
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO customers (company_id, code, name, tax_code) VALUES ($1, $2, $3, $4) RETURNING id",
+    )
+    .bind(&client.company_id)
+    .bind(code)
+    .bind(name)
+    .bind(body.tax_code.as_deref())
+    .fetch_one(&client.pool)
+    .await
+    .map_err(|e| match &e {
+        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("23505") => {
+            ApiError::UnprocessableEntity(format!("customer {code} already exists"))
+        }
+        _ => ApiError::Internal(e.to_string()),
+    })?;
 
     Ok(HttpResponse::Created().json(PartnerDto {
-        id: res.last_insert_id() as i64,
+        id,
         code: code.to_string(),
         name: name.to_string(),
         tax_code: body.tax_code.clone(),
@@ -111,13 +112,13 @@ pub async fn create_customer(
 /// Lists customers for the active client.
 #[get("/api/v1/treasury/customers")]
 pub async fn list_customers(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
     let rows = sqlx::query_as::<_, (i64, String, String, Option<String>)>(
-        "SELECT id, code, name, tax_code FROM customers WHERE company_id = ? ORDER BY code",
+        "SELECT id, code, name, tax_code FROM customers WHERE company_id = $1 ORDER BY code",
     )
     .bind(&client.company_id)
     .fetch_all(&client.pool)
@@ -140,7 +141,7 @@ pub async fn list_customers(
 /// Creates a supplier in the active client's database.
 #[post("/api/v1/treasury/suppliers")]
 pub async fn create_supplier(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     body: web::Json<CreatePartnerRequest>,
@@ -154,23 +155,24 @@ pub async fn create_supplier(
     }
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
 
-    let res =
-        sqlx::query("INSERT INTO suppliers (company_id, code, name, tax_code) VALUES (?, ?, ?, ?)")
-            .bind(&client.company_id)
-            .bind(code)
-            .bind(name)
-            .bind(body.tax_code.as_deref())
-            .execute(&client.pool)
-            .await
-            .map_err(|e| match &e {
-                sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("1062") => {
-                    ApiError::UnprocessableEntity(format!("supplier {code} already exists"))
-                }
-                _ => ApiError::Internal(e.to_string()),
-            })?;
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO suppliers (company_id, code, name, tax_code) VALUES ($1, $2, $3, $4) RETURNING id",
+    )
+    .bind(&client.company_id)
+    .bind(code)
+    .bind(name)
+    .bind(body.tax_code.as_deref())
+    .fetch_one(&client.pool)
+    .await
+    .map_err(|e| match &e {
+        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("23505") => {
+            ApiError::UnprocessableEntity(format!("supplier {code} already exists"))
+        }
+        _ => ApiError::Internal(e.to_string()),
+    })?;
 
     Ok(HttpResponse::Created().json(PartnerDto {
-        id: res.last_insert_id() as i64,
+        id,
         code: code.to_string(),
         name: name.to_string(),
         tax_code: body.tax_code.clone(),
@@ -180,13 +182,13 @@ pub async fn create_supplier(
 /// Lists suppliers for the active client.
 #[get("/api/v1/treasury/suppliers")]
 pub async fn list_suppliers(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
     let rows = sqlx::query_as::<_, (i64, String, String, Option<String>)>(
-        "SELECT id, code, name, tax_code FROM suppliers WHERE company_id = ? ORDER BY code",
+        "SELECT id, code, name, tax_code FROM suppliers WHERE company_id = $1 ORDER BY code",
     )
     .bind(&client.company_id)
     .fetch_all(&client.pool)
@@ -209,7 +211,7 @@ pub async fn list_suppliers(
 /// Registers a bank account for the active client.
 #[post("/api/v1/treasury/bank-accounts")]
 pub async fn create_bank_account(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     body: web::Json<CreateBankAccountRequest>,
@@ -229,25 +231,25 @@ pub async fn create_bank_account(
         .unwrap_or("1121");
 
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-    let res = sqlx::query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO bank_accounts (company_id, account_number, bank_name, gl_account_code)
-         VALUES (?, ?, ?, ?)",
+         VALUES ($1, $2, $3, $4) RETURNING id",
     )
     .bind(&client.company_id)
     .bind(account_number)
     .bind(bank_name)
     .bind(gl_code)
-    .execute(&client.pool)
+    .fetch_one(&client.pool)
     .await
     .map_err(|e| match &e {
-        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("1062") => {
+        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("23505") => {
             ApiError::UnprocessableEntity(format!("bank account {account_number} already exists"))
         }
         _ => ApiError::Internal(e.to_string()),
     })?;
 
     Ok(HttpResponse::Created().json(BankAccountDto {
-        id: res.last_insert_id() as i64,
+        id,
         account_number: account_number.to_string(),
         bank_name: bank_name.to_string(),
         gl_account_code: gl_code.to_string(),
@@ -257,14 +259,14 @@ pub async fn create_bank_account(
 /// Lists bank accounts for the active client.
 #[get("/api/v1/treasury/bank-accounts")]
 pub async fn list_bank_accounts(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
     let rows = sqlx::query_as::<_, (i64, String, String, String)>(
         "SELECT id, account_number, bank_name, gl_account_code
-         FROM bank_accounts WHERE company_id = ? ORDER BY account_number",
+         FROM bank_accounts WHERE company_id = $1 ORDER BY account_number",
     )
     .bind(&client.company_id)
     .fetch_all(&client.pool)
@@ -298,14 +300,14 @@ pub struct ArApReconciliationDto {
 /// Returns AR/AP subledger balances for reconciliation against GL `131` and `331`.
 #[get("/api/v1/treasury/ar-ap/reconciliation")]
 pub async fn ar_ap_reconciliation(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
     let ar = sqlx::query_scalar::<_, Decimal>(
         "SELECT COALESCE(SUM(CASE WHEN direction = 'INCREASE' THEN amount ELSE -amount END), 0)
-         FROM ar_ap_ledger WHERE company_id = ? AND partner_type = 'CUSTOMER'",
+         FROM ar_ap_ledger WHERE company_id = $1 AND partner_type = 'CUSTOMER'",
     )
     .bind(&client.company_id)
     .fetch_one(&client.pool)
@@ -314,7 +316,7 @@ pub async fn ar_ap_reconciliation(
 
     let ap = sqlx::query_scalar::<_, Decimal>(
         "SELECT COALESCE(SUM(CASE WHEN direction = 'INCREASE' THEN amount ELSE -amount END), 0)
-         FROM ar_ap_ledger WHERE company_id = ? AND partner_type = 'SUPPLIER'",
+         FROM ar_ap_ledger WHERE company_id = $1 AND partner_type = 'SUPPLIER'",
     )
     .bind(&client.company_id)
     .fetch_one(&client.pool)

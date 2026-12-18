@@ -13,7 +13,7 @@ use argon2::{
 };
 use chrono::{Duration, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::MySqlPool;
+use sqlx::PgPool;
 use std::{future::Future, pin::Pin};
 use uuid::Uuid;
 
@@ -41,7 +41,7 @@ impl FromRequest for AuthenticatedUser {
     type Future = Pin<Box<dyn Future<Output = Result<Self, Self::Error>>>>;
 
     fn from_request(req: &HttpRequest, _payload: &mut Payload) -> Self::Future {
-        let pool = req.app_data::<web::Data<MySqlPool>>().cloned();
+        let pool = req.app_data::<web::Data<PgPool>>().cloned();
         let token = req
             .cookie(SESSION_COOKIE_NAME)
             .map(|c| c.value().to_string());
@@ -55,7 +55,7 @@ impl FromRequest for AuthenticatedUser {
                 "SELECT u.id, u.username, u.full_name, s.active_company_id
                  FROM provider_sessions s
                  JOIN provider_users u ON u.id = s.user_id
-                 WHERE s.token = ? AND s.expires_at > UTC_TIMESTAMP() AND u.is_active = TRUE",
+                 WHERE s.token = $1 AND s.expires_at > NOW() AND u.is_active = TRUE",
             )
             .bind(&token)
             .fetch_optional(pool.get_ref())
@@ -112,11 +112,11 @@ pub struct LoginRequest {
 /// Authenticates a provider user and sets an HTTP-only session cookie.
 #[post("/api/v1/auth/login")]
 pub async fn login(
-    pool: web::Data<MySqlPool>,
+    pool: web::Data<PgPool>,
     body: web::Json<LoginRequest>,
 ) -> Result<HttpResponse, ApiError> {
     let row = sqlx::query_as::<_, (i64, String, String, String, bool)>(
-        "SELECT id, username, password_hash, full_name, is_active FROM provider_users WHERE username = ?",
+        "SELECT id, username, password_hash, full_name, is_active FROM provider_users WHERE username = $1",
     )
     .bind(&body.username)
     .fetch_optional(pool.get_ref())
@@ -131,14 +131,14 @@ pub async fn login(
     }
 
     let token = generate_session_token();
-    let expires_at = (Utc::now() + Duration::hours(12)).naive_utc();
+    let expires_at = Utc::now() + Duration::hours(12);
 
     let mut tx = pool
         .begin()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    sqlx::query("INSERT INTO provider_sessions (token, user_id, expires_at) VALUES (?, ?, ?)")
+    sqlx::query("INSERT INTO provider_sessions (token, user_id, expires_at) VALUES ($1, $2, $3)")
         .bind(&token)
         .bind(user_id)
         .bind(expires_at)
@@ -146,7 +146,7 @@ pub async fn login(
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    sqlx::query("INSERT INTO operational_audit_logs (actor_user_id, action) VALUES (?, 'LOGIN')")
+    sqlx::query("INSERT INTO operational_audit_logs (actor_user_id, action) VALUES ($1, 'LOGIN')")
         .bind(user_id)
         .execute(&mut *tx)
         .await
@@ -175,10 +175,10 @@ pub async fn login(
 /// Logs out the current provider session and clears the session cookie.
 #[post("/api/v1/auth/logout")]
 pub async fn logout(
-    pool: web::Data<MySqlPool>,
+    pool: web::Data<PgPool>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
-    sqlx::query("DELETE FROM provider_sessions WHERE token = ?")
+    sqlx::query("DELETE FROM provider_sessions WHERE token = $1")
         .bind(&user.session_token)
         .execute(pool.get_ref())
         .await

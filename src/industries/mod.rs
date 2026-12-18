@@ -8,7 +8,7 @@ use actix_web::{HttpResponse, get, post, web};
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use sqlx::MySqlPool;
+use sqlx::PgPool;
 
 /// Validates construction cost type (`MATERIAL`, `LABOR`, `SUBCONTRACTOR`, `OVERHEAD`).
 pub fn validate_cost_type(raw: &str) -> Result<&str, ApiError> {
@@ -54,7 +54,7 @@ pub struct CreateProjectRequest {
 /// Creates a construction project for the active client.
 #[post("/api/v1/construction/projects")]
 pub async fn create_project(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     body: web::Json<CreateProjectRequest>,
@@ -67,25 +67,25 @@ pub async fn create_project(
         ));
     }
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-    let res = sqlx::query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO construction_projects (company_id, code, name, contract_value, status)
-         VALUES (?, ?, ?, ?, 'IN_PROGRESS')",
+         VALUES ($1, $2, $3, $4, 'IN_PROGRESS') RETURNING id",
     )
     .bind(&client.company_id)
     .bind(code)
     .bind(name)
     .bind(body.contract_value)
-    .execute(&client.pool)
+    .fetch_one(&client.pool)
     .await
     .map_err(|e| match &e {
-        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("1062") => {
+        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("23505") => {
             ApiError::UnprocessableEntity(format!("project {code} already exists"))
         }
         _ => ApiError::Internal(e.to_string()),
     })?;
 
     Ok(HttpResponse::Created().json(ProjectDto {
-        id: res.last_insert_id() as i64,
+        id,
         code: code.to_string(),
         name: name.to_string(),
         contract_value: body.contract_value,
@@ -96,14 +96,14 @@ pub async fn create_project(
 /// Lists construction projects for the active client.
 #[get("/api/v1/construction/projects")]
 pub async fn list_projects(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
     let rows = sqlx::query_as::<_, (i64, String, String, Decimal, String)>(
         "SELECT id, code, name, contract_value, status
-         FROM construction_projects WHERE company_id = ? ORDER BY code",
+         FROM construction_projects WHERE company_id = $1 ORDER BY code",
     )
     .bind(&client.company_id)
     .fetch_all(&client.pool)
@@ -137,7 +137,7 @@ pub struct RecordProjectCostRequest {
 /// Records a WIP cost against a construction project.
 #[post("/api/v1/construction/projects/{id}/costs")]
 pub async fn record_project_cost(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     path: web::Path<i64>,
@@ -153,7 +153,7 @@ pub async fn record_project_cost(
 
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
     let exists = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM construction_projects WHERE company_id = ? AND id = ?",
+        "SELECT COUNT(*) FROM construction_projects WHERE company_id = $1 AND id = $2",
     )
     .bind(&client.company_id)
     .bind(project_id)
@@ -166,21 +166,21 @@ pub async fn record_project_cost(
         )));
     }
 
-    let res = sqlx::query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO project_costs (company_id, project_id, cost_type, amount, cost_date)
-         VALUES (?, ?, ?, ?, ?)",
+         VALUES ($1, $2, $3, $4, $5) RETURNING id",
     )
     .bind(&client.company_id)
     .bind(project_id)
     .bind(cost_type)
     .bind(body.amount)
     .bind(body.cost_date)
-    .execute(&client.pool)
+    .fetch_one(&client.pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     Ok(HttpResponse::Created().json(serde_json::json!({
-        "id": res.last_insert_id() as i64,
+        "id": id,
         "project_id": project_id,
         "cost_type": cost_type,
         "amount": body.amount
@@ -190,7 +190,7 @@ pub async fn record_project_cost(
 /// Returns WIP cost summary for a construction project.
 #[get("/api/v1/construction/projects/{id}/wip-summary")]
 pub async fn project_wip_summary(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     path: web::Path<i64>,
@@ -199,7 +199,7 @@ pub async fn project_wip_summary(
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
 
     let contract_value = sqlx::query_scalar::<_, Decimal>(
-        "SELECT contract_value FROM construction_projects WHERE company_id = ? AND id = ?",
+        "SELECT contract_value FROM construction_projects WHERE company_id = $1 AND id = $2",
     )
     .bind(&client.company_id)
     .bind(project_id)
@@ -209,7 +209,7 @@ pub async fn project_wip_summary(
     .ok_or_else(|| ApiError::NotFound(format!("project {project_id} not found")))?;
 
     let total_wip_cost = sqlx::query_scalar::<_, Decimal>(
-        "SELECT COALESCE(SUM(amount), 0) FROM project_costs WHERE company_id = ? AND project_id = ?",
+        "SELECT COALESCE(SUM(amount), 0) FROM project_costs WHERE company_id = $1 AND project_id = $2",
     )
     .bind(&client.company_id)
     .bind(project_id)
@@ -258,7 +258,7 @@ pub struct CreateServiceContractRequest {
 /// Creates a service contract for the active client.
 #[post("/api/v1/services/contracts")]
 pub async fn create_service_contract(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     body: web::Json<CreateServiceContractRequest>,
@@ -272,7 +272,7 @@ pub async fn create_service_contract(
     }
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
     let customer_exists = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM customers WHERE company_id = ? AND id = ?",
+        "SELECT COUNT(*) FROM customers WHERE company_id = $1 AND id = $2",
     )
     .bind(&client.company_id)
     .bind(body.customer_id)
@@ -286,26 +286,26 @@ pub async fn create_service_contract(
         )));
     }
 
-    let res = sqlx::query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO service_contracts (company_id, code, customer_id, title, contract_value, status)
-         VALUES (?, ?, ?, ?, ?, 'ACTIVE')",
+         VALUES ($1, $2, $3, $4, $5, 'ACTIVE') RETURNING id",
     )
     .bind(&client.company_id)
     .bind(code)
     .bind(body.customer_id)
     .bind(title)
     .bind(body.contract_value)
-    .execute(&client.pool)
+    .fetch_one(&client.pool)
     .await
     .map_err(|e| match &e {
-        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("1062") => {
+        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("23505") => {
             ApiError::UnprocessableEntity(format!("service contract {code} already exists"))
         }
         _ => ApiError::Internal(e.to_string()),
     })?;
 
     Ok(HttpResponse::Created().json(ServiceContractDto {
-        id: res.last_insert_id() as i64,
+        id,
         code: code.to_string(),
         customer_id: body.customer_id,
         title: title.to_string(),
@@ -317,14 +317,14 @@ pub async fn create_service_contract(
 /// Lists service contracts for the active client.
 #[get("/api/v1/services/contracts")]
 pub async fn list_service_contracts(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
     let rows = sqlx::query_as::<_, (i64, String, i64, String, Decimal, String)>(
         "SELECT id, code, customer_id, title, contract_value, status
-         FROM service_contracts WHERE company_id = ? ORDER BY code",
+         FROM service_contracts WHERE company_id = $1 ORDER BY code",
     )
     .bind(&client.company_id)
     .fetch_all(&client.pool)

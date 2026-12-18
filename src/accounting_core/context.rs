@@ -1,24 +1,24 @@
 //! Active client database context resolver for client-plane endpoints.
 
 use crate::{config::AppConfig, error::ApiError, firm::auth::AuthenticatedUser};
-use sqlx::{MySqlPool, mysql::MySqlPoolOptions};
+use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::{collections::HashMap, sync::OnceLock};
 use tokio::sync::RwLock;
 
-static CLIENT_POOLS: OnceLock<RwLock<HashMap<String, MySqlPool>>> = OnceLock::new();
+static CLIENT_POOLS: OnceLock<RwLock<HashMap<String, PgPool>>> = OnceLock::new();
 
 /// Resolved active client database connection for the current provider session.
 pub struct ActiveClient {
     /// Active client MST (`company_id`).
     pub company_id: String,
     /// Connection pool to `accounting_client_<mst>`.
-    pub pool: MySqlPool,
+    pub pool: PgPool,
 }
 
 impl ActiveClient {
-    /// Resolves the active client from the authenticated session and connects to its MariaDB database.
+    /// Resolves the active client from the authenticated session and connects to its PostgreSQL database.
     pub async fn resolve(
-        control_pool: &MySqlPool,
+        control_pool: &PgPool,
         cfg: &AppConfig,
         user: &AuthenticatedUser,
     ) -> Result<Self, ApiError> {
@@ -27,7 +27,7 @@ impl ActiveClient {
         })?;
 
         let row = sqlx::query_as::<_, (String, String)>(
-            "SELECT status, database_name FROM client_companies WHERE company_id = ?",
+            "SELECT status, database_name FROM client_companies WHERE company_id = $1",
         )
         .bind(&company_id)
         .fetch_optional(control_pool)
@@ -60,7 +60,7 @@ impl ActiveClient {
             .ok_or_else(|| ApiError::Internal("invalid control_database_url".to_string()))?;
         let client_url = format!("{base}/{db_name}");
 
-        let pool = MySqlPoolOptions::new()
+        let pool = PgPoolOptions::new()
             .max_connections(5)
             .connect(&client_url)
             .await

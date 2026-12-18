@@ -8,7 +8,7 @@ use actix_web::{HttpResponse, get, post, web};
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use sqlx::MySqlPool;
+use sqlx::PgPool;
 
 /// Computes moving weighted-average unit cost after a receipt.
 pub fn compute_weighted_average_cost(
@@ -71,7 +71,7 @@ pub struct CreateWarehouseRequest {
 /// Creates a warehouse for the active client.
 #[post("/api/v1/trading/warehouses")]
 pub async fn create_warehouse(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     body: web::Json<CreateWarehouseRequest>,
@@ -84,21 +84,23 @@ pub async fn create_warehouse(
         ));
     }
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-    let res = sqlx::query("INSERT INTO warehouses (company_id, code, name) VALUES (?, ?, ?)")
-        .bind(&client.company_id)
-        .bind(code)
-        .bind(name)
-        .execute(&client.pool)
-        .await
-        .map_err(|e| match &e {
-            sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("1062") => {
-                ApiError::UnprocessableEntity(format!("warehouse {code} already exists"))
-            }
-            _ => ApiError::Internal(e.to_string()),
-        })?;
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO warehouses (company_id, code, name) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(&client.company_id)
+    .bind(code)
+    .bind(name)
+    .fetch_one(&client.pool)
+    .await
+    .map_err(|e| match &e {
+        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("23505") => {
+            ApiError::UnprocessableEntity(format!("warehouse {code} already exists"))
+        }
+        _ => ApiError::Internal(e.to_string()),
+    })?;
 
     Ok(HttpResponse::Created().json(WarehouseDto {
-        id: res.last_insert_id() as i64,
+        id,
         code: code.to_string(),
         name: name.to_string(),
     }))
@@ -107,13 +109,13 @@ pub async fn create_warehouse(
 /// Lists warehouses for the active client.
 #[get("/api/v1/trading/warehouses")]
 pub async fn list_warehouses(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
     let rows = sqlx::query_as::<_, (i64, String, String)>(
-        "SELECT id, code, name FROM warehouses WHERE company_id = ? ORDER BY code",
+        "SELECT id, code, name FROM warehouses WHERE company_id = $1 ORDER BY code",
     )
     .bind(&client.company_id)
     .fetch_all(&client.pool)
@@ -158,7 +160,7 @@ pub struct CreateItemRequest {
 /// Creates an item for the active client.
 #[post("/api/v1/trading/items")]
 pub async fn create_item(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     body: web::Json<CreateItemRequest>,
@@ -179,25 +181,25 @@ pub async fn create_item(
         .unwrap_or("156");
 
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-    let res = sqlx::query(
-        "INSERT INTO items (company_id, sku, name, uom, gl_inventory_account) VALUES (?, ?, ?, ?, ?)",
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO items (company_id, sku, name, uom, gl_inventory_account) VALUES ($1, $2, $3, $4, $5) RETURNING id",
     )
     .bind(&client.company_id)
     .bind(sku)
     .bind(name)
     .bind(uom)
     .bind(gl_acc)
-    .execute(&client.pool)
+    .fetch_one(&client.pool)
     .await
     .map_err(|e| match &e {
-        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("1062") => {
+        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("23505") => {
             ApiError::UnprocessableEntity(format!("item {sku} already exists"))
         }
         _ => ApiError::Internal(e.to_string()),
     })?;
 
     Ok(HttpResponse::Created().json(ItemDto {
-        id: res.last_insert_id() as i64,
+        id,
         sku: sku.to_string(),
         name: name.to_string(),
         uom: uom.to_string(),
@@ -208,13 +210,13 @@ pub async fn create_item(
 /// Lists items for the active client.
 #[get("/api/v1/trading/items")]
 pub async fn list_items(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
     let rows = sqlx::query_as::<_, (i64, String, String, String, String)>(
-        "SELECT id, sku, name, uom, gl_inventory_account FROM items WHERE company_id = ? ORDER BY sku",
+        "SELECT id, sku, name, uom, gl_inventory_account FROM items WHERE company_id = $1 ORDER BY sku",
     )
     .bind(&client.company_id)
     .fetch_all(&client.pool)
@@ -252,7 +254,7 @@ pub struct GoodsReceiptRequest {
 /// Records a goods receipt and updates moving weighted-average inventory balance.
 #[post("/api/v1/trading/receipts")]
 pub async fn post_goods_receipt(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     body: web::Json<GoodsReceiptRequest>,
@@ -272,7 +274,7 @@ pub async fn post_goods_receipt(
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     let wh_exists = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM warehouses WHERE company_id = ? AND id = ?",
+        "SELECT COUNT(*) FROM warehouses WHERE company_id = $1 AND id = $2",
     )
     .bind(&client.company_id)
     .bind(body.warehouse_id)
@@ -286,13 +288,14 @@ pub async fn post_goods_receipt(
         )));
     }
 
-    let item_exists =
-        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM items WHERE company_id = ? AND id = ?")
-            .bind(&client.company_id)
-            .bind(body.item_id)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(|e| ApiError::Internal(e.to_string()))?;
+    let item_exists = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM items WHERE company_id = $1 AND id = $2",
+    )
+    .bind(&client.company_id)
+    .bind(body.item_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
     if item_exists == 0 {
         return Err(ApiError::NotFound(format!(
             "item {} not found",
@@ -302,7 +305,7 @@ pub async fn post_goods_receipt(
 
     let existing = sqlx::query_as::<_, (Decimal, Decimal)>(
         "SELECT qty_on_hand, total_value FROM inventory_balances
-         WHERE company_id = ? AND warehouse_id = ? AND item_id = ? FOR UPDATE",
+         WHERE company_id = $1 AND warehouse_id = $2 AND item_id = $3 FOR UPDATE",
     )
     .bind(&client.company_id)
     .bind(body.warehouse_id)
@@ -317,8 +320,8 @@ pub async fn post_goods_receipt(
 
     sqlx::query(
         "INSERT INTO inventory_balances (company_id, warehouse_id, item_id, qty_on_hand, total_value)
-         VALUES (?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE qty_on_hand = VALUES(qty_on_hand), total_value = VALUES(total_value)",
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (company_id, warehouse_id, item_id) DO UPDATE SET qty_on_hand = EXCLUDED.qty_on_hand, total_value = EXCLUDED.total_value",
     )
     .bind(&client.company_id)
     .bind(body.warehouse_id)
@@ -331,7 +334,7 @@ pub async fn post_goods_receipt(
 
     sqlx::query(
         "INSERT INTO inventory_movements (company_id, warehouse_id, item_id, movement_type, movement_date, qty, unit_cost, total_cost)
-         VALUES (?, ?, ?, 'RECEIPT', ?, ?, ?, ?)",
+         VALUES ($1, $2, $3, 'RECEIPT', $4, $5, $6, $7)",
     )
     .bind(&client.company_id)
     .bind(body.warehouse_id)
@@ -370,7 +373,7 @@ pub struct GoodsIssueRequest {
 /// Records a goods issue using moving weighted-average cost, blocking negative stock.
 #[post("/api/v1/trading/issues")]
 pub async fn post_goods_issue(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     body: web::Json<GoodsIssueRequest>,
@@ -383,7 +386,7 @@ pub async fn post_goods_issue(
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     let wh_exists = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM warehouses WHERE company_id = ? AND id = ?",
+        "SELECT COUNT(*) FROM warehouses WHERE company_id = $1 AND id = $2",
     )
     .bind(&client.company_id)
     .bind(body.warehouse_id)
@@ -397,13 +400,14 @@ pub async fn post_goods_issue(
         )));
     }
 
-    let item_exists =
-        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM items WHERE company_id = ? AND id = ?")
-            .bind(&client.company_id)
-            .bind(body.item_id)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(|e| ApiError::Internal(e.to_string()))?;
+    let item_exists = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM items WHERE company_id = $1 AND id = $2",
+    )
+    .bind(&client.company_id)
+    .bind(body.item_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
     if item_exists == 0 {
         return Err(ApiError::NotFound(format!(
             "item {} not found",
@@ -413,7 +417,7 @@ pub async fn post_goods_issue(
 
     let existing = sqlx::query_as::<_, (Decimal, Decimal)>(
         "SELECT qty_on_hand, total_value FROM inventory_balances
-         WHERE company_id = ? AND warehouse_id = ? AND item_id = ? FOR UPDATE",
+         WHERE company_id = $1 AND warehouse_id = $2 AND item_id = $3 FOR UPDATE",
     )
     .bind(&client.company_id)
     .bind(body.warehouse_id)
@@ -428,8 +432,8 @@ pub async fn post_goods_issue(
     let remaining_qty = existing_qty - body.qty;
 
     sqlx::query(
-        "UPDATE inventory_balances SET qty_on_hand = ?, total_value = ?
-         WHERE company_id = ? AND warehouse_id = ? AND item_id = ?",
+        "UPDATE inventory_balances SET qty_on_hand = $1, total_value = $2
+         WHERE company_id = $3 AND warehouse_id = $4 AND item_id = $5",
     )
     .bind(remaining_qty)
     .bind(remaining_val)
@@ -442,7 +446,7 @@ pub async fn post_goods_issue(
 
     sqlx::query(
         "INSERT INTO inventory_movements (company_id, warehouse_id, item_id, movement_type, movement_date, qty, unit_cost, total_cost)
-         VALUES (?, ?, ?, 'ISSUE', ?, ?, ?, ?)",
+         VALUES ($1, $2, $3, 'ISSUE', $4, $5, $6, $7)",
     )
     .bind(&client.company_id)
     .bind(body.warehouse_id)
@@ -469,13 +473,13 @@ pub async fn post_goods_issue(
 /// Returns total inventory subledger valuation for reconciliation against GL `156`.
 #[get("/api/v1/trading/reconciliation")]
 pub async fn inventory_reconciliation(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
     let total_inventory_value = sqlx::query_scalar::<_, Decimal>(
-        "SELECT COALESCE(SUM(total_value), 0) FROM inventory_balances WHERE company_id = ?",
+        "SELECT COALESCE(SUM(total_value), 0) FROM inventory_balances WHERE company_id = $1",
     )
     .bind(&client.company_id)
     .fetch_one(&client.pool)

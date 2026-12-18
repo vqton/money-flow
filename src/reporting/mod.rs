@@ -8,7 +8,7 @@ use actix_web::{HttpResponse, get, web};
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use sqlx::MySqlPool;
+use sqlx::PgPool;
 
 /// Query parameter for period-scoped reports.
 #[derive(Debug, Deserialize)]
@@ -97,7 +97,7 @@ pub fn check_balance_sheet_equilibrium(
 /// Returns VAT summary (output `3331*` vs input `1331*`) for a period.
 #[get("/api/v1/tax/vat-summary")]
 pub async fn vat_summary(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     query: web::Query<PeriodQuery>,
@@ -108,7 +108,7 @@ pub async fn vat_summary(
         "SELECT COALESCE(SUM(l.credit - l.debit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = ? AND v.status = 'POSTED' AND v.period_code = ? AND l.account_code LIKE '3331%'",
+         WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.period_code = $2 AND l.account_code LIKE '3331%'",
     )
     .bind(&client.company_id)
     .bind(&query.period_code)
@@ -120,7 +120,7 @@ pub async fn vat_summary(
         "SELECT COALESCE(SUM(l.debit - l.credit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = ? AND v.status = 'POSTED' AND v.period_code = ? AND l.account_code LIKE '1331%'",
+         WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.period_code = $2 AND l.account_code LIKE '1331%'",
     )
     .bind(&client.company_id)
     .bind(&query.period_code)
@@ -139,7 +139,7 @@ pub async fn vat_summary(
 /// Returns Income Statement (`B 02-DN`) for a period.
 #[get("/api/v1/reports/income-statement")]
 pub async fn income_statement(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     query: web::Query<PeriodQuery>,
@@ -150,7 +150,7 @@ pub async fn income_statement(
         "SELECT COALESCE(SUM(l.credit - l.debit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = ? AND v.status = 'POSTED' AND v.period_code = ? AND l.account_code LIKE '511%'",
+         WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.period_code = $2 AND l.account_code LIKE '511%'",
     )
     .bind(&client.company_id)
     .bind(&query.period_code)
@@ -162,7 +162,7 @@ pub async fn income_statement(
         "SELECT COALESCE(SUM(l.debit - l.credit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = ? AND v.status = 'POSTED' AND v.period_code = ? AND l.account_code LIKE '632%'",
+         WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.period_code = $2 AND l.account_code LIKE '632%'",
     )
     .bind(&client.company_id)
     .bind(&query.period_code)
@@ -174,7 +174,7 @@ pub async fn income_statement(
         "SELECT COALESCE(SUM(l.debit - l.credit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = ? AND v.status = 'POSTED' AND v.period_code = ?
+         WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.period_code = $2
            AND (l.account_code LIKE '641%' OR l.account_code LIKE '642%')",
     )
     .bind(&client.company_id)
@@ -198,7 +198,7 @@ pub async fn income_statement(
 /// Returns Statement of Financial Position (`B 01-DN`) as of a cut-off date.
 #[get("/api/v1/reports/balance-sheet")]
 pub async fn balance_sheet(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     query: web::Query<AsOfQuery>,
@@ -209,7 +209,7 @@ pub async fn balance_sheet(
         "SELECT COALESCE(SUM(l.debit - l.credit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = ? AND v.status = 'POSTED' AND v.posting_date <= ?
+         WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.posting_date <= $2
            AND (l.account_code LIKE '1%' OR l.account_code LIKE '2%')",
     )
     .bind(&client.company_id)
@@ -222,7 +222,7 @@ pub async fn balance_sheet(
         "SELECT COALESCE(SUM(l.credit - l.debit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = ? AND v.status = 'POSTED' AND v.posting_date <= ?
+         WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.posting_date <= $2
            AND l.account_code LIKE '3%'",
     )
     .bind(&client.company_id)
@@ -235,7 +235,7 @@ pub async fn balance_sheet(
         "SELECT COALESCE(SUM(l.credit - l.debit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = ? AND v.status = 'POSTED' AND v.posting_date <= ?
+         WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.posting_date <= $2
            AND l.account_code LIKE '4%'",
     )
     .bind(&client.company_id)

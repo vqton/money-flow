@@ -6,7 +6,7 @@ use crate::{
 };
 use actix_web::{HttpResponse, get, post, web};
 use serde::Deserialize;
-use sqlx::MySqlPool;
+use sqlx::PgPool;
 
 /// Validates a Vietnamese Tax Code (MST): 10 digits or 13 digits (with or without `-`).
 pub fn normalize_mst(raw: &str) -> Result<String, ApiError> {
@@ -20,19 +20,16 @@ pub fn normalize_mst(raw: &str) -> Result<String, ApiError> {
     }
 }
 
-/// Derives the deterministic MariaDB database name for a client MST.
+/// Derives the deterministic PostgreSQL database name for a client MST.
 pub fn client_database_name(mst: &str) -> String {
     format!("accounting_client_{mst}")
 }
 
 /// Resolves the trusted client database name from server-side metadata.
 /// Rejects missing or `SUSPENDED` clients.
-pub async fn resolve_client_db_name(
-    pool: &MySqlPool,
-    company_id: &str,
-) -> Result<String, ApiError> {
+pub async fn resolve_client_db_name(pool: &PgPool, company_id: &str) -> Result<String, ApiError> {
     let row = sqlx::query_as::<_, (String, String)>(
-        "SELECT status, database_name FROM client_companies WHERE company_id = ?",
+        "SELECT status, database_name FROM client_companies WHERE company_id = $1",
     )
     .bind(company_id)
     .fetch_optional(pool)
@@ -63,7 +60,7 @@ pub struct RegisterClientRequest {
 /// Registers a new client company in `client_companies` and records an operational audit log.
 #[post("/api/v1/firm/clients")]
 pub async fn register_client(
-    pool: web::Data<MySqlPool>,
+    pool: web::Data<PgPool>,
     user: AuthenticatedUser,
     body: web::Json<RegisterClientRequest>,
 ) -> Result<HttpResponse, ApiError> {
@@ -82,7 +79,7 @@ pub async fn register_client(
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     sqlx::query(
-        "INSERT INTO client_companies (company_id, legal_name, status, database_name) VALUES (?, ?, 'ONBOARDING', ?)",
+        "INSERT INTO client_companies (company_id, legal_name, status, database_name) VALUES ($1, $2, 'ONBOARDING', $3)",
     )
     .bind(&mst)
     .bind(legal_name)
@@ -90,14 +87,14 @@ pub async fn register_client(
     .execute(&mut *tx)
     .await
     .map_err(|e| match &e {
-        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("1062") => {
+        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("23505") => {
             ApiError::UnprocessableEntity(format!("client {mst} is already registered"))
         }
         _ => ApiError::Internal(e.to_string()),
     })?;
 
     sqlx::query(
-        "INSERT INTO operational_audit_logs (actor_user_id, company_id, action) VALUES (?, ?, 'REGISTER_CLIENT')",
+        "INSERT INTO operational_audit_logs (actor_user_id, company_id, action) VALUES ($1, $2, 'REGISTER_CLIENT')",
     )
     .bind(user.user_id)
     .bind(&mst)
@@ -120,7 +117,7 @@ pub async fn register_client(
 /// Lists all registered client companies in the Firm Control Plane.
 #[get("/api/v1/firm/clients")]
 pub async fn list_clients(
-    pool: web::Data<MySqlPool>,
+    pool: web::Data<PgPool>,
     _user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let rows = sqlx::query_as::<_, (String, String, String, String)>(
@@ -157,7 +154,7 @@ pub async fn list_clients(
 /// Switches the active client company for the current provider session.
 #[post("/api/v1/firm/clients/{company_id}/switch")]
 pub async fn switch_client(
-    pool: web::Data<MySqlPool>,
+    pool: web::Data<PgPool>,
     user: AuthenticatedUser,
     path: web::Path<String>,
 ) -> Result<HttpResponse, ApiError> {
@@ -169,7 +166,7 @@ pub async fn switch_client(
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    sqlx::query("UPDATE provider_sessions SET active_company_id = ? WHERE token = ?")
+    sqlx::query("UPDATE provider_sessions SET active_company_id = $1 WHERE token = $2")
         .bind(&mst)
         .bind(&user.session_token)
         .execute(&mut *tx)
@@ -177,7 +174,7 @@ pub async fn switch_client(
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     sqlx::query(
-        "INSERT INTO operational_audit_logs (actor_user_id, company_id, action) VALUES (?, ?, 'SWITCH_CLIENT')",
+        "INSERT INTO operational_audit_logs (actor_user_id, company_id, action) VALUES ($1, $2, 'SWITCH_CLIENT')",
     )
     .bind(user.user_id)
     .bind(&mst)

@@ -6,7 +6,7 @@ use crate::{
 };
 use actix_web::{HttpResponse, get, post, web};
 use serde::{Deserialize, Serialize};
-use sqlx::MySqlPool;
+use sqlx::PgPool;
 
 /// Validates document type (`INVOICE`, `RECEIPT`, `CONTRACT`, `OTHER`).
 pub fn validate_doc_type(raw: &str) -> Result<&str, ApiError> {
@@ -60,7 +60,7 @@ pub struct RegisterDocumentRequest {
 /// Registers document metadata for the active client.
 #[post("/api/v1/documents")]
 pub async fn register_document(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
     body: web::Json<RegisterDocumentRequest>,
@@ -75,9 +75,9 @@ pub async fn register_document(
     }
 
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-    let res = sqlx::query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO documents (company_id, doc_type, file_name, sha256_hex, linked_voucher_id, uploaded_by)
-         VALUES (?, ?, ?, ?, ?, ?)",
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
     )
     .bind(&client.company_id)
     .bind(doc_type)
@@ -85,12 +85,12 @@ pub async fn register_document(
     .bind(sha256)
     .bind(body.linked_voucher_id)
     .bind(user.user_id)
-    .execute(&client.pool)
+    .fetch_one(&client.pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     Ok(HttpResponse::Created().json(DocumentDto {
-        id: res.last_insert_id() as i64,
+        id,
         doc_type: doc_type.to_string(),
         file_name: file_name.to_string(),
         sha256_hex: sha256.to_string(),
@@ -101,14 +101,14 @@ pub async fn register_document(
 /// Lists documents for the active client.
 #[get("/api/v1/documents")]
 pub async fn list_documents(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
     let rows = sqlx::query_as::<_, (i64, String, String, String, Option<i64>)>(
         "SELECT id, doc_type, file_name, sha256_hex, linked_voucher_id
-         FROM documents WHERE company_id = ? ORDER BY id DESC LIMIT 100",
+         FROM documents WHERE company_id = $1 ORDER BY id DESC LIMIT 100",
     )
     .bind(&client.company_id)
     .fetch_all(&client.pool)
@@ -133,7 +133,7 @@ pub async fn list_documents(
 /// Checks Firm Control DB (and active client DB if selected) connectivity.
 #[get("/api/v1/ops/db-health")]
 pub async fn db_health(
-    control_pool: web::Data<MySqlPool>,
+    control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
@@ -161,7 +161,7 @@ pub async fn db_health(
 
 /// Returns operational readiness status for on-premises deployment.
 #[get("/api/v1/ops/readiness")]
-pub async fn readiness(control_pool: web::Data<MySqlPool>) -> Result<HttpResponse, ApiError> {
+pub async fn readiness(control_pool: web::Data<PgPool>) -> Result<HttpResponse, ApiError> {
     sqlx::query_scalar::<_, i32>("SELECT 1")
         .fetch_one(control_pool.get_ref())
         .await
