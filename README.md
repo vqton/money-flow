@@ -16,6 +16,7 @@ Audit-grade double-entry accounting engine for Vietnamese statutory accounting s
 - **Phase 6:** Cash, Bank, AR & AP (`src/treasury/`)
 - **Phase 7:** Trading Operations & Weighted-Average Inventory (`src/trading/`)
 - **Phase 8:** Tax & Financial Statements (`src/reporting/`)
+- **Phase 9:** Construction & Services (`src/industries/`)
 
 ## Verification
 ```powershell

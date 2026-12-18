@@ -6,6 +6,7 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
 - **Cargo Execution:** Run all `cargo` commands from the repository root (`cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`).
 - **Toolchain Path:** Rust binaries reside in `D:\rust\cargo\bin`. If `cargo` is missing from the subshell `PATH`, prefix commands with `$env:PATH = "D:\rust\cargo\bin;$env:PATH"`.
 - **Code Inspection:** Use `read_file` with explicit `StartLine`/`EndLine` ranges for targeted reads, and `codegraph_explore` (with `projectPath: "d:/money-flow"`) when `.codegraph/` is present. Always run `codegraph sync` after completing tasks.
+- **CodeGraph Node PATH:** If `node.exe` is missing from `PATH`, locate it in `$env:APPDATA` / `$env:LOCALAPPDATA` and prepend its directory to `$env:PATH` before running `codegraph sync`.
 - **Windows Test Lock:** If `target\debug\server.exe` is running, `cargo test -p server` fails with `os error 5`; stop `server.exe` first or run `cargo test -p store-sqlite -p api`.
 - **Worktree Frontend Deps:** In a new git worktree, junction `node_modules` (`cmd /c mklink /J .worktrees\<name>\frontend\node_modules D:\money-flow\frontend\node_modules`) before running `npm test`.
 
@@ -23,6 +24,7 @@ Read and follow [AGENTS.md](AGENTS.md) at the repository root as the single sour
   4. **CHECK:** Run targeted checks (`cargo check -p <crate>`, `cargo test -p <crate>`) first, then the final sequential gate (`cargo fmt --check`, `cargo test`, `cargo clippy --workspace --all-targets -- -D warnings`).
   5. **DISTILL:** Report only directly observed outputs/paths, update specs/docs when contracts change, and capture reusable lessons via `/learn`.
 - **Post-Implementation Review Gate:** Always run `/requesting-code-review` when implementation is done (before `git sync`).
+- **README Sync:** Update `README.md` when a new phase is completed before `git sync`.
 - **Client DB Pool & Status Gate:** Cache per-client `MySqlPool` instances (double-checked write lock) and enforce `status == "ACTIVE"` in `ActiveClient::resolve` for all `/api/v1/accounting/*` endpoints.
 
 ## 3. Domain, Data & Statutory Rules
