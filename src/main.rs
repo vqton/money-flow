@@ -1,7 +1,11 @@
 //! Composition root for the `accounting` Actix Web server.
 
-use accounting::{config::AppConfig, health};
-use actix_web::{App, HttpServer};
+use accounting::{
+    config::AppConfig,
+    configure_routes,
+    firm::db::{connect_control_pool, run_control_migrations},
+};
+use actix_web::{App, HttpServer, web};
 use tracing_subscriber::{EnvFilter, fmt};
 
 #[actix_web::main]
@@ -10,10 +14,22 @@ async fn main() -> std::io::Result<()> {
     fmt().with_env_filter(EnvFilter::from_default_env()).init();
 
     let cfg = AppConfig::from_env();
+    let pool = connect_control_pool(&cfg)
+        .await
+        .map_err(std::io::Error::other)?;
+    run_control_migrations(&pool)
+        .await
+        .map_err(std::io::Error::other)?;
+
     tracing::info!(bind_addr = %cfg.bind_addr, "starting accounting server");
 
-    HttpServer::new(|| App::new().service(health))
-        .bind(&cfg.bind_addr)?
-        .run()
-        .await
+    let pool_data = web::Data::new(pool);
+    HttpServer::new(move || {
+        App::new()
+            .app_data(pool_data.clone())
+            .configure(configure_routes)
+    })
+    .bind(&cfg.bind_addr)?
+    .run()
+    .await
 }

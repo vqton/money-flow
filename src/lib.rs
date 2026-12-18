@@ -23,6 +23,17 @@ pub async fn health() -> impl Responder {
     })
 }
 
+/// Configures all Firm Control Plane HTTP routes.
+pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.service(health)
+        .service(firm::auth::login)
+        .service(firm::auth::logout)
+        .service(firm::auth::me)
+        .service(firm::registry::register_client)
+        .service(firm::registry::list_clients)
+        .service(firm::registry::switch_client);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

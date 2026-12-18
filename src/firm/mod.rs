@@ -1,5 +1,9 @@
 //! Firm Control Plane module: provider users, client registry, and trusted DB resolution.
 
+pub mod auth;
+pub mod db;
+pub mod registry;
+
 use serde::{Deserialize, Serialize};
 
 /// Status of a client company in the Firm Control Plane.
