@@ -2,6 +2,7 @@
 
 pub mod auth;
 pub mod db;
+pub mod onboarding;
 pub mod registry;
 
 use serde::{Deserialize, Serialize};

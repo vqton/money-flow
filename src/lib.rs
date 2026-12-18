@@ -31,7 +31,9 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(firm::auth::me)
         .service(firm::registry::register_client)
         .service(firm::registry::list_clients)
-        .service(firm::registry::switch_client);
+        .service(firm::registry::switch_client)
+        .service(firm::onboarding::provision_client)
+        .service(firm::onboarding::activate_client);
 }
 
 #[cfg(test)]

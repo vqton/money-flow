@@ -24,9 +24,11 @@ async fn main() -> std::io::Result<()> {
     tracing::info!(bind_addr = %cfg.bind_addr, "starting accounting server");
 
     let pool_data = web::Data::new(pool);
+    let cfg_data = web::Data::new(cfg.clone());
     HttpServer::new(move || {
         App::new()
             .app_data(pool_data.clone())
+            .app_data(cfg_data.clone())
             .configure(configure_routes)
     })
     .bind(&cfg.bind_addr)?
