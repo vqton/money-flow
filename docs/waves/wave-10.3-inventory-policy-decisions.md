@@ -1,4 +1,4 @@
-# Wave 10.3 — Inventory Valuation Policy Decisions (Open for Owner Approval)
+# Wave 10.3 — Inventory Valuation Policy Decisions (Owner Approved 2026-12-21)
 
 | # | Policy Decision | Options | Recommended Default | Accounting & Operational Impact |
 |---|---|---|---|---|
@@ -10,4 +10,4 @@
 | 6 | Negative stock | Strict block vs. Allow with warning | **Strict block** (`negative_stock_is_blocked`) | Prevents undefined unit cost on goods issue. |
 | 7 | Inter-warehouse transfers | Quantity-only move vs. Cost-carrying move | **Quantity-only** (under company-wide pool) | Zero GL impact; preserves total inventory value. |
 
-> **Note:** Until approved by the owner/chief accountant, Wave 10.3 implements only movement & quantity foundations (`inventory_movements`), without automated COGS/GL posting.
+> **Owner Approval (2026-12-21):** All 7 recommended defaults above (`1`–`7`) **APPROVED** for Wave 10.9 implementation (see [wave-10.5.1-owner-decision-register.md](../audit/wave-10.5.1-owner-decision-register.md)).
