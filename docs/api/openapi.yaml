@@ -698,7 +698,7 @@ paths:
                 $ref: '#/components/schemas/ApiError'
   /trading/recalculate-cost:
     post:
-      summary: Compute company-wide per-item weighted-average cost in an open period
+      summary: Compute company-wide periodic weighted-average cost in an open period, revalue COGS, and post delta GL adjustment
       requestBody:
         required: true
         content:
@@ -707,9 +707,13 @@ paths:
               $ref: '#/components/schemas/RecalculateCostRequest'
       responses:
         '200':
-          description: Cost summary
+          description: Periodic cost recalculation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecalculateCostResponse'
         '422':
-          description: Closed period (PERIOD_CLOSED)
+          description: Closed period (PERIOD_CLOSED) or insufficient stock
           content:
             application/json:
               schema:
@@ -1211,6 +1215,42 @@ components:
       required: [posting_date]
       properties:
         posting_date: { type: string, format: date }
+    RecalculateCostItem:
+      type: object
+      required:
+        [item_id, sku, opening_qty, opening_value, receipt_qty, receipt_value, return_qty, return_value, issue_qty, provisional_issue_value, revalued_issue_value, delta_cogs, total_qty, total_value, avg_unit_cost, ending_qty, ending_value, weighted_avg_cost]
+      properties:
+        item_id: { type: integer }
+        sku: { type: string }
+        opening_qty: { type: string }
+        opening_value: { type: string }
+        receipt_qty: { type: string }
+        receipt_value: { type: string }
+        return_qty: { type: string }
+        return_value: { type: string }
+        issue_qty: { type: string }
+        provisional_issue_value: { type: string }
+        revalued_issue_value: { type: string }
+        delta_cogs: { type: string }
+        total_qty: { type: string }
+        total_value: { type: string }
+        avg_unit_cost: { type: string }
+        ending_qty: { type: string }
+        ending_value: { type: string }
+        weighted_avg_cost: { type: string }
+    RecalculateCostResponse:
+      type: object
+      required: [period_code, run_no, total_cogs_delta, replayed, items]
+      properties:
+        period_code: { type: string }
+        run_no: { type: integer }
+        voucher_id: { type: [integer, 'null'] }
+        total_cogs_delta: { type: string }
+        replayed: { type: boolean }
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecalculateCostItem'
     TradingReconciliation:
       type: object
       required: [inventory_subledger_value, inventory_gl_balance, difference, is_reconciled]
