@@ -9,6 +9,8 @@ pub struct AppConfig {
     pub bind_addr: String,
     /// PostgreSQL connection URL for the Firm Control Plane database.
     pub control_database_url: String,
+    /// Whether the session cookie requires HTTPS (`COOKIE_SECURE=true`).
+    pub cookie_secure: bool,
 }
 
 impl AppConfig {
@@ -18,9 +20,13 @@ impl AppConfig {
         let control_database_url = env::var("CONTROL_DATABASE_URL").unwrap_or_else(|_| {
             "postgres://dev:123456@127.0.0.1:5432/accounting_control".to_string()
         });
+        let cookie_secure = env::var("COOKIE_SECURE")
+            .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+            .unwrap_or(false);
         Self {
             bind_addr,
             control_database_url,
+            cookie_secure,
         }
     }
 }

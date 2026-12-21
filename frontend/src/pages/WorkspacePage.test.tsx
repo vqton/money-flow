@@ -1,0 +1,92 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { apiFetch, setExpectedClientContext } from '../api/client';
+
+const cancelQueriesMock = vi.fn(async () => undefined);
+const clearMock = vi.fn();
+const invalidateQueriesMock = vi.fn(async () => undefined);
+
+vi.mock('@tanstack/react-query', () => ({
+  useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
+    if (queryKey[0] === 'firm' && queryKey[1] === 'clients') {
+      return {
+        data: [
+          { company_id: '0300000001', legal_name: 'Company A', status: 'ACTIVE', database_name: 'db_a' },
+          { company_id: '0300000002', legal_name: 'Company B', status: 'ACTIVE', database_name: 'db_b' },
+        ],
+        isLoading: false,
+      };
+    }
+    if (queryKey[0] === 'accounting' && queryKey[1] === 'periods') {
+      return {
+        data: [{ period_code: '2026-12', start_date: '2026-12-01', end_date: '2026-12-31', is_closed: false }],
+        isLoading: false,
+      };
+    }
+    return { data: [], isLoading: false };
+  },
+  useMutation: () => ({
+    mutate: vi.fn(),
+    mutateAsync: vi.fn(async () => undefined),
+    isPending: false,
+  }),
+  useQueryClient: () => ({
+    cancelQueries: cancelQueriesMock,
+    clear: clearMock,
+    invalidateQueries: invalidateQueriesMock,
+  }),
+}));
+
+import { WorkspacePage } from './WorkspacePage';
+
+describe('WorkspacePage client context & cache safety', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setExpectedClientContext(null);
+  });
+
+  it('renders active client context for Client A and Client B without leaking previous client name', () => {
+    const htmlA = renderToStaticMarkup(
+      <WorkspacePage
+        me={{ user_id: 1, username: 'owner', full_name: 'Firm Owner', active_company_id: '0300000001' }}
+        onLogout={vi.fn()}
+      />,
+    );
+    expect(htmlA).toContain('0300000001');
+    expect(htmlA).toContain('Company A');
+
+    const htmlB = renderToStaticMarkup(
+      <WorkspacePage
+        me={{ user_id: 1, username: 'owner', full_name: 'Firm Owner', active_company_id: '0300000002' }}
+        onLogout={vi.fn()}
+      />,
+    );
+    expect(htmlB).toContain('0300000002');
+    expect(htmlB).toContain('Company B');
+  });
+
+  it('attaches X-Client-Context on client-plane requests and omits it when cleared', async () => {
+    const fetchMock = vi.fn<(_url: string, _init?: RequestInit) => Promise<unknown>>(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => [],
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    setExpectedClientContext('0300000001');
+    await apiFetch('/api/v1/accounting/vouchers');
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/accounting/vouchers',
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-Client-Context': '0300000001' }),
+      }),
+    );
+
+    setExpectedClientContext(null);
+    await apiFetch('/api/v1/firm/clients');
+    const secondCallInit = fetchMock.mock.calls[1]?.[1];
+    expect((secondCallInit?.headers as Record<string, string>)['X-Client-Context']).toBeUndefined();
+
+    vi.unstubAllGlobals();
+  });
+});

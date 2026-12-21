@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Card, Col, Row, Statistic, Typography, message } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { authApi, firmApi, setupApi, type AuthMe } from '../api/client';
+import { authApi, firmApi, setExpectedClientContext, setupApi, type AuthMe } from '../api/client';
 import { AppShell, type RouteKey } from '../components/AppShell';
 import type { AccountingPeriodOption } from '../components/PeriodSelector';
 import { FirmDashboardPage } from './firm/FirmDashboardPage';
@@ -117,6 +117,10 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
   }));
 
   useEffect(() => {
+    setExpectedClientContext(me.active_company_id);
+  }, [me.active_company_id]);
+
+  useEffect(() => {
     if (remotePeriods.length > 0 && !remotePeriods.some((p) => p.period_code === activePeriod)) {
       const openPeriod = remotePeriods.find((p) => !p.is_closed) ?? remotePeriods[0];
       setActivePeriod(openPeriod.period_code);
@@ -125,8 +129,13 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
 
   const switchMutation = useMutation({
     mutationFn: firmApi.switchClient,
-    onSuccess: async () => {
+    onSuccess: async (res) => {
+      await queryClient.cancelQueries();
       queryClient.clear();
+      setSelectedVoucher(undefined);
+      setSelectedClientId(null);
+      setActivePeriod('');
+      setExpectedClientContext(res.active_company_id);
       await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
       setRoute('ACC-DASH-001');
       void message.success('Đã chuyển khách hàng');
@@ -137,9 +146,14 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
   });
 
   const handleLogout = async () => {
-    await authApi.logout();
-    queryClient.clear();
-    onLogout();
+    try {
+      await authApi.logout();
+    } finally {
+      setExpectedClientContext(null);
+      await queryClient.cancelQueries();
+      queryClient.clear();
+      onLogout();
+    }
   };
 
   const activeClient = clients.find((c) => c.company_id === me.active_company_id);

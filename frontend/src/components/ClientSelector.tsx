@@ -18,6 +18,7 @@ export function ClientSelector({
   const queryClient = useQueryClient();
 
   const handleChange = async (companyId: string) => {
+    await queryClient.cancelQueries();
     queryClient.clear();
     await onSwitch(companyId);
   };

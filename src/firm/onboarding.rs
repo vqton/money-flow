@@ -143,7 +143,10 @@ pub async fn activate_client(
         .max_connections(5)
         .connect(&client_url)
         .await
-        .map_err(|e| ApiError::UnprocessableEntity(format!("client DB not ready: {e}")))?;
+        .map_err(|e| {
+            tracing::warn!(company_id = %mst, error = %e, "client DB not ready during activate");
+            ApiError::UnprocessableEntity("client DB not ready".to_string())
+        })?;
 
     sqlx::query(
         "INSERT INTO company_profile (company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency)

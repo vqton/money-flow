@@ -26,6 +26,15 @@ impl ActiveClient {
             ApiError::UnprocessableEntity("no active client selected".to_string())
         })?;
 
+        if let Some(expected) = user.expected_company_id.as_deref()
+            && expected != company_id
+        {
+            return Err(ApiError::Conflict(
+                "CLIENT_CONTEXT_MISMATCH: active client changed in another tab; please reload"
+                    .to_string(),
+            ));
+        }
+
         let row = sqlx::query_as::<_, (String, String)>(
             "SELECT status, database_name FROM client_companies WHERE company_id = $1",
         )
@@ -48,11 +57,6 @@ impl ActiveClient {
             return Ok(Self { company_id, pool });
         }
 
-        let mut guard = cache.write().await;
-        if let Some(pool) = guard.get(&db_name).cloned() {
-            return Ok(Self { company_id, pool });
-        }
-
         let base = cfg
             .control_database_url
             .rsplit_once('/')
@@ -60,14 +64,27 @@ impl ActiveClient {
             .ok_or_else(|| ApiError::Internal("invalid control_database_url".to_string()))?;
         let client_url = format!("{base}/{db_name}");
 
-        let pool = PgPoolOptions::new()
+        // Connect outside the global write lock so slow/unreachable tenant DBs do not stall other tenants.
+        let new_pool = PgPoolOptions::new()
             .max_connections(5)
             .connect(&client_url)
             .await
             .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-        guard.insert(db_name, pool.clone());
+        let mut guard = cache.write().await;
+        if let Some(existing) = guard.get(&db_name).cloned() {
+            drop(guard);
+            new_pool.close().await;
+            return Ok(Self {
+                company_id,
+                pool: existing,
+            });
+        }
+        guard.insert(db_name, new_pool.clone());
 
-        Ok(Self { company_id, pool })
+        Ok(Self {
+            company_id,
+            pool: new_pool,
+        })
     }
 }

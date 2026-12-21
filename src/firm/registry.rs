@@ -152,6 +152,7 @@ pub async fn list_clients(
 }
 
 /// Switches the active client company for the current provider session.
+/// Rejects `ONBOARDING`, `SUSPENDED`, or unknown clients.
 #[post("/api/v1/firm/clients/{company_id}/switch")]
 pub async fn switch_client(
     pool: web::Data<PgPool>,
@@ -159,7 +160,20 @@ pub async fn switch_client(
     path: web::Path<String>,
 ) -> Result<HttpResponse, ApiError> {
     let mst = normalize_mst(&path.into_inner())?;
-    let _db_name = resolve_client_db_name(pool.get_ref(), &mst).await?;
+    let status = sqlx::query_scalar::<_, String>(
+        "SELECT status FROM client_companies WHERE company_id = $1",
+    )
+    .bind(&mst)
+    .fetch_optional(pool.get_ref())
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?
+    .ok_or_else(|| ApiError::NotFound(format!("client {mst} not found")))?;
+
+    if status != "ACTIVE" {
+        return Err(ApiError::UnprocessableEntity(format!(
+            "client {mst} is not active (status: {status})"
+        )));
+    }
 
     let mut tx = pool
         .begin()

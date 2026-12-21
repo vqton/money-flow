@@ -13,12 +13,36 @@ export class ApiClientError extends Error {
   }
 }
 
+let expectedClientContext: string | null = null;
+
+export function setExpectedClientContext(companyId: string | null): void {
+  expectedClientContext = companyId;
+}
+
+function isClientPlanePath(path: string): boolean {
+  return (
+    path.startsWith('/api/v1/accounting/') ||
+    path.startsWith('/api/v1/treasury/') ||
+    path.startsWith('/api/v1/trading/') ||
+    path.startsWith('/api/v1/reports/') ||
+    path.startsWith('/api/v1/tax/') ||
+    path.startsWith('/api/v1/construction/') ||
+    path.startsWith('/api/v1/services/') ||
+    path.startsWith('/api/v1/documents')
+  );
+}
+
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const contextHeaders: Record<string, string> =
+    expectedClientContext && isClientPlanePath(path)
+      ? { 'X-Client-Context': expectedClientContext }
+      : {};
   const res = await fetch(path, {
     ...init,
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
+      ...contextHeaders,
       ...(init?.headers ?? {}),
     },
   });

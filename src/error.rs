@@ -23,6 +23,10 @@ pub enum ApiError {
     #[error("{0}")]
     Unauthorized(String),
 
+    /// Too many requests (rate limit exceeded).
+    #[error("{0}")]
+    TooManyRequests(String),
+
     /// Unexpected internal failure.
     #[error("internal server error")]
     Internal(String),
@@ -41,6 +45,7 @@ impl ResponseError for ApiError {
             Self::UnprocessableEntity(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Conflict(_) => StatusCode::CONFLICT,
             Self::Unauthorized(_) => StatusCode::UNAUTHORIZED,
+            Self::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -51,11 +56,37 @@ impl ResponseError for ApiError {
             Self::UnprocessableEntity(_) => "UNPROCESSABLE_ENTITY",
             Self::Conflict(_) => "CONFLICT",
             Self::Unauthorized(_) => "UNAUTHORIZED",
-            Self::Internal(_) => "INTERNAL_ERROR",
+            Self::TooManyRequests(_) => "TOO_MANY_REQUESTS",
+            Self::Internal(detail) => {
+                tracing::error!(error = %detail, "internal server error");
+                "INTERNAL_ERROR"
+            }
         };
         HttpResponse::build(self.status_code()).json(ErrorBody {
             code,
             message: self.to_string(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use actix_web::body::to_bytes;
+
+    #[actix_web::test]
+    async fn internal_error_does_not_leak_database_details() {
+        let err = ApiError::Internal(
+            "error connecting to postgres://dev:secret@127.0.0.1:5432/accounting_client_0300000001"
+                .to_string(),
+        );
+        let resp = err.error_response();
+        assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let body = to_bytes(resp.into_body()).await.unwrap();
+        let text = String::from_utf8(body.to_vec()).unwrap();
+        assert!(text.contains("INTERNAL_ERROR"));
+        assert!(text.contains("internal server error"));
+        assert!(!text.contains("postgres://"));
+        assert!(!text.contains("secret"));
     }
 }
