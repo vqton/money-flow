@@ -672,7 +672,20 @@ async fn wave_10_9_trading_gl_ar_ap_reconciliation_roundtrip() {
     assert_eq!(is_dto["gross_profit"], json!("360000.0000"));
     assert_eq!(is_dto["net_profit"], json!("360000.0000"));
 
-    // Scenario 7: Close period -> trading purchase, cost recalc, and AR receipt all blocked (422)
+    // Scenario 7: Run month-end periodic costing, then close period -> trading purchase, cost recalc, and AR receipt all blocked (422)
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/recalculate-cost")
+                .cookie(cookie.clone())
+                .set_json(json!({ "posting_date": "2026-12-31" }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
     assert_eq!(
         test::call_service(
             &app,
@@ -1425,7 +1438,20 @@ async fn wave_10_11_periodic_weighted_average_costing_and_reconciliation() {
         StatusCode::CREATED
     );
 
-    // Close 2026-01 and verify closed-period recalculation is rejected (Scenario H)
+    // Run periodic costing for 2026-01, then close 2026-01 and verify closed-period recalculation is rejected (Scenario H)
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/recalculate-cost")
+                .cookie(cookie.clone())
+                .set_json(json!({ "posting_date": "2026-01-31" }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
     assert_eq!(
         test::call_service(
             &app,

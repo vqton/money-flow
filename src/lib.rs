@@ -45,6 +45,7 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(accounting_core::foundation::seed_accounts)
         .service(accounting_core::foundation::list_periods)
         .service(accounting_core::foundation::create_period)
+        .service(accounting_core::period_closing::get_period_health_check)
         .service(accounting_core::foundation::close_period)
         .service(accounting_core::vouchers::post_voucher)
         .service(accounting_core::vouchers::void_voucher)

@@ -2,6 +2,7 @@
 
 pub mod context;
 pub mod foundation;
+pub mod period_closing;
 pub mod vouchers;
 
 use rust_decimal::Decimal;

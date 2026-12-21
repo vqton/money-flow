@@ -179,7 +179,7 @@ pub fn allocate_warehouse_values(
 }
 
 /// Computes a deterministic 128-bit FNV-1a hex digest of costing inputs for idempotency checks.
-fn compute_recalc_input_hash(period_code: &str, inputs: &[PeriodicCostInput]) -> String {
+pub(crate) fn compute_recalc_input_hash(period_code: &str, inputs: &[PeriodicCostInput]) -> String {
     let mut h1: u64 = 0xcbf29ce484222325;
     let mut h2: u64 = 0x84222325cbf29ce4;
     let mut feed = |bytes: &[u8]| {
@@ -295,134 +295,14 @@ pub async fn recalculate_period_cost(
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     // 3. Load all items and aggregate opening, period movements, return 632 variances, and prior adjustments.
-    let item_rows = sqlx::query_as::<
-        _,
-        (
-            i64,
-            String,
-            String,
-            Decimal,
-            Decimal,
-            Decimal,
-            Decimal,
-            Decimal,
-            Decimal,
-            Decimal,
-            Decimal,
-            Decimal,
-            Decimal,
-        ),
-    >(
-        "WITH valid_movements AS (
-             SELECT m.item_id, m.movement_type, m.movement_date, m.qty, m.total_cost, m.voucher_id
-             FROM inventory_movements m
-             LEFT JOIN vouchers v
-               ON v.id = m.voucher_id AND v.company_id = m.company_id
-             WHERE m.company_id = $1
-               AND (m.voucher_id IS NULL OR v.status IN ('POSTED', 'REVERSED'))
-         ),
-         return_632_var AS (
-             SELECT m.item_id,
-                    COALESCE(SUM(CASE WHEN m.movement_date < $2 THEN (l.debit - l.credit) ELSE 0 END), 0) AS prior_var,
-                    COALESCE(SUM(CASE WHEN m.movement_date BETWEEN $2 AND $3 THEN (l.debit - l.credit) ELSE 0 END), 0) AS period_var
-             FROM valid_movements m
-             JOIN voucher_lines l
-               ON l.company_id = $1 AND l.voucher_id = m.voucher_id AND l.account_code = '632'
-             WHERE m.movement_type = 'RETURN_OUT' AND m.voucher_id IS NOT NULL
-             GROUP BY m.item_id
-         ),
-         prior_period_adj AS (
-             SELECT ri.item_id, COALESCE(SUM(ri.delta_cogs), 0) AS adj_delta
-             FROM inventory_cost_recalculation_items ri
-             JOIN accounting_periods ap
-               ON ap.company_id = ri.company_id AND ap.period_code = ri.period_code
-             WHERE ri.company_id = $1
-               AND ap.end_date < $2
-             GROUP BY ri.item_id
-         ),
-         current_period_adj AS (
-             SELECT ri.item_id, COALESCE(SUM(ri.delta_cogs), 0) AS adj_delta
-             FROM inventory_cost_recalculation_items ri
-             WHERE ri.company_id = $1
-               AND ri.period_code = $4
-             GROUP BY ri.item_id
-         )
-         SELECT i.id,
-                i.sku,
-                i.gl_inventory_account,
-                COALESCE(SUM(CASE WHEN vm.movement_date < $2 THEN
-                    CASE
-                        WHEN vm.movement_type IN ('RECEIPT', 'TRANSFER_IN') THEN vm.qty
-                        WHEN vm.movement_type IN ('ISSUE', 'RETURN_OUT', 'TRANSFER_OUT') THEN -vm.qty
-                        ELSE 0
-                    END
-                ELSE 0 END), 0) AS opening_qty,
-                COALESCE(SUM(CASE WHEN vm.movement_date < $2 THEN
-                    CASE
-                        WHEN vm.movement_type = 'RECEIPT' THEN vm.total_cost
-                        WHEN vm.movement_type IN ('ISSUE', 'RETURN_OUT') THEN -vm.total_cost
-                        ELSE 0
-                    END
-                ELSE 0 END), 0) - COALESCE(MAX(ppa.adj_delta), 0) - COALESCE(MAX(rv.prior_var), 0) AS opening_value,
-                COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'RECEIPT' THEN vm.qty ELSE 0 END), 0) AS receipt_qty,
-                COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'RECEIPT' THEN vm.total_cost ELSE 0 END), 0) AS receipt_value,
-                COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'RETURN_OUT' THEN vm.qty ELSE 0 END), 0) AS return_qty,
-                COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'RETURN_OUT' THEN vm.total_cost ELSE 0 END), 0) AS return_value,
-                COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'ISSUE' THEN vm.qty ELSE 0 END), 0) AS issue_qty,
-                COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'ISSUE' THEN vm.total_cost ELSE 0 END), 0) AS provisional_issue_value,
-                COALESCE(MAX(rv.period_var), 0) AS return_variance_632,
-                COALESCE(MAX(cpa.adj_delta), 0) AS prior_adjustment_delta
-         FROM items i
-         LEFT JOIN valid_movements vm ON vm.item_id = i.id
-         LEFT JOIN return_632_var rv ON rv.item_id = i.id
-         LEFT JOIN prior_period_adj ppa ON ppa.item_id = i.id
-         LEFT JOIN current_period_adj cpa ON cpa.item_id = i.id
-         WHERE i.company_id = $1
-         GROUP BY i.id, i.sku, i.gl_inventory_account
-         ORDER BY i.sku",
+    let inputs = load_periodic_cost_inputs(
+        &mut tx,
+        &client.company_id,
+        start_date,
+        end_date,
+        &period_code,
     )
-    .bind(&client.company_id)
-    .bind(start_date)
-    .bind(end_date)
-    .bind(&period_code)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    let inputs: Vec<PeriodicCostInput> = item_rows
-        .into_iter()
-        .map(
-            |(
-                item_id,
-                sku,
-                gl_inventory_account,
-                opening_qty,
-                opening_value,
-                receipt_qty,
-                receipt_value,
-                return_qty,
-                return_value,
-                issue_qty,
-                provisional_issue_value,
-                return_variance_632,
-                prior_adjustment_delta,
-            )| PeriodicCostInput {
-                item_id,
-                sku,
-                gl_inventory_account,
-                opening_qty,
-                opening_value,
-                receipt_qty,
-                receipt_value,
-                return_qty,
-                return_value,
-                issue_qty,
-                provisional_issue_value,
-                return_variance_632,
-                prior_adjustment_delta,
-            },
-        )
-        .collect();
+    .await?;
 
     let input_hash = compute_recalc_input_hash(&period_code, &inputs);
 
@@ -652,6 +532,144 @@ pub async fn recalculate_period_cost(
         false,
         &results,
     )))
+}
+
+/// Loads per-item periodic costing inputs for `[start_date, end_date]` without mutating state.
+pub(crate) async fn load_periodic_cost_inputs(
+    conn: &mut sqlx::PgConnection,
+    company_id: &str,
+    start_date: NaiveDate,
+    end_date: NaiveDate,
+    period_code: &str,
+) -> Result<Vec<PeriodicCostInput>, ApiError> {
+    let item_rows = sqlx::query_as::<
+        _,
+        (
+            i64,
+            String,
+            String,
+            Decimal,
+            Decimal,
+            Decimal,
+            Decimal,
+            Decimal,
+            Decimal,
+            Decimal,
+            Decimal,
+            Decimal,
+            Decimal,
+        ),
+    >(
+        "WITH valid_movements AS (
+             SELECT m.item_id, m.movement_type, m.movement_date, m.qty, m.total_cost, m.voucher_id
+             FROM inventory_movements m
+             LEFT JOIN vouchers v
+               ON v.id = m.voucher_id AND v.company_id = m.company_id
+             WHERE m.company_id = $1
+               AND (m.voucher_id IS NULL OR v.status IN ('POSTED', 'REVERSED'))
+         ),
+         return_632_var AS (
+             SELECT m.item_id,
+                    COALESCE(SUM(CASE WHEN m.movement_date < $2 THEN (l.debit - l.credit) ELSE 0 END), 0) AS prior_var,
+                    COALESCE(SUM(CASE WHEN m.movement_date BETWEEN $2 AND $3 THEN (l.debit - l.credit) ELSE 0 END), 0) AS period_var
+             FROM valid_movements m
+             JOIN voucher_lines l
+               ON l.company_id = $1 AND l.voucher_id = m.voucher_id AND l.account_code = '632'
+             WHERE m.movement_type = 'RETURN_OUT' AND m.voucher_id IS NOT NULL
+             GROUP BY m.item_id
+         ),
+         prior_period_adj AS (
+             SELECT ri.item_id, COALESCE(SUM(ri.delta_cogs), 0) AS adj_delta
+             FROM inventory_cost_recalculation_items ri
+             JOIN accounting_periods ap
+               ON ap.company_id = ri.company_id AND ap.period_code = ri.period_code
+             WHERE ri.company_id = $1
+               AND ap.end_date < $2
+             GROUP BY ri.item_id
+         ),
+         current_period_adj AS (
+             SELECT ri.item_id, COALESCE(SUM(ri.delta_cogs), 0) AS adj_delta
+             FROM inventory_cost_recalculation_items ri
+             WHERE ri.company_id = $1
+               AND ri.period_code = $4
+             GROUP BY ri.item_id
+         )
+         SELECT i.id,
+                i.sku,
+                i.gl_inventory_account,
+                COALESCE(SUM(CASE WHEN vm.movement_date < $2 THEN
+                    CASE
+                        WHEN vm.movement_type IN ('RECEIPT', 'TRANSFER_IN') THEN vm.qty
+                        WHEN vm.movement_type IN ('ISSUE', 'RETURN_OUT', 'TRANSFER_OUT') THEN -vm.qty
+                        ELSE 0
+                    END
+                ELSE 0 END), 0) AS opening_qty,
+                COALESCE(SUM(CASE WHEN vm.movement_date < $2 THEN
+                    CASE
+                        WHEN vm.movement_type = 'RECEIPT' THEN vm.total_cost
+                        WHEN vm.movement_type IN ('ISSUE', 'RETURN_OUT') THEN -vm.total_cost
+                        ELSE 0
+                    END
+                ELSE 0 END), 0) - COALESCE(MAX(ppa.adj_delta), 0) - COALESCE(MAX(rv.prior_var), 0) AS opening_value,
+                COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'RECEIPT' THEN vm.qty ELSE 0 END), 0) AS receipt_qty,
+                COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'RECEIPT' THEN vm.total_cost ELSE 0 END), 0) AS receipt_value,
+                COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'RETURN_OUT' THEN vm.qty ELSE 0 END), 0) AS return_qty,
+                COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'RETURN_OUT' THEN vm.total_cost ELSE 0 END), 0) AS return_value,
+                COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'ISSUE' THEN vm.qty ELSE 0 END), 0) AS issue_qty,
+                COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'ISSUE' THEN vm.total_cost ELSE 0 END), 0) AS provisional_issue_value,
+                COALESCE(MAX(rv.period_var), 0) AS return_variance_632,
+                COALESCE(MAX(cpa.adj_delta), 0) AS prior_adjustment_delta
+         FROM items i
+         LEFT JOIN valid_movements vm ON vm.item_id = i.id
+         LEFT JOIN return_632_var rv ON rv.item_id = i.id
+         LEFT JOIN prior_period_adj ppa ON ppa.item_id = i.id
+         LEFT JOIN current_period_adj cpa ON cpa.item_id = i.id
+         WHERE i.company_id = $1
+         GROUP BY i.id, i.sku, i.gl_inventory_account
+         ORDER BY i.sku",
+    )
+    .bind(company_id)
+    .bind(start_date)
+    .bind(end_date)
+    .bind(period_code)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    Ok(item_rows
+        .into_iter()
+        .map(
+            |(
+                item_id,
+                sku,
+                gl_inventory_account,
+                opening_qty,
+                opening_value,
+                receipt_qty,
+                receipt_value,
+                return_qty,
+                return_value,
+                issue_qty,
+                provisional_issue_value,
+                return_variance_632,
+                prior_adjustment_delta,
+            )| PeriodicCostInput {
+                item_id,
+                sku,
+                gl_inventory_account,
+                opening_qty,
+                opening_value,
+                receipt_qty,
+                receipt_value,
+                return_qty,
+                return_value,
+                issue_qty,
+                provisional_issue_value,
+                return_variance_632,
+                prior_adjustment_delta,
+            },
+        )
+        .collect())
 }
 
 fn build_recalc_response(

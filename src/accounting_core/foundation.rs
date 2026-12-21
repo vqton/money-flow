@@ -1,11 +1,13 @@
 //! Accounting Foundation: company profile, Chart of Accounts, and accounting periods.
 
 use crate::{
-    accounting_core::context::ActiveClient, config::AppConfig, error::ApiError,
+    accounting_core::{context::ActiveClient, period_closing::evaluate_period_health_check},
+    config::AppConfig,
+    error::ApiError,
     firm::auth::AuthenticatedUser,
 };
 use actix_web::{HttpResponse, get, post, web};
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
@@ -248,6 +250,10 @@ pub struct PeriodDto {
     pub end_date: NaiveDate,
     /// Whether the period is closed.
     pub is_closed: bool,
+    /// Timestamp when the period was closed, if closed.
+    pub closed_at: Option<DateTime<Utc>>,
+    /// Actor user ID who closed the period, if closed.
+    pub closed_by: Option<i64>,
 }
 
 /// Lists all accounting periods for the active client.
@@ -258,8 +264,18 @@ pub async fn list_periods(
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-    let rows = sqlx::query_as::<_, (String, NaiveDate, NaiveDate, bool)>(
-        "SELECT period_code, start_date, end_date, is_closed
+    let rows = sqlx::query_as::<
+        _,
+        (
+            String,
+            NaiveDate,
+            NaiveDate,
+            bool,
+            Option<DateTime<Utc>>,
+            Option<i64>,
+        ),
+    >(
+        "SELECT period_code, start_date, end_date, is_closed, closed_at, closed_by
          FROM accounting_periods WHERE company_id = $1 ORDER BY start_date",
     )
     .bind(&client.company_id)
@@ -269,12 +285,16 @@ pub async fn list_periods(
 
     let periods: Vec<PeriodDto> = rows
         .into_iter()
-        .map(|(period_code, start_date, end_date, is_closed)| PeriodDto {
-            period_code,
-            start_date,
-            end_date,
-            is_closed,
-        })
+        .map(
+            |(period_code, start_date, end_date, is_closed, closed_at, closed_by)| PeriodDto {
+                period_code,
+                start_date,
+                end_date,
+                is_closed,
+                closed_at,
+                closed_by,
+            },
+        )
         .collect();
 
     Ok(HttpResponse::Ok().json(periods))
@@ -330,6 +350,8 @@ pub async fn create_period(
         start_date: body.start_date,
         end_date: body.end_date,
         is_closed: false,
+        closed_at: None,
+        closed_by: None,
     }))
 }
 
@@ -360,7 +382,8 @@ pub async fn ensure_open_period(
     Ok(period_code)
 }
 
-/// Closes an accounting period (`is_closed = TRUE`) atomically with row lock and audit log.
+/// Closes an accounting period (`is_closed = TRUE`) atomically after revalidating
+/// the pre-closing health check inside the locked transaction, preserving snapshot and audit log.
 #[post("/api/v1/accounting/periods/{period_code}/close")]
 pub async fn close_period(
     control_pool: web::Data<PgPool>,
@@ -394,22 +417,48 @@ pub async fn close_period(
         ));
     }
 
-    sqlx::query(
-        "UPDATE accounting_periods SET is_closed = TRUE WHERE company_id = $1 AND period_code = $2",
+    let health_check =
+        evaluate_period_health_check(&mut tx, &client.company_id, &period_code).await?;
+    if health_check.blocking_count > 0 {
+        let blockers: Vec<&str> = health_check
+            .checks
+            .iter()
+            .filter(|c| {
+                c.status == crate::accounting_core::period_closing::HealthCheckStatus::Blocked
+            })
+            .map(|c| c.code.as_str())
+            .collect();
+        return Err(ApiError::UnprocessableEntity(format!(
+            "PERIOD_CLOSE_BLOCKED: {}",
+            blockers.join(", ")
+        )));
+    }
+
+    let snapshot =
+        serde_json::to_value(&health_check).map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let closed_at = sqlx::query_scalar::<_, DateTime<Utc>>(
+        "UPDATE accounting_periods
+         SET is_closed = TRUE, closed_at = NOW(), closed_by = $3, closing_snapshot = $4
+         WHERE company_id = $1 AND period_code = $2
+         RETURNING closed_at",
     )
     .bind(&client.company_id)
     .bind(&period_code)
-    .execute(&mut *tx)
+    .bind(user.user_id)
+    .bind(&snapshot)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     sqlx::query(
-        "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id)
-         VALUES ($1, $2, 'CLOSE_PERIOD', 'accounting_period', $3)",
+        "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id, details)
+         VALUES ($1, $2, 'CLOSE_PERIOD', 'accounting_period', $3, $4)",
     )
     .bind(&client.company_id)
     .bind(user.user_id)
     .bind(&period_code)
+    .bind(&snapshot)
     .execute(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -420,7 +469,10 @@ pub async fn close_period(
 
     Ok(HttpResponse::Ok().json(serde_json::json!({
         "period_code": period_code,
-        "is_closed": true
+        "is_closed": true,
+        "closed_at": closed_at,
+        "closed_by": user.user_id,
+        "health_check": health_check
     })))
 }
 
