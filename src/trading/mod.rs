@@ -1,4 +1,7 @@
-//! Trading Operations: warehouses, items, moving weighted-average costing, and inventory-to-GL reconciliation.
+//! Trading Operations: warehouses, items, periodic weighted-average costing, and inventory-to-GL reconciliation.
+
+pub mod periodic_costing;
+pub use periodic_costing::*;
 
 use crate::{
     accounting_core::{
@@ -835,6 +838,8 @@ pub async fn post_purchase_return(
         })));
     }
 
+    ensure_open_period(&mut tx, &client.company_id, body.posting_date).await?;
+
     let mut linked_orig_movement_id: Option<i64> = None;
     if body.original_movement_id.is_some() || body.original_voucher_id.is_some() {
         // Lock the original RECEIPT movement row FOR UPDATE to serialize concurrent returns.
@@ -1202,6 +1207,8 @@ pub async fn post_trading_sale(
             "replayed": true
         })));
     }
+
+    ensure_open_period(&mut tx, &client.company_id, body.posting_date).await?;
 
     let cust_exists = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM customers WHERE company_id = $1 AND id = $2",
@@ -1864,72 +1871,6 @@ pub async fn list_trading_sales(
         .collect();
 
     Ok(HttpResponse::Ok().json(result))
-}
-
-/// Request payload for company-wide periodic weighted-average cost calculation (D-01.1..D-01.4).
-#[derive(Debug, Deserialize)]
-pub struct RecalculateCostRequest {
-    /// A date within the open accounting period to recalculate.
-    pub posting_date: NaiveDate,
-}
-
-/// Computes company-wide per-item weighted-average unit cost for an open period (blocked in closed periods).
-#[post("/api/v1/trading/recalculate-cost")]
-pub async fn recalculate_period_cost(
-    control_pool: web::Data<PgPool>,
-    cfg: web::Data<AppConfig>,
-    user: AuthenticatedUser,
-    body: web::Json<RecalculateCostRequest>,
-) -> Result<HttpResponse, ApiError> {
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-    let mut tx = client
-        .pool
-        .begin()
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    let period_code = ensure_open_period(&mut tx, &client.company_id, body.posting_date).await?;
-
-    let rows = sqlx::query_as::<_, (i64, String, Decimal, Decimal)>(
-        "SELECT i.id, i.sku, COALESCE(SUM(b.qty_on_hand), 0), COALESCE(SUM(b.total_value), 0)
-         FROM items i
-         LEFT JOIN inventory_balances b
-           ON b.company_id = i.company_id AND b.item_id = i.id
-         WHERE i.company_id = $1
-         GROUP BY i.id, i.sku
-         ORDER BY i.sku",
-    )
-    .bind(&client.company_id)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    tx.commit()
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    let items: Vec<serde_json::Value> = rows
-        .into_iter()
-        .map(|(item_id, sku, total_qty, total_value)| {
-            let avg_unit_cost = if total_qty > Decimal::ZERO {
-                (total_value / total_qty).round_dp(4)
-            } else {
-                Decimal::ZERO
-            };
-            serde_json::json!({
-                "item_id": item_id,
-                "sku": sku,
-                "total_qty": total_qty,
-                "total_value": total_value,
-                "avg_unit_cost": avg_unit_cost
-            })
-        })
-        .collect();
-
-    Ok(HttpResponse::Ok().json(serde_json::json!({
-        "period_code": period_code,
-        "items": items
-    })))
 }
 
 #[cfg(test)]

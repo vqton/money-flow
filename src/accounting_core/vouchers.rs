@@ -207,6 +207,33 @@ pub async fn post_voucher_in_tx(
     idempotency_key: &str,
     lines: &[VoucherLineInput],
 ) -> Result<(VoucherDto, bool), ApiError> {
+    post_voucher_with_correction_in_tx(
+        pool,
+        tx,
+        company_id,
+        user_id,
+        posting_date,
+        description,
+        idempotency_key,
+        lines,
+        None,
+    )
+    .await
+}
+
+/// Shared transactional journal posting helper with optional `correction_type` (`FULL_REVERSAL` or `ADJUSTMENT`).
+#[allow(clippy::too_many_arguments)]
+pub async fn post_voucher_with_correction_in_tx(
+    pool: &PgPool,
+    tx: &mut sqlx::PgConnection,
+    company_id: &str,
+    user_id: i64,
+    posting_date: NaiveDate,
+    description: &str,
+    idempotency_key: &str,
+    lines: &[VoucherLineInput],
+    correction_type: Option<&str>,
+) -> Result<(VoucherDto, bool), ApiError> {
     let key = idempotency_key.trim();
     if key.is_empty() {
         return Err(ApiError::UnprocessableEntity(
@@ -254,8 +281,8 @@ pub async fn post_voucher_in_tx(
     let voucher_number = format_voucher_number(posting_date, (count + 1) as u64);
 
     let voucher_id = match sqlx::query_scalar::<_, i64>(
-        "INSERT INTO vouchers (company_id, voucher_number, posting_date, period_code, description, status, idempotency_key, created_by)
-         VALUES ($1, $2, $3, $4, $5, 'POSTED', $6, $7)
+        "INSERT INTO vouchers (company_id, voucher_number, posting_date, period_code, description, status, idempotency_key, created_by, correction_type)
+         VALUES ($1, $2, $3, $4, $5, 'POSTED', $6, $7, $8)
          RETURNING id",
     )
     .bind(company_id)
@@ -265,6 +292,7 @@ pub async fn post_voucher_in_tx(
     .bind(description.trim())
     .bind(key)
     .bind(user_id)
+    .bind(correction_type)
     .fetch_one(&mut *tx)
     .await
     {
