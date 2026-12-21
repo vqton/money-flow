@@ -82,18 +82,16 @@ async fn reporting_endpoints_reconcile_ar_ap_vat_and_statements() {
         .connect("postgres://dev:123456@127.0.0.1:5432/postgres")
         .await
         .expect("connect admin db");
-    let exists: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname = $1)")
-            .bind(&db_name)
-            .fetch_one(&admin_pool)
-            .await
-            .expect("check client db");
-    if !exists {
-        sqlx::query(&format!(r#"CREATE DATABASE "{db_name}" ENCODING 'UTF8'"#))
-            .execute(&admin_pool)
-            .await
-            .expect("create client db");
-    }
+    sqlx::query(&format!(
+        r#"DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)"#
+    ))
+    .execute(&admin_pool)
+    .await
+    .expect("drop synthetic client db");
+    sqlx::query(&format!(r#"CREATE DATABASE "{db_name}" ENCODING 'UTF8'"#))
+        .execute(&admin_pool)
+        .await
+        .expect("create synthetic client db");
 
     let client_url = format!("postgres://dev:123456@127.0.0.1:5432/{db_name}");
     let client_pool = PgPoolOptions::new()
@@ -105,28 +103,6 @@ async fn reporting_endpoints_reconcile_ar_ap_vat_and_statements() {
         .run(&client_pool)
         .await
         .expect("run client migrations");
-
-    // Clean synthetic markers for idempotent repeated runs
-    sqlx::query("DELETE FROM ar_ap_ledger WHERE company_id = $1")
-        .bind(mst)
-        .execute(&client_pool)
-        .await
-        .expect("clean ar_ap_ledger");
-    sqlx::query("DELETE FROM voucher_lines WHERE company_id = $1")
-        .bind(mst)
-        .execute(&client_pool)
-        .await
-        .expect("clean voucher_lines");
-    sqlx::query("DELETE FROM vouchers WHERE company_id = $1")
-        .bind(mst)
-        .execute(&client_pool)
-        .await
-        .expect("clean vouchers");
-    sqlx::query("DELETE FROM customers WHERE company_id = $1")
-        .bind(mst)
-        .execute(&client_pool)
-        .await
-        .expect("clean customers");
 
     let cust_id: i64 = sqlx::query_scalar(
         "INSERT INTO customers (company_id, code, name, tax_code)

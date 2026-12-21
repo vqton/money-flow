@@ -1,7 +1,9 @@
 //! Industry Operational Modules: Construction (projects, WIP costs) and Services (contracts).
 
 use crate::{
-    accounting_core::context::ActiveClient, config::AppConfig, error::ApiError,
+    accounting_core::{context::ActiveClient, foundation::ensure_open_period},
+    config::AppConfig,
+    error::ApiError,
     firm::auth::AuthenticatedUser,
 };
 use actix_web::{HttpResponse, get, post, web};
@@ -152,12 +154,20 @@ pub async fn record_project_cost(
     }
 
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let mut tx = client
+        .pool
+        .begin()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    ensure_open_period(&mut tx, &client.company_id, body.cost_date).await?;
+
     let exists = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM construction_projects WHERE company_id = $1 AND id = $2",
     )
     .bind(&client.company_id)
     .bind(project_id)
-    .fetch_one(&client.pool)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
     if exists == 0 {
@@ -175,9 +185,13 @@ pub async fn record_project_cost(
     .bind(cost_type)
     .bind(body.amount)
     .bind(body.cost_date)
-    .fetch_one(&client.pool)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    tx.commit()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     Ok(HttpResponse::Created().json(serde_json::json!({
         "id": id,

@@ -321,7 +321,34 @@ pub async fn create_period(
     }))
 }
 
-/// Closes an accounting period (`is_closed = TRUE`).
+/// Locks the accounting period covering `posting_date` and ensures it exists and is OPEN.
+/// Returns `422 PERIOD_CLOSED` if closed, or `422` if no period covers `posting_date`.
+pub async fn ensure_open_period(
+    conn: &mut sqlx::PgConnection,
+    company_id: &str,
+    posting_date: NaiveDate,
+) -> Result<String, ApiError> {
+    let period_row = sqlx::query_as::<_, (String, bool)>(
+        "SELECT period_code, is_closed FROM accounting_periods
+         WHERE company_id = $1 AND $2 BETWEEN start_date AND end_date
+         LIMIT 1 FOR UPDATE",
+    )
+    .bind(company_id)
+    .bind(posting_date)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let (period_code, is_closed) = period_row.ok_or_else(|| {
+        ApiError::UnprocessableEntity("no accounting period covers posting_date".to_string())
+    })?;
+    if is_closed {
+        return Err(ApiError::UnprocessableEntity("PERIOD_CLOSED".to_string()));
+    }
+    Ok(period_code)
+}
+
+/// Closes an accounting period (`is_closed = TRUE`) atomically with row lock and audit log.
 #[post("/api/v1/accounting/periods/{period_code}/close")]
 pub async fn close_period(
     control_pool: web::Data<PgPool>,
@@ -332,20 +359,52 @@ pub async fn close_period(
     let period_code = path.into_inner();
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
 
-    let result = sqlx::query(
+    let mut tx = client
+        .pool
+        .begin()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let is_closed = sqlx::query_scalar::<_, bool>(
+        "SELECT is_closed FROM accounting_periods
+         WHERE company_id = $1 AND period_code = $2 FOR UPDATE",
+    )
+    .bind(&client.company_id)
+    .bind(&period_code)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?
+    .ok_or_else(|| ApiError::NotFound(format!("period {period_code} not found")))?;
+
+    if is_closed {
+        return Err(ApiError::UnprocessableEntity(
+            "PERIOD_ALREADY_CLOSED".to_string(),
+        ));
+    }
+
+    sqlx::query(
         "UPDATE accounting_periods SET is_closed = TRUE WHERE company_id = $1 AND period_code = $2",
     )
     .bind(&client.company_id)
     .bind(&period_code)
-    .execute(&client.pool)
+    .execute(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    if result.rows_affected() == 0 {
-        return Err(ApiError::NotFound(format!(
-            "period {period_code} not found"
-        )));
-    }
+    sqlx::query(
+        "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id)
+         VALUES ($1, $2, 'CLOSE_PERIOD', 'accounting_period', $3)",
+    )
+    .bind(&client.company_id)
+    .bind(user.user_id)
+    .bind(&period_code)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    tx.commit()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     Ok(HttpResponse::Ok().json(serde_json::json!({
         "period_code": period_code,

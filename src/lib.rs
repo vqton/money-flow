@@ -48,6 +48,7 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(accounting_core::foundation::close_period)
         .service(accounting_core::vouchers::post_voucher)
         .service(accounting_core::vouchers::void_voucher)
+        .service(accounting_core::vouchers::adjust_voucher)
         .service(accounting_core::vouchers::list_vouchers)
         .service(accounting_core::vouchers::trial_balance)
         .service(treasury::create_customer)

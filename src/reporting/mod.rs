@@ -108,7 +108,7 @@ pub async fn vat_summary(
         "SELECT COALESCE(SUM(l.credit - l.debit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.period_code = $2 AND l.account_code LIKE '3331%'",
+         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2 AND l.account_code LIKE '3331%'",
     )
     .bind(&client.company_id)
     .bind(&query.period_code)
@@ -120,7 +120,7 @@ pub async fn vat_summary(
         "SELECT COALESCE(SUM(l.debit - l.credit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.period_code = $2 AND l.account_code LIKE '1331%'",
+         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2 AND l.account_code LIKE '1331%'",
     )
     .bind(&client.company_id)
     .bind(&query.period_code)
@@ -150,7 +150,7 @@ pub async fn income_statement(
         "SELECT COALESCE(SUM(l.credit - l.debit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.period_code = $2 AND l.account_code LIKE '511%'",
+         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2 AND l.account_code LIKE '511%'",
     )
     .bind(&client.company_id)
     .bind(&query.period_code)
@@ -162,7 +162,7 @@ pub async fn income_statement(
         "SELECT COALESCE(SUM(l.debit - l.credit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.period_code = $2 AND l.account_code LIKE '632%'",
+         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2 AND l.account_code LIKE '632%'",
     )
     .bind(&client.company_id)
     .bind(&query.period_code)
@@ -174,7 +174,7 @@ pub async fn income_statement(
         "SELECT COALESCE(SUM(l.debit - l.credit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.period_code = $2
+         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2
            AND (l.account_code LIKE '641%' OR l.account_code LIKE '642%')",
     )
     .bind(&client.company_id)
@@ -209,7 +209,7 @@ pub async fn balance_sheet(
         "SELECT COALESCE(SUM(l.debit - l.credit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.posting_date <= $2
+         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.posting_date <= $2
            AND (l.account_code LIKE '1%' OR l.account_code LIKE '2%')",
     )
     .bind(&client.company_id)
@@ -222,7 +222,7 @@ pub async fn balance_sheet(
         "SELECT COALESCE(SUM(l.credit - l.debit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.posting_date <= $2
+         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.posting_date <= $2
            AND l.account_code LIKE '3%'",
     )
     .bind(&client.company_id)
@@ -235,7 +235,7 @@ pub async fn balance_sheet(
         "SELECT COALESCE(SUM(l.credit - l.debit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.posting_date <= $2
+         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.posting_date <= $2
            AND l.account_code LIKE '4%'",
     )
     .bind(&client.company_id)

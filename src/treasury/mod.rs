@@ -417,7 +417,7 @@ pub async fn ar_ap_summary(
         "SELECT COALESCE(SUM(l.debit - l.credit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status = 'POSTED' AND l.account_code LIKE '131%'",
+         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND l.account_code LIKE '131%'",
     )
     .bind(&client.company_id)
     .fetch_one(&client.pool)
@@ -428,7 +428,7 @@ pub async fn ar_ap_summary(
         "SELECT COALESCE(SUM(l.credit - l.debit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status = 'POSTED' AND l.account_code LIKE '331%'",
+         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND l.account_code LIKE '331%'",
     )
     .bind(&client.company_id)
     .fetch_one(&client.pool)

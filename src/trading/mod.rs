@@ -1,7 +1,9 @@
 //! Trading Operations: warehouses, items, moving weighted-average costing, and inventory-to-GL reconciliation.
 
 use crate::{
-    accounting_core::context::ActiveClient, config::AppConfig, error::ApiError,
+    accounting_core::{context::ActiveClient, foundation::ensure_open_period},
+    config::AppConfig,
+    error::ApiError,
     firm::auth::AuthenticatedUser,
 };
 use actix_web::{HttpResponse, get, post, web};
@@ -273,6 +275,8 @@ pub async fn post_goods_receipt(
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
+    ensure_open_period(&mut tx, &client.company_id, body.movement_date).await?;
+
     let wh_exists = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM warehouses WHERE company_id = $1 AND id = $2",
     )
@@ -303,32 +307,20 @@ pub async fn post_goods_receipt(
         )));
     }
 
-    let existing = sqlx::query_as::<_, (Decimal, Decimal)>(
-        "SELECT qty_on_hand, total_value FROM inventory_balances
-         WHERE company_id = $1 AND warehouse_id = $2 AND item_id = $3 FOR UPDATE",
-    )
-    .bind(&client.company_id)
-    .bind(body.warehouse_id)
-    .bind(body.item_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    let (existing_qty, existing_val) = existing.unwrap_or((Decimal::ZERO, Decimal::ZERO));
-    let new_qty = existing_qty + body.qty;
-    let new_val = existing_val + receipt_value;
-
-    sqlx::query(
+    let (new_qty, new_val) = sqlx::query_as::<_, (Decimal, Decimal)>(
         "INSERT INTO inventory_balances (company_id, warehouse_id, item_id, qty_on_hand, total_value)
          VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (company_id, warehouse_id, item_id) DO UPDATE SET qty_on_hand = EXCLUDED.qty_on_hand, total_value = EXCLUDED.total_value",
+         ON CONFLICT (company_id, warehouse_id, item_id) DO UPDATE
+         SET qty_on_hand = inventory_balances.qty_on_hand + EXCLUDED.qty_on_hand,
+             total_value = inventory_balances.total_value + EXCLUDED.total_value
+         RETURNING qty_on_hand, total_value",
     )
     .bind(&client.company_id)
     .bind(body.warehouse_id)
     .bind(body.item_id)
-    .bind(new_qty)
-    .bind(new_val)
-    .execute(&mut *tx)
+    .bind(body.qty)
+    .bind(receipt_value)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
@@ -384,6 +376,8 @@ pub async fn post_goods_issue(
         .begin()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    ensure_open_period(&mut tx, &client.company_id, body.movement_date).await?;
 
     let wh_exists = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM warehouses WHERE company_id = $1 AND id = $2",

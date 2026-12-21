@@ -98,18 +98,16 @@ async fn wave_10_6_canonical_contracts_roundtrip() {
         .connect("postgres://dev:123456@127.0.0.1:5432/postgres")
         .await
         .expect("connect admin db");
-    let exists: Option<i32> = sqlx::query_scalar("SELECT 1 FROM pg_database WHERE datname = $1")
-        .bind(&db_name)
-        .fetch_optional(&admin_pool)
+    let drop_stmt = format!("DROP DATABASE IF EXISTS \"{db_name}\" WITH (FORCE)");
+    sqlx::query(&drop_stmt)
+        .execute(&admin_pool)
         .await
-        .expect("check db");
-    if exists.is_none() {
-        let stmt = format!("CREATE DATABASE \"{db_name}\"");
-        sqlx::query(&stmt)
-            .execute(&admin_pool)
-            .await
-            .expect("create db");
-    }
+        .expect("drop db");
+    let stmt = format!("CREATE DATABASE \"{db_name}\" ENCODING 'UTF8'");
+    sqlx::query(&stmt)
+        .execute(&admin_pool)
+        .await
+        .expect("create db");
 
     let client_url = format!("postgres://dev:123456@127.0.0.1:5432/{db_name}");
     let client_pool = PgPoolOptions::new()
@@ -121,26 +119,6 @@ async fn wave_10_6_canonical_contracts_roundtrip() {
         .run(&client_pool)
         .await
         .expect("run client migrations");
-
-    // Clean synthetic rows before running
-    for tbl in [
-        "voucher_lines",
-        "vouchers",
-        "accounting_periods",
-        "items",
-        "warehouses",
-        "customers",
-        "suppliers",
-        "chart_of_accounts",
-        "company_profile",
-    ] {
-        let q = format!("DELETE FROM {tbl} WHERE company_id = $1");
-        sqlx::query(&q)
-            .bind(mst)
-            .execute(&client_pool)
-            .await
-            .expect("clean");
-    }
 
     sqlx::query(
         "INSERT INTO company_profile (company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency)

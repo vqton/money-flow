@@ -1,7 +1,10 @@
 //! Core Accounting: atomic voucher posting, voiding, listing, and GL trial balance.
 
 use crate::{
-    accounting_core::{VoucherLineInput, context::ActiveClient, validate_voucher_lines},
+    accounting_core::{
+        VoucherLineInput, context::ActiveClient, foundation::ensure_open_period,
+        validate_voucher_lines,
+    },
     config::AppConfig,
     error::ApiError,
     firm::auth::AuthenticatedUser,
@@ -11,6 +14,35 @@ use chrono::{Datelike, NaiveDate};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+
+/// Classifies GL account codes that belong to subledgers without automated full reversal support.
+pub fn classify_unsupported_reversal_account(
+    account_code: &str,
+    custom_inventory_accounts: &[String],
+) -> Option<&'static str> {
+    if account_code.starts_with("151")
+        || account_code.starts_with("152")
+        || account_code.starts_with("153")
+        || account_code.starts_with("155")
+        || account_code.starts_with("156")
+        || account_code.starts_with("157")
+        || account_code.starts_with("158")
+        || custom_inventory_accounts
+            .iter()
+            .any(|a| !a.is_empty() && account_code.starts_with(a.as_str()))
+    {
+        return Some("INVENTORY");
+    }
+    if account_code.starts_with("154")
+        || account_code.starts_with("621")
+        || account_code.starts_with("622")
+        || account_code.starts_with("623")
+        || account_code.starts_with("627")
+    {
+        return Some("PROJECT_COST");
+    }
+    None
+}
 
 /// Formats a gapless voucher number (`JV-YYYYMM-NNNNNN`).
 pub fn format_voucher_number(posting_date: NaiveDate, seq: u64) -> String {
@@ -192,23 +224,7 @@ pub async fn post_voucher(
     }
 
     // Period lock check (FOR UPDATE serializes concurrent postings in the same period)
-    let period_row = sqlx::query_as::<_, (String, bool)>(
-        "SELECT period_code, is_closed FROM accounting_periods
-         WHERE company_id = $1 AND $2 BETWEEN start_date AND end_date
-         LIMIT 1 FOR UPDATE",
-    )
-    .bind(&client.company_id)
-    .bind(body.posting_date)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    let (period_code, is_closed) = period_row.ok_or_else(|| {
-        ApiError::UnprocessableEntity("no accounting period covers posting_date".to_string())
-    })?;
-    if is_closed {
-        return Err(ApiError::UnprocessableEntity("PERIOD_CLOSED".to_string()));
-    }
+    let period_code = ensure_open_period(&mut tx, &client.company_id, body.posting_date).await?;
 
     // Verify all accounts exist and are active
     for line in &domain_lines {
@@ -331,7 +347,8 @@ pub struct VoidVoucherRequest {
     pub reason: String,
 }
 
-/// Voids a posted voucher (non-destructive) if its period is still open.
+/// Reverses a posted voucher atomically by creating a linked contra `POSTED` reversal voucher,
+/// reversing linked `ar_ap_ledger` entries, and marking the original voucher `REVERSED`.
 #[post("/api/v1/accounting/vouchers/{id}/void")]
 pub async fn void_voucher(
     control_pool: web::Data<PgPool>,
@@ -355,11 +372,10 @@ pub async fn void_voucher(
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    let row = sqlx::query_as::<_, (String, bool)>(
-        "SELECT v.status, p.is_closed
-         FROM vouchers v
-         JOIN accounting_periods p ON p.company_id = v.company_id AND p.period_code = v.period_code
-         WHERE v.company_id = $1 AND v.id = $2 FOR UPDATE",
+    let orig = sqlx::query_as::<_, (String, NaiveDate, String, String, Option<String>)>(
+        "SELECT voucher_number, posting_date, period_code, status, correction_type
+         FROM vouchers
+         WHERE company_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(&client.company_id)
     .bind(voucher_id)
@@ -367,22 +383,149 @@ pub async fn void_voucher(
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    let (status, is_closed) =
-        row.ok_or_else(|| ApiError::NotFound(format!("voucher {voucher_id} not found")))?;
+    let (orig_voucher_number, orig_posting_date, orig_period_code, status, correction_type) =
+        orig.ok_or_else(|| ApiError::NotFound(format!("voucher {voucher_id} not found")))?;
 
-    if is_closed {
+    if status != "POSTED" {
         return Err(ApiError::UnprocessableEntity(
-            "CANNOT_VOID_IN_CLOSED_PERIOD".to_string(),
+            "voucher already reversed or voided".to_string(),
         ));
     }
-    if status == "VOIDED" {
+    if correction_type.as_deref() == Some("FULL_REVERSAL") {
         return Err(ApiError::UnprocessableEntity(
-            "voucher already voided".to_string(),
+            "CANNOT_REVERSE_REVERSAL_VOUCHER: cannot reverse a FULL_REVERSAL voucher".to_string(),
         ));
+    }
+
+    ensure_open_period(&mut tx, &client.company_id, orig_posting_date)
+        .await
+        .map_err(|e| match e {
+            ApiError::UnprocessableEntity(ref m) if m == "PERIOD_CLOSED" => {
+                ApiError::UnprocessableEntity("CANNOT_VOID_IN_CLOSED_PERIOD".to_string())
+            }
+            other => other,
+        })?;
+
+    let orig_lines = sqlx::query_as::<_, (String, Decimal, Decimal)>(
+        "SELECT account_code, debit, credit
+         FROM voucher_lines
+         WHERE company_id = $1 AND voucher_id = $2
+         ORDER BY line_no",
+    )
+    .bind(&client.company_id)
+    .bind(voucher_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let custom_inventory_accounts = sqlx::query_scalar::<_, String>(
+        "SELECT DISTINCT gl_inventory_account FROM items WHERE company_id = $1",
+    )
+    .bind(&client.company_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    for (account_code, _, _) in &orig_lines {
+        match classify_unsupported_reversal_account(account_code, &custom_inventory_accounts) {
+            Some("INVENTORY") => {
+                return Err(ApiError::UnprocessableEntity(format!(
+                    "UNSUPPORTED_REVERSAL_INVENTORY: full reversal of inventory-linked voucher (account {account_code}) is not supported because inventory subledger and weighted-average cost reversal is not implemented; use /adjust or a supported inventory correction workflow"
+                )));
+            }
+            Some("PROJECT_COST") => {
+                return Err(ApiError::UnprocessableEntity(format!(
+                    "UNSUPPORTED_REVERSAL_PROJECT_COST: full reversal of project-cost/WIP-linked voucher (account {account_code}) is not supported because construction WIP subledger reversal is not implemented; use /adjust or a supported project-cost correction workflow"
+                )));
+            }
+            _ => {}
+        }
+    }
+
+    let count = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM vouchers WHERE company_id = $1 AND period_code = $2",
+    )
+    .bind(&client.company_id)
+    .bind(&orig_period_code)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    let rev_voucher_number = format_voucher_number(orig_posting_date, (count + 1) as u64);
+    let rev_description = format!("Huy/Dao chung tu {orig_voucher_number}: {reason}");
+    let rev_idem_key = format!("REV-{voucher_id}");
+
+    let rev_id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO vouchers (
+             company_id, voucher_number, posting_date, period_code, description,
+             status, idempotency_key, created_by, reversal_of_voucher_id, correction_type
+         )
+         VALUES ($1, $2, $3, $4, $5, 'POSTED', $6, $7, $8, 'FULL_REVERSAL')
+         RETURNING id",
+    )
+    .bind(&client.company_id)
+    .bind(&rev_voucher_number)
+    .bind(orig_posting_date)
+    .bind(&orig_period_code)
+    .bind(&rev_description)
+    .bind(&rev_idem_key)
+    .bind(user.user_id)
+    .bind(voucher_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    for (idx, (account_code, debit, credit)) in orig_lines.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO voucher_lines (voucher_id, company_id, line_no, account_code, debit, credit)
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(rev_id)
+        .bind(&client.company_id)
+        .bind((idx + 1) as i32)
+        .bind(account_code)
+        .bind(*credit)
+        .bind(*debit)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    }
+
+    // Reverse any linked AR/AP subledger rows atomically
+    let linked_ar_ap = sqlx::query_as::<_, (String, i64, Decimal, String)>(
+        "SELECT partner_type, partner_id, amount, direction
+         FROM ar_ap_ledger
+         WHERE company_id = $1 AND voucher_id = $2",
+    )
+    .bind(&client.company_id)
+    .bind(voucher_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    for (partner_type, partner_id, amount, direction) in linked_ar_ap {
+        let rev_dir = if direction == "INCREASE" {
+            "DECREASE"
+        } else {
+            "INCREASE"
+        };
+        sqlx::query(
+            "INSERT INTO ar_ap_ledger (company_id, partner_type, partner_id, voucher_id, posting_date, amount, direction)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(&client.company_id)
+        .bind(partner_type)
+        .bind(partner_id)
+        .bind(rev_id)
+        .bind(orig_posting_date)
+        .bind(amount)
+        .bind(rev_dir)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
     }
 
     sqlx::query(
-        "UPDATE vouchers SET status = 'VOIDED', voided_by = $1, voided_at = NOW(), void_reason = $2
+        "UPDATE vouchers SET status = 'REVERSED', voided_by = $1, voided_at = NOW(), void_reason = $2
          WHERE company_id = $3 AND id = $4",
     )
     .bind(user.user_id)
@@ -394,12 +537,13 @@ pub async fn void_voucher(
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     sqlx::query(
-        "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id)
-         VALUES ($1, $2, 'VOID_VOUCHER', 'voucher', $3)",
+        "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id, details)
+         VALUES ($1, $2, 'REVERSE_VOUCHER', 'voucher', $3, $4::jsonb)",
     )
     .bind(&client.company_id)
     .bind(user.user_id)
     .bind(voucher_id.to_string())
+    .bind(serde_json::json!({ "reversal_voucher_id": rev_id, "reason": reason }).to_string())
     .execute(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -410,8 +554,208 @@ pub async fn void_voucher(
 
     Ok(HttpResponse::Ok().json(serde_json::json!({
         "id": voucher_id,
-        "status": "VOIDED"
+        "status": "REVERSED",
+        "reversal_voucher_id": rev_id,
+        "reversal_voucher_number": rev_voucher_number
     })))
+}
+
+/// Request payload for a partial adjustment voucher linked to an existing posted voucher.
+#[derive(Debug, Deserialize)]
+pub struct AdjustVoucherRequest {
+    /// Posting date (`YYYY-MM-DD`).
+    pub posting_date: NaiveDate,
+    /// Adjustment description.
+    pub description: String,
+    /// Reason for adjustment.
+    pub reason: String,
+    /// Client-supplied idempotency key.
+    pub idempotency_key: String,
+    /// Balanced adjustment lines (`>= 2`).
+    pub lines: Vec<PostVoucherLineRequest>,
+}
+
+/// Creates a separate linked adjustment voucher (`correction_type = 'ADJUSTMENT'`) without altering the original.
+#[post("/api/v1/accounting/vouchers/{id}/adjust")]
+pub async fn adjust_voucher(
+    control_pool: web::Data<PgPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+    path: web::Path<i64>,
+    body: web::Json<AdjustVoucherRequest>,
+) -> Result<HttpResponse, ApiError> {
+    let orig_id = path.into_inner();
+    let idempotency_key = body.idempotency_key.trim();
+    let reason = body.reason.trim();
+    if idempotency_key.is_empty() || reason.is_empty() {
+        return Err(ApiError::UnprocessableEntity(
+            "idempotency_key and reason must not be empty".to_string(),
+        ));
+    }
+    let domain_lines: Vec<VoucherLineInput> = body
+        .lines
+        .iter()
+        .map(|l| VoucherLineInput {
+            account_code: l.account_code.trim().to_string(),
+            debit: l.debit,
+            credit: l.credit,
+        })
+        .collect();
+    validate_voucher_lines(&domain_lines)
+        .map_err(|e| ApiError::UnprocessableEntity(e.to_string()))?;
+
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let mut tx = client
+        .pool
+        .begin()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    if let Some(resp) = resolve_idempotent_voucher(
+        &mut tx,
+        &client.company_id,
+        idempotency_key,
+        body.posting_date,
+        &body.description,
+        &domain_lines,
+    )
+    .await?
+    {
+        return Ok(resp);
+    }
+
+    let orig_status = sqlx::query_scalar::<_, String>(
+        "SELECT status FROM vouchers WHERE company_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(&client.company_id)
+    .bind(orig_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?
+    .ok_or_else(|| ApiError::NotFound(format!("voucher {orig_id} not found")))?;
+
+    if orig_status != "POSTED" {
+        return Err(ApiError::UnprocessableEntity(
+            "can only adjust a POSTED voucher".to_string(),
+        ));
+    }
+
+    let period_code = ensure_open_period(&mut tx, &client.company_id, body.posting_date).await?;
+
+    for line in &domain_lines {
+        let exists = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM chart_of_accounts
+             WHERE company_id = $1 AND account_code = $2 AND is_active = TRUE",
+        )
+        .bind(&client.company_id)
+        .bind(&line.account_code)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+        if exists == 0 {
+            return Err(ApiError::UnprocessableEntity(format!(
+                "inactive or missing account_code: {}",
+                line.account_code
+            )));
+        }
+    }
+
+    let count = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM vouchers WHERE company_id = $1 AND period_code = $2",
+    )
+    .bind(&client.company_id)
+    .bind(&period_code)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    let voucher_number = format_voucher_number(body.posting_date, (count + 1) as u64);
+
+    let adj_id = match sqlx::query_scalar::<_, i64>(
+        "INSERT INTO vouchers (
+             company_id, voucher_number, posting_date, period_code, description,
+             status, idempotency_key, created_by, reversal_of_voucher_id, correction_type
+         )
+         VALUES ($1, $2, $3, $4, $5, 'POSTED', $6, $7, $8, 'ADJUSTMENT')
+         RETURNING id",
+    )
+    .bind(&client.company_id)
+    .bind(&voucher_number)
+    .bind(body.posting_date)
+    .bind(&period_code)
+    .bind(body.description.trim())
+    .bind(idempotency_key)
+    .bind(user.user_id)
+    .bind(orig_id)
+    .fetch_one(&mut *tx)
+    .await
+    {
+        Ok(id) => id,
+        Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("23505") => {
+            let _ = tx.rollback().await;
+            let mut conn = client
+                .pool
+                .acquire()
+                .await
+                .map_err(|e| ApiError::Internal(e.to_string()))?;
+            if let Some(resp) = resolve_idempotent_voucher(
+                &mut conn,
+                &client.company_id,
+                idempotency_key,
+                body.posting_date,
+                &body.description,
+                &domain_lines,
+            )
+            .await?
+            {
+                return Ok(resp);
+            }
+            return Err(ApiError::Conflict(
+                "idempotency_key already used with a different payload".to_string(),
+            ));
+        }
+        Err(e) => return Err(ApiError::Internal(e.to_string())),
+    };
+
+    for (idx, line) in domain_lines.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO voucher_lines (voucher_id, company_id, line_no, account_code, debit, credit)
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(adj_id)
+        .bind(&client.company_id)
+        .bind((idx + 1) as i32)
+        .bind(&line.account_code)
+        .bind(line.debit)
+        .bind(line.credit)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    }
+
+    sqlx::query(
+        "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id, details)
+         VALUES ($1, $2, 'ADJUST_VOUCHER', 'voucher', $3, $4::jsonb)",
+    )
+    .bind(&client.company_id)
+    .bind(user.user_id)
+    .bind(adj_id.to_string())
+    .bind(serde_json::json!({ "original_voucher_id": orig_id, "reason": reason }).to_string())
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    tx.commit()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    Ok(HttpResponse::Created().json(VoucherDto {
+        id: adj_id,
+        voucher_number,
+        posting_date: body.posting_date,
+        period_code,
+        description: body.description.trim().to_string(),
+        status: "POSTED".to_string(),
+    }))
 }
 
 /// Lists vouchers for the active client.
@@ -487,7 +831,7 @@ pub async fn trial_balance(
                 "SELECT l.account_code, COALESCE(SUM(l.debit), 0), COALESCE(SUM(l.credit), 0)
                  FROM voucher_lines l
                  JOIN vouchers v ON v.id = l.voucher_id
-                 WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.period_code = $2
+                 WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2
                  GROUP BY l.account_code
                  ORDER BY l.account_code",
             )
@@ -501,7 +845,7 @@ pub async fn trial_balance(
                 "SELECT l.account_code, COALESCE(SUM(l.debit), 0), COALESCE(SUM(l.credit), 0)
                  FROM voucher_lines l
                  JOIN vouchers v ON v.id = l.voucher_id
-                 WHERE l.company_id = $1 AND v.status = 'POSTED'
+                 WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED')
                  GROUP BY l.account_code
                  ORDER BY l.account_code",
             )
@@ -580,5 +924,32 @@ mod tests {
             "Other",
             &req_lines
         ));
+    }
+
+    #[test]
+    fn classify_unsupported_reversal_account_detects_inventory_and_wip() {
+        let custom = vec!["1599".to_string()];
+        assert_eq!(
+            classify_unsupported_reversal_account("156", &custom),
+            Some("INVENTORY")
+        );
+        assert_eq!(
+            classify_unsupported_reversal_account("1521", &custom),
+            Some("INVENTORY")
+        );
+        assert_eq!(
+            classify_unsupported_reversal_account("1599", &custom),
+            Some("INVENTORY")
+        );
+        assert_eq!(
+            classify_unsupported_reversal_account("154", &custom),
+            Some("PROJECT_COST")
+        );
+        assert_eq!(
+            classify_unsupported_reversal_account("621", &custom),
+            Some("PROJECT_COST")
+        );
+        assert_eq!(classify_unsupported_reversal_account("131", &custom), None);
+        assert_eq!(classify_unsupported_reversal_account("642", &custom), None);
     }
 }
