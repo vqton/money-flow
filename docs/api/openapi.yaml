@@ -462,6 +462,208 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ArApSummary'
+  /treasury/ar/receipts:
+    post:
+      summary: Record customer cash/bank receipt (Dr 111*/112* / Cr 131) and decrease AR subledger
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomerReceiptRequest'
+      responses:
+        '201':
+          description: Customer receipt posted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TreasurySettlementResponse'
+        '200':
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TreasurySettlementResponse'
+        '409':
+          description: Idempotency conflict or stale X-Client-Context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          description: Validation or closed-period error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /treasury/ap/payments:
+    post:
+      summary: Record supplier cash/bank payment (Dr 331 / Cr 111*/112*) and decrease AP subledger
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupplierPaymentRequest'
+      responses:
+        '201':
+          description: Supplier payment posted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TreasurySettlementResponse'
+        '200':
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TreasurySettlementResponse'
+        '409':
+          description: Idempotency conflict or stale X-Client-Context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          description: Validation or closed-period error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /trading/purchases:
+    post:
+      summary: Post trading purchase atomically (GL + inventory + AP subledger)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TradingPurchaseRequest'
+      responses:
+        '201':
+          description: Purchase posted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TradingPurchaseResponse'
+        '200':
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TradingPurchaseResponse'
+        '409':
+          description: Idempotency conflict or stale X-Client-Context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          description: Validation or closed-period error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /trading/purchase-returns:
+    post:
+      summary: Post purchase return at original receipt cost (Dr 331 / Cr Inventory)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseReturnRequest'
+      responses:
+        '201':
+          description: Purchase return posted
+        '200':
+          description: Idempotent replay
+        '422':
+          description: Insufficient stock, validation, or closed-period error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /trading/sales:
+    post:
+      summary: Post trading sale atomically (AR + revenue + VAT + COGS + inventory issue)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TradingSaleRequest'
+      responses:
+        '201':
+          description: Sale posted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TradingSaleResponse'
+        '200':
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TradingSaleResponse'
+        '409':
+          description: Idempotency conflict or stale X-Client-Context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          description: Insufficient stock (INSUFFICIENT_STOCK), validation, or closed-period error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /trading/transfers:
+    post:
+      summary: Move inventory between warehouses with zero GL impact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WarehouseTransferRequest'
+      responses:
+        '201':
+          description: Transfer recorded
+        '422':
+          description: Insufficient stock or closed-period error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /trading/recalculate-cost:
+    post:
+      summary: Compute company-wide per-item weighted-average cost in an open period
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecalculateCostRequest'
+      responses:
+        '200':
+          description: Cost summary
+        '422':
+          description: Closed period (PERIOD_CLOSED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /trading/reconciliation:
+    get:
+      summary: Reconcile inventory subledger value against GL inventory control accounts
+      responses:
+        '200':
+          description: Inventory reconciliation status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TradingReconciliation'
   /tax/vat-summary:
     get:
       summary: Get VAT summary (3331* output vs 1331* input) for a period
@@ -629,13 +831,39 @@ components:
         net_vat_payable: { type: string }
     IncomeStatement:
       type: object
-      required: [period_code, revenue, cogs, gross_profit, operating_expenses, net_profit]
+      required:
+        - period_code
+        - gross_revenue
+        - revenue_deductions
+        - revenue
+        - cogs
+        - gross_profit
+        - financial_income
+        - financial_expenses
+        - selling_expenses
+        - admin_expenses
+        - operating_expenses
+        - operating_profit
+        - other_income
+        - other_expenses
+        - cit_expense
+        - net_profit
       properties:
         period_code: { type: string }
+        gross_revenue: { type: string }
+        revenue_deductions: { type: string }
         revenue: { type: string }
         cogs: { type: string }
         gross_profit: { type: string }
+        financial_income: { type: string }
+        financial_expenses: { type: string }
+        selling_expenses: { type: string }
+        admin_expenses: { type: string }
         operating_expenses: { type: string }
+        operating_profit: { type: string }
+        other_income: { type: string }
+        other_expenses: { type: string }
+        cit_expense: { type: string }
         net_profit: { type: string }
     BalanceSheet:
       type: object
@@ -753,7 +981,118 @@ components:
         posting_date: { type: string, format: date }
         period_code: { type: string }
         description: { type: string }
-        status: { type: string, enum: [POSTED, VOIDED] }
+        status: { type: string, enum: [POSTED, REVERSED, VOIDED] }
+    CustomerReceiptRequest:
+      type: object
+      required: [customer_id, posting_date, amount, description, idempotency_key]
+      properties:
+        customer_id: { type: integer }
+        posting_date: { type: string, format: date }
+        amount: { type: string }
+        cash_account_code: { type: [string, 'null'] }
+        description: { type: string }
+        idempotency_key: { type: string }
+    SupplierPaymentRequest:
+      type: object
+      required: [supplier_id, posting_date, amount, description, idempotency_key]
+      properties:
+        supplier_id: { type: integer }
+        posting_date: { type: string, format: date }
+        amount: { type: string }
+        cash_account_code: { type: [string, 'null'] }
+        description: { type: string }
+        idempotency_key: { type: string }
+    TreasurySettlementResponse:
+      type: object
+      required: [voucher, amount, replayed]
+      properties:
+        voucher: { $ref: '#/components/schemas/Voucher' }
+        customer_id: { type: integer }
+        supplier_id: { type: integer }
+        amount: { type: string }
+        replayed: { type: boolean }
+    TradingPurchaseRequest:
+      type: object
+      required: [supplier_id, warehouse_id, item_id, posting_date, qty, unit_cost, description, idempotency_key]
+      properties:
+        supplier_id: { type: integer }
+        warehouse_id: { type: integer }
+        item_id: { type: integer }
+        posting_date: { type: string, format: date }
+        qty: { type: string }
+        unit_cost: { type: string }
+        freight_cost: { type: [string, 'null'] }
+        vat_rate: { type: [string, 'null'] }
+        description: { type: string }
+        idempotency_key: { type: string }
+    TradingPurchaseResponse:
+      type: object
+      required: [voucher, replayed]
+      properties:
+        voucher: { $ref: '#/components/schemas/Voucher' }
+        qty_on_hand: { type: string }
+        total_value: { type: string }
+        total_payable: { type: string }
+        replayed: { type: boolean }
+    PurchaseReturnRequest:
+      type: object
+      required: [supplier_id, warehouse_id, item_id, posting_date, qty, original_unit_cost, description, idempotency_key]
+      properties:
+        supplier_id: { type: integer }
+        warehouse_id: { type: integer }
+        item_id: { type: integer }
+        posting_date: { type: string, format: date }
+        qty: { type: string }
+        original_unit_cost: { type: string }
+        description: { type: string }
+        idempotency_key: { type: string }
+    TradingSaleRequest:
+      type: object
+      required: [customer_id, warehouse_id, item_id, posting_date, qty, unit_price, description, idempotency_key]
+      properties:
+        customer_id: { type: integer }
+        warehouse_id: { type: integer }
+        item_id: { type: integer }
+        posting_date: { type: string, format: date }
+        qty: { type: string }
+        unit_price: { type: string }
+        vat_rate: { type: [string, 'null'] }
+        description: { type: string }
+        idempotency_key: { type: string }
+    TradingSaleResponse:
+      type: object
+      required: [voucher, replayed]
+      properties:
+        voucher: { $ref: '#/components/schemas/Voucher' }
+        revenue: { type: string }
+        vat_amount: { type: string }
+        total_receivable: { type: string }
+        cogs: { type: string }
+        qty_on_hand: { type: string }
+        total_value: { type: string }
+        replayed: { type: boolean }
+    WarehouseTransferRequest:
+      type: object
+      required: [from_warehouse_id, to_warehouse_id, item_id, movement_date, qty]
+      properties:
+        from_warehouse_id: { type: integer }
+        to_warehouse_id: { type: integer }
+        item_id: { type: integer }
+        movement_date: { type: string, format: date }
+        qty: { type: string }
+    RecalculateCostRequest:
+      type: object
+      required: [posting_date]
+      properties:
+        posting_date: { type: string, format: date }
+    TradingReconciliation:
+      type: object
+      required: [inventory_subledger_value, inventory_gl_balance, difference, is_reconciled]
+      properties:
+        inventory_subledger_value: { type: string }
+        inventory_gl_balance: { type: string }
+        difference: { type: string }
+        is_reconciled: { type: boolean }
     TrialBalanceRow:
       type: object
       required: [account_code, total_debit, total_credit]

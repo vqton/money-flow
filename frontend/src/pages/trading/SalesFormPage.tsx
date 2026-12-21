@@ -1,53 +1,189 @@
-import { Button, Card, Checkbox, Form, Input, InputNumber, Select, Space, Typography, message } from 'antd';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { tradingApi } from '../../api/client';
+import { useState } from 'react';
+import { Alert, Button, Card, Form, Input, InputNumber, Select, Space, Typography, message } from 'antd';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { mdmApi, tradingApi, type PeriodDto, type TradingSaleResult } from '../../api/client';
+import { formatScaledDecimal, parseDecimalScaled, resolvePostingPeriodStatus } from '../gl/VoucherFormPage';
 
-export function SalesFormPage({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => void }) {
+export interface SalesFormPageProps {
+  periods?: PeriodDto[];
+  onCancel: () => void;
+  onSaved: () => void;
+}
+
+export function computeSalePreviewScaled(
+  qtyRaw: string,
+  unitPriceRaw: string,
+  vatRateRaw: string,
+): bigint | null {
+  const qty = parseDecimalScaled(qtyRaw);
+  const unitPrice = parseDecimalScaled(unitPriceRaw);
+  const vatRate = parseDecimalScaled(vatRateRaw || '0');
+  if (qty === null || unitPrice === null || vatRate === null || qty <= 0n || unitPrice <= 0n) {
+    return null;
+  }
+  const revenue = (qty * unitPrice) / 10_000n;
+  const vat = (revenue * vatRate) / 1_000_000n;
+  return revenue + vat;
+}
+
+export function SalesFormPage({ periods = [], onCancel }: SalesFormPageProps) {
   const queryClient = useQueryClient();
+  const [postingDate, setPostingDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [qty, setQty] = useState('1');
+  const [unitPrice, setUnitPrice] = useState('0');
+  const [vatRate, setVatRate] = useState('10');
+  const [idempotencyKey, setIdempotencyKey] = useState(
+    () => `sal-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  );
+  const [postedResult, setPostedResult] = useState<TradingSaleResult | null>(null);
+
+  const customersQuery = useQuery({ queryKey: ['mdm', 'customers'], queryFn: mdmApi.listCustomers });
+  const warehousesQuery = useQuery({ queryKey: ['mdm', 'warehouses'], queryFn: mdmApi.listWarehouses });
+  const itemsQuery = useQuery({ queryKey: ['mdm', 'items'], queryFn: mdmApi.listItems });
+  const customers = customersQuery.data ?? [];
+  const warehouses = warehousesQuery.data ?? [];
+  const items = itemsQuery.data ?? [];
+  const masterDataError = customersQuery.error ?? warehousesQuery.error ?? itemsQuery.error;
+
+  const periodStatus = resolvePostingPeriodStatus(postingDate, periods);
+  const previewTotal = computeSalePreviewScaled(qty, unitPrice, vatRate);
+
   const createMutation = useMutation({
-    mutationFn: (values: Record<string, unknown>) => tradingApi.createSale(values),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['trading', 'sales'] });
-      void message.success('Đã ghi sổ hóa đơn bán hàng');
-      onSaved();
+    mutationFn: (values: {
+      customer_id: number;
+      warehouse_id: number;
+      item_id: number;
+      description: string;
+    }) =>
+      tradingApi.createSale({
+        customer_id: values.customer_id,
+        warehouse_id: values.warehouse_id,
+        item_id: values.item_id,
+        posting_date: postingDate,
+        qty: qty.trim(),
+        unit_price: unitPrice.trim(),
+        vat_rate: vatRate,
+        description: values.description,
+        idempotency_key: idempotencyKey,
+      }),
+    onSuccess: async (res) => {
+      setPostedResult(res);
+      setIdempotencyKey(`sal-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+      await queryClient.invalidateQueries({ queryKey: ['trading', 'reconciliation'] });
+      await queryClient.invalidateQueries({ queryKey: ['treasury', 'ar-ap-summary'] });
+      void message.success(`Đã ghi sổ bán hàng: ${res.voucher.voucher_number}`);
     },
     onError: (err: Error) => void message.error(err.message),
   });
 
   return (
     <Card
-      title={<Typography.Title level={4} style={{ margin: 0 }}>Lập Hóa đơn Bán hàng</Typography.Title>}
+      title={<Typography.Title level={4} style={{ margin: 0 }}>Lập Hóa đơn Bán hàng (Doanh thu 511, Giá vốn 632 & Phải thu 131)</Typography.Title>}
       extra={<Button onClick={onCancel}>Quay lại</Button>}
     >
+      {masterDataError && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={`Không tải được danh mục: ${(masterDataError as Error).message}`}
+        />
+      )}
+      {periods.length > 0 && periodStatus.state === 'CLOSED' && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={`Kỳ kế toán ${periodStatus.periodCode} đã khóa — máy chủ sẽ từ chối ghi sổ.`}
+        />
+      )}
+      {createMutation.isError && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={(createMutation.error as Error).message}
+        />
+      )}
+      {postedResult && (
+        <Alert
+          type="success"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={`Đã ghi sổ chứng từ ${postedResult.voucher.voucher_number} (Kỳ ${postedResult.voucher.period_code})`}
+          description={`Phải thu 131: ${postedResult.total_receivable ?? '—'} đ | Giá vốn (632): ${postedResult.cogs ?? '—'} đ`}
+        />
+      )}
       <Form
         layout="vertical"
         style={{ maxWidth: 560 }}
-        initialValues={{ date: new Date().toISOString().slice(0, 10), autoWarehouse: true, amount: 1, vatRate: 10 }}
-        onFinish={(values) => createMutation.mutate(values)}
+        initialValues={{ description: 'Bán hàng hóa', idempotency_key: idempotencyKey }}
+        onFinish={(values) => {
+          if (previewTotal === null || previewTotal <= 0n) {
+            void message.error('Số lượng và đơn giá bán phải > 0');
+            return;
+          }
+          createMutation.mutate(values);
+        }}
       >
-        <Form.Item name="customer" label="Khách hàng" rules={[{ required: true }]}>
-          <Input placeholder="MST / Tên khách hàng..." />
+        <Form.Item name="customer_id" label="Khách hàng" rules={[{ required: true, message: 'Chọn khách hàng' }]}>
+          <Select
+            showSearch
+            optionFilterProp="label"
+            placeholder="Chọn khách hàng..."
+            options={customers.map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` }))}
+          />
         </Form.Item>
-        <Form.Item name="serial" label="Ký hiệu hóa đơn" rules={[{ required: true }]}>
-          <Input placeholder="VD: 1C26TAA" />
+        <Form.Item name="warehouse_id" label="Kho xuất" rules={[{ required: true, message: 'Chọn kho xuất' }]}>
+          <Select
+            placeholder="Chọn kho..."
+            options={warehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
+          />
         </Form.Item>
-        <Form.Item name="invoiceNo" label="Số hóa đơn" rules={[{ required: true }]}>
+        <Form.Item name="item_id" label="Hàng hóa" rules={[{ required: true, message: 'Chọn hàng hóa' }]}>
+          <Select
+            showSearch
+            optionFilterProp="label"
+            placeholder="Chọn mặt hàng..."
+            options={items.map((i) => ({ value: i.id, label: `${i.sku} — ${i.name} (${i.uom})` }))}
+          />
+        </Form.Item>
+        <Form.Item label="Ngày chứng từ" required>
+          <Input type="date" value={postingDate} onChange={(e) => setPostingDate(e.target.value)} />
+        </Form.Item>
+        <Space style={{ width: '100%' }} size="middle" wrap>
+          <Form.Item label="Số lượng" required>
+            <InputNumber stringMode value={qty} onChange={(v) => setQty(v ?? '')} style={{ width: 160 }} />
+          </Form.Item>
+          <Form.Item label="Đơn giá bán (VND)" required>
+            <InputNumber stringMode value={unitPrice} onChange={(v) => setUnitPrice(v ?? '')} style={{ width: 200 }} />
+          </Form.Item>
+        </Space>
+        <Form.Item label="Thuế suất GTGT (%)">
+          <Select
+            value={vatRate}
+            onChange={setVatRate}
+            options={[{ value: '0', label: '0%' }, { value: '8', label: '8%' }, { value: '10', label: '10%' }]}
+          />
+        </Form.Item>
+        <Form.Item name="description" label="Diễn giải" rules={[{ required: true }]}>
           <Input />
         </Form.Item>
-        <Form.Item name="date" label="Ngày hóa đơn" rules={[{ required: true }]}>
-          <Input type="date" />
+        <Form.Item name="idempotency_key" label="Mã chống trùng (Idempotency Key)" rules={[{ required: true }]}>
+          <Input readOnly />
         </Form.Item>
-        <Form.Item name="amount" label="Doanh thu chưa thuế (VND)" rules={[{ required: true }]}>
-          <InputNumber min={1} style={{ width: '100%' }} />
-        </Form.Item>
-        <Form.Item name="vatRate" label="Thuế suất GTGT">
-          <Select options={[{ value: 0, label: '0%' }, { value: 8, label: '8%' }, { value: 10, label: '10%' }]} />
-        </Form.Item>
-        <Form.Item name="autoWarehouse" valuePropName="checked">
-          <Checkbox>Tự động lập Phiếu Xuất kho</Checkbox>
-        </Form.Item>
+        <Typography.Paragraph strong>
+          Ước tính phải thu (131): {previewTotal !== null ? `${formatScaledDecimal(previewTotal)} đ` : 'Không hợp lệ'}
+        </Typography.Paragraph>
         <Space>
-          <Button type="primary" htmlType="submit" loading={createMutation.isPending}>Ghi sổ</Button>
+          <Button
+            type="primary"
+            htmlType="submit"
+            loading={createMutation.isPending}
+            disabled={createMutation.isPending || (periods.length > 0 && periodStatus.state === 'CLOSED')}
+          >
+            Ghi sổ bán hàng
+          </Button>
           <Button onClick={onCancel}>Hủy</Button>
         </Space>
       </Form>

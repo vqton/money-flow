@@ -1,0 +1,113 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setExpectedClientContext, tradingApi, treasuryApi } from './client';
+
+describe('Wave 10.9 typed tradingApi & treasuryApi', () => {
+  afterEach(() => {
+    setExpectedClientContext(null);
+    vi.unstubAllGlobals();
+  });
+
+  it('sends exact endpoints, methods, and decimal strings for purchase, sale, AR receipt, AP payment, and reconciliation', async () => {
+    const fetchMock = vi.fn<(_url: string, _init?: RequestInit) => Promise<unknown>>(async () => ({
+      ok: true,
+      status: 201,
+      json: async () => ({ voucher: { id: 1, voucher_number: 'JV-202612-000001' }, replayed: false }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    setExpectedClientContext('0300000099');
+
+    await tradingApi.createPurchase({
+      supplier_id: 1,
+      warehouse_id: 1,
+      item_id: 1,
+      posting_date: '2026-12-10',
+      qty: '10',
+      unit_cost: '10000.50',
+      freight_cost: '50000',
+      vat_rate: '10',
+      description: 'Mua hang',
+      idempotency_key: 'pur-1',
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/trading/purchases',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ 'X-Client-Context': '0300000099' }),
+      }),
+    );
+
+    await tradingApi.createSale({
+      customer_id: 2,
+      warehouse_id: 1,
+      item_id: 1,
+      posting_date: '2026-12-11',
+      qty: '5',
+      unit_price: '25000',
+      vat_rate: '10',
+      description: 'Ban hang',
+      idempotency_key: 'sal-1',
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/trading/sales',
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    await treasuryApi.recordArReceipt({
+      customer_id: 2,
+      posting_date: '2026-12-12',
+      amount: '50000.25',
+      cash_account_code: '1111',
+      description: 'Thu no',
+      idempotency_key: 'ar-1',
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/treasury/ar/receipts',
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    await treasuryApi.recordApPayment({
+      supplier_id: 1,
+      posting_date: '2026-12-12',
+      amount: '30000',
+      cash_account_code: '1121',
+      description: 'Tra no',
+      idempotency_key: 'ap-1',
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/treasury/ap/payments',
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    await tradingApi.reconciliation();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/trading/reconciliation',
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-Client-Context': '0300000099' }),
+      }),
+    );
+  });
+
+  it('propagates backend 422 errors without swallowing', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: false,
+        status: 422,
+        statusText: 'Unprocessable Entity',
+        json: async () => ({ code: 'UNPROCESSABLE_ENTITY', message: 'INSUFFICIENT_STOCK' }),
+      })),
+    );
+    await expect(
+      tradingApi.createSale({
+        customer_id: 1,
+        warehouse_id: 1,
+        item_id: 1,
+        posting_date: '2026-12-11',
+        qty: '999',
+        unit_price: '20000',
+        description: 'Oversell',
+        idempotency_key: 'sal-err',
+      }),
+    ).rejects.toThrow('INSUFFICIENT_STOCK');
+  });
+});

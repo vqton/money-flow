@@ -161,13 +161,111 @@ export const cashApi = {
     apiFetch<void>('/api/v1/accounting/cash', { method: 'POST', body: JSON.stringify(payload) }),
 };
 
+export interface TradingPurchasePayload {
+  supplier_id: number;
+  warehouse_id: number;
+  item_id: number;
+  posting_date: string;
+  qty: string;
+  unit_cost: string;
+  freight_cost?: string;
+  vat_rate?: string;
+  description: string;
+  idempotency_key: string;
+}
+
+export interface TradingPurchaseResult {
+  voucher: VoucherDto;
+  qty_on_hand?: string;
+  total_value?: string;
+  total_payable?: string;
+  replayed: boolean;
+}
+
+export interface TradingSalePayload {
+  customer_id: number;
+  warehouse_id: number;
+  item_id: number;
+  posting_date: string;
+  qty: string;
+  unit_price: string;
+  vat_rate?: string;
+  description: string;
+  idempotency_key: string;
+}
+
+export interface TradingSaleResult {
+  voucher: VoucherDto;
+  revenue?: string;
+  vat_amount?: string;
+  total_receivable?: string;
+  cogs?: string;
+  qty_on_hand?: string;
+  total_value?: string;
+  replayed: boolean;
+}
+
+export interface TradingReconciliationDto {
+  inventory_subledger_value: string;
+  inventory_gl_balance: string;
+  difference: string;
+  is_reconciled: boolean;
+}
+
+export interface CustomerReceiptPayload {
+  customer_id: number;
+  posting_date: string;
+  amount: string;
+  cash_account_code?: string;
+  description: string;
+  idempotency_key: string;
+}
+
+export interface SupplierPaymentPayload {
+  supplier_id: number;
+  posting_date: string;
+  amount: string;
+  cash_account_code?: string;
+  description: string;
+  idempotency_key: string;
+}
+
+export interface TreasurySettlementResult {
+  voucher: VoucherDto;
+  customer_id?: number;
+  supplier_id?: number;
+  amount: string;
+  replayed: boolean;
+}
+
+export const treasuryApi = {
+  recordArReceipt: (payload: CustomerReceiptPayload) =>
+    apiFetch<TreasurySettlementResult>('/api/v1/treasury/ar/receipts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  recordApPayment: (payload: SupplierPaymentPayload) =>
+    apiFetch<TreasurySettlementResult>('/api/v1/treasury/ap/payments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  arApSummary: () => apiFetch<ArApSummaryDto>('/api/v1/treasury/ar-ap/summary'),
+};
+
 export const tradingApi = {
   listPurchases: () => apiFetch<Array<{ id: string; date: string; invoice_no: string; supplier: string; total: string; status: 'DRAFT' | 'POSTED' | 'REVERSED' }>>('/api/v1/accounting/purchases'),
-  createPurchase: (payload: Record<string, unknown>) =>
-    apiFetch<void>('/api/v1/accounting/purchases', { method: 'POST', body: JSON.stringify(payload) }),
+  createPurchase: (payload: TradingPurchasePayload) =>
+    apiFetch<TradingPurchaseResult>('/api/v1/trading/purchases', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   listSales: () => apiFetch<Array<{ id: string; date: string; invoice_no: string; customer: string; total: string; status: 'DRAFT' | 'POSTED' | 'REVERSED' }>>('/api/v1/accounting/sales'),
-  createSale: (payload: Record<string, unknown>) =>
-    apiFetch<void>('/api/v1/accounting/sales', { method: 'POST', body: JSON.stringify(payload) }),
+  createSale: (payload: TradingSalePayload) =>
+    apiFetch<TradingSaleResult>('/api/v1/trading/sales', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  reconciliation: () => apiFetch<TradingReconciliationDto>('/api/v1/trading/reconciliation'),
 };
 
 export const inventoryApi = {

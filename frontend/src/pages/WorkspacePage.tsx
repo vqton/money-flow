@@ -30,6 +30,7 @@ import { SalesFormPage } from './trading/SalesFormPage';
 import { InventoryListPage } from './inventory/InventoryListPage';
 import { InventoryFormPage } from './inventory/InventoryFormPage';
 import { InventoryValuationPage } from './inventory/InventoryValuationPage';
+import { TradingReconciliationCard } from './inventory/TradingReconciliationCard';
 import { ArApSummaryPage } from './reporting/ArApSummaryPage';
 import { VatDeclarationPage } from './reporting/VatDeclarationPage';
 import { FinancialStatementsPage } from './reporting/FinancialStatementsPage';
@@ -283,14 +284,19 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
         />
       )}
       {route === 'ACC-CASH-001' && <CashBankListPage onCreateNew={() => setRoute('ACC-CASH-002')} />}
-      {route === 'ACC-CASH-002' && <CashBankFormPage onCancel={() => setRoute('ACC-CASH-001')} onSaved={() => setRoute('ACC-CASH-001')} />}
+      {route === 'ACC-CASH-002' && <CashBankFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-CASH-001')} onSaved={() => setRoute('ACC-CASH-001')} />}
       {route === 'ACC-PUR-001' && <PurchaseListPage onCreateNew={() => setRoute('ACC-PUR-002')} />}
-      {route === 'ACC-PUR-002' && <PurchaseFormPage onCancel={() => setRoute('ACC-PUR-001')} onSaved={() => setRoute('ACC-PUR-001')} />}
+      {route === 'ACC-PUR-002' && <PurchaseFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-PUR-001')} onSaved={() => setRoute('ACC-PUR-001')} />}
       {route === 'ACC-SAL-001' && <SalesListPage onCreateNew={() => setRoute('ACC-SAL-002')} />}
-      {route === 'ACC-SAL-002' && <SalesFormPage onCancel={() => setRoute('ACC-SAL-001')} onSaved={() => setRoute('ACC-SAL-001')} />}
+      {route === 'ACC-SAL-002' && <SalesFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-SAL-001')} onSaved={() => setRoute('ACC-SAL-001')} />}
       {route === 'ACC-INV-001' && <InventoryListPage onCreateNew={() => setRoute('ACC-INV-002')} />}
       {route === 'ACC-INV-002' && <InventoryFormPage onCancel={() => setRoute('ACC-INV-001')} onSaved={() => setRoute('ACC-INV-001')} />}
-      {route === 'ACC-INV-004' && <InventoryValuationPage />}
+      {route === 'ACC-INV-004' && (
+        <>
+          <TradingReconciliationCard />
+          <InventoryValuationPage />
+        </>
+      )}
       {route === 'ACC-ARAP-001' && <ArApSummaryPage />}
       {route === 'ACC-TAX-001' && <VatDeclarationPage activePeriod={activePeriod} />}
       {route === 'ACC-REP-001' && <FinancialStatementsPage activePeriod={activePeriod} />}
