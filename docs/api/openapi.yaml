@@ -50,10 +50,20 @@ paths:
                 items:
                   $ref: '#/components/schemas/ClientCompany'
     post:
-      summary: Register and onboard new client
+      summary: Register new client company in Firm Control Plane
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterClientRequest'
       responses:
         '201':
           description: Created client
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientCompany'
   /firm/clients/{company_id}/switch:
     post:
       summary: Switch active client company
@@ -66,68 +76,159 @@ paths:
       responses:
         '200':
           description: Switched
-  /accounting/config:
+  /accounting/company:
     get:
-      summary: Get active client company configuration
+      summary: Get active client company profile
       responses:
         '200':
-          description: Company configuration
-    put:
-      summary: Update active client company configuration
-      responses:
-        '200':
-          description: Updated configuration
+          description: Company profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyProfile'
   /accounting/periods:
     get:
       summary: List accounting periods
       responses:
         '200':
           description: Periods
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Period'
+  /accounting/periods/{period_code}/close:
+    post:
+      summary: Close an open accounting period
+      parameters:
+        - name: period_code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Period closed
   /accounting/accounts:
     get:
       summary: List chart of accounts
       responses:
         '200':
           description: Accounts
-  /accounting/opening-balances:
-    post:
-      summary: Save opening balances
-      responses:
-        '200':
-          description: Saved
-  /accounting/partners:
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Account'
+  /treasury/customers:
     get:
-      summary: List customers and suppliers
+      summary: List customers (TK 131)
       responses:
         '200':
-          description: Partners
+          description: Customers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Partner'
     post:
-      summary: Create customer or supplier
+      summary: Create customer (TK 131)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePartnerRequest'
       responses:
         '201':
-          description: Created
-  /accounting/items:
+          description: Created customer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Partner'
+  /treasury/suppliers:
     get:
-      summary: List items and services
+      summary: List suppliers (TK 331)
+      responses:
+        '200':
+          description: Suppliers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Partner'
+    post:
+      summary: Create supplier (TK 331)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePartnerRequest'
+      responses:
+        '201':
+          description: Created supplier
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Partner'
+  /trading/items:
+    get:
+      summary: List trading items
       responses:
         '200':
           description: Items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TradingItem'
     post:
-      summary: Create item or service
+      summary: Create trading item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateItemRequest'
       responses:
         '201':
-          description: Created
-  /accounting/warehouses:
+          description: Created item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TradingItem'
+  /trading/warehouses:
     get:
       summary: List warehouses
       responses:
         '200':
           description: Warehouses
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Warehouse'
     post:
       summary: Create warehouse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWarehouseRequest'
       responses:
         '201':
-          description: Created
+          description: Created warehouse
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Warehouse'
   /accounting/uoms:
     get:
       summary: List units of measure
@@ -254,23 +355,93 @@ paths:
       responses:
         '200':
           description: Voucher list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Voucher'
     post:
-      summary: Create draft or posted voucher
+      summary: Post balanced double-entry voucher
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostVoucherRequest'
       responses:
+        '200':
+          description: Idempotent replay of existing posted voucher
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Voucher'
         '201':
-          description: Created voucher
-  /accounting/vouchers/{id}/reverse:
+          description: Posted voucher
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Voucher'
+        '401':
+          description: Unauthenticated request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '409':
+          description: Idempotency key reused with a different payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          description: Unbalanced, closed period, or validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /accounting/vouchers/{id}/void:
     post:
-      summary: Reverse a posted voucher
+      summary: Void a posted voucher (non-destructive)
       parameters:
         - name: id
           in: path
           required: true
           schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoidVoucherRequest'
+      responses:
+        '200':
+          description: Voided voucher
+        '422':
+          description: Closed period or already voided
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /accounting/gl/trial-balance:
+    get:
+      summary: Get GL trial balance (optionally filtered by period_code)
+      parameters:
+        - name: period_code
+          in: query
+          required: false
+          schema:
             type: string
       responses:
         '200':
-          description: Reversed voucher
+          description: Trial balance rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TrialBalanceRow'
   /treasury/ar-ap/reconciliation:
     get:
       summary: Get AR/AP subledger balances for GL reconciliation
@@ -475,3 +646,118 @@ components:
         total_liabilities: { type: string }
         total_equity: { type: string }
         is_balanced: { type: boolean }
+    RegisterClientRequest:
+      type: object
+      required: [company_id, legal_name]
+      properties:
+        company_id: { type: string }
+        legal_name: { type: string }
+    CompanyProfile:
+      type: object
+      required: [company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency]
+      properties:
+        company_id: { type: string }
+        legal_name: { type: string }
+        regime_code: { type: string }
+        fiscal_year_start_month: { type: integer }
+        functional_currency: { type: string }
+    Period:
+      type: object
+      required: [period_code, start_date, end_date, is_closed]
+      properties:
+        period_code: { type: string }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        is_closed: { type: boolean }
+    Account:
+      type: object
+      required: [account_code, name_vi, normal_balance, is_active]
+      properties:
+        account_code: { type: string }
+        name_vi: { type: string }
+        normal_balance: { type: string, enum: [DEBIT, CREDIT] }
+        is_active: { type: boolean }
+    Partner:
+      type: object
+      required: [id, code, name]
+      properties:
+        id: { type: integer }
+        code: { type: string }
+        name: { type: string }
+        tax_code: { type: [string, 'null'] }
+    CreatePartnerRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        tax_code: { type: [string, 'null'] }
+    TradingItem:
+      type: object
+      required: [id, sku, name, uom, gl_inventory_account]
+      properties:
+        id: { type: integer }
+        sku: { type: string }
+        name: { type: string }
+        uom: { type: string }
+        gl_inventory_account: { type: string }
+    CreateItemRequest:
+      type: object
+      required: [sku, name, uom]
+      properties:
+        sku: { type: string }
+        name: { type: string }
+        uom: { type: string }
+        gl_inventory_account: { type: [string, 'null'] }
+    Warehouse:
+      type: object
+      required: [id, code, name]
+      properties:
+        id: { type: integer }
+        code: { type: string }
+        name: { type: string }
+    CreateWarehouseRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string }
+        name: { type: string }
+    PostVoucherLineRequest:
+      type: object
+      required: [account_code, debit, credit]
+      properties:
+        account_code: { type: string }
+        debit: { type: string }
+        credit: { type: string }
+    PostVoucherRequest:
+      type: object
+      required: [posting_date, description, idempotency_key, lines]
+      properties:
+        posting_date: { type: string, format: date }
+        description: { type: string }
+        idempotency_key: { type: string }
+        lines:
+          type: array
+          items: { $ref: '#/components/schemas/PostVoucherLineRequest' }
+    VoidVoucherRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string }
+    Voucher:
+      type: object
+      required: [id, voucher_number, posting_date, period_code, description, status]
+      properties:
+        id: { type: integer }
+        voucher_number: { type: string }
+        posting_date: { type: string, format: date }
+        period_code: { type: string }
+        description: { type: string }
+        status: { type: string, enum: [POSTED, VOIDED] }
+    TrialBalanceRow:
+      type: object
+      required: [account_code, total_debit, total_credit]
+      properties:
+        account_code: { type: string }
+        total_debit: { type: string }
+        total_credit: { type: string }

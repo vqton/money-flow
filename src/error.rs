@@ -15,6 +15,10 @@ pub enum ApiError {
     #[error("{0}")]
     UnprocessableEntity(String),
 
+    /// Idempotency or state conflict.
+    #[error("{0}")]
+    Conflict(String),
+
     /// Authentication or authorization failure.
     #[error("{0}")]
     Unauthorized(String),
@@ -35,6 +39,7 @@ impl ResponseError for ApiError {
         match self {
             Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::UnprocessableEntity(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::Conflict(_) => StatusCode::CONFLICT,
             Self::Unauthorized(_) => StatusCode::UNAUTHORIZED,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -44,6 +49,7 @@ impl ResponseError for ApiError {
         let code = match self {
             Self::NotFound(_) => "NOT_FOUND",
             Self::UnprocessableEntity(_) => "UNPROCESSABLE_ENTITY",
+            Self::Conflict(_) => "CONFLICT",
             Self::Unauthorized(_) => "UNAUTHORIZED",
             Self::Internal(_) => "INTERNAL_ERROR",
         };

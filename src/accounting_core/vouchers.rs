@@ -62,6 +62,86 @@ pub struct VoucherDto {
     pub status: String,
 }
 
+/// Checks whether a persisted voucher and its lines match a normalized request payload.
+pub fn voucher_payload_matches(
+    existing_date: NaiveDate,
+    existing_description: &str,
+    existing_lines: &[(String, Decimal, Decimal)],
+    req_date: NaiveDate,
+    req_description: &str,
+    req_lines: &[VoucherLineInput],
+) -> bool {
+    if existing_date != req_date
+        || existing_description != req_description.trim()
+        || existing_lines.len() != req_lines.len()
+    {
+        return false;
+    }
+    existing_lines
+        .iter()
+        .zip(req_lines.iter())
+        .all(|((acc, dr, cr), req)| {
+            *acc == req.account_code && *dr == req.debit && *cr == req.credit
+        })
+}
+
+async fn resolve_idempotent_voucher(
+    conn: &mut sqlx::PgConnection,
+    company_id: &str,
+    idempotency_key: &str,
+    req_date: NaiveDate,
+    req_description: &str,
+    req_lines: &[VoucherLineInput],
+) -> Result<Option<HttpResponse>, ApiError> {
+    let Some((id, voucher_number, posting_date, period_code, description, status)) =
+        sqlx::query_as::<_, (i64, String, NaiveDate, String, String, String)>(
+            "SELECT id, voucher_number, posting_date, period_code, description, status
+             FROM vouchers WHERE company_id = $1 AND idempotency_key = $2",
+        )
+        .bind(company_id)
+        .bind(idempotency_key)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?
+    else {
+        return Ok(None);
+    };
+
+    let existing_lines = sqlx::query_as::<_, (String, Decimal, Decimal)>(
+        "SELECT account_code, debit, credit
+         FROM voucher_lines
+         WHERE company_id = $1 AND voucher_id = $2
+         ORDER BY line_no",
+    )
+    .bind(company_id)
+    .bind(id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    if !voucher_payload_matches(
+        posting_date,
+        &description,
+        &existing_lines,
+        req_date,
+        req_description,
+        req_lines,
+    ) {
+        return Err(ApiError::Conflict(
+            "idempotency_key already used with a different payload".to_string(),
+        ));
+    }
+
+    Ok(Some(HttpResponse::Ok().json(VoucherDto {
+        id,
+        voucher_number,
+        posting_date,
+        period_code,
+        description,
+        status,
+    })))
+}
+
 /// Posts a balanced voucher atomically with period lock, COA check, idempotency, and audit log.
 #[post("/api/v1/accounting/vouchers")]
 pub async fn post_voucher(
@@ -97,26 +177,18 @@ pub async fn post_voucher(
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    // Idempotency check inside transaction
-    if let Some((id, voucher_number, posting_date, period_code, description, status)) =
-        sqlx::query_as::<_, (i64, String, NaiveDate, String, String, String)>(
-            "SELECT id, voucher_number, posting_date, period_code, description, status
-             FROM vouchers WHERE company_id = $1 AND idempotency_key = $2",
-        )
-        .bind(&client.company_id)
-        .bind(idempotency_key)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?
+    // Idempotency check inside transaction (verifies canonical payload identity)
+    if let Some(resp) = resolve_idempotent_voucher(
+        &mut tx,
+        &client.company_id,
+        idempotency_key,
+        body.posting_date,
+        &body.description,
+        &domain_lines,
+    )
+    .await?
     {
-        return Ok(HttpResponse::Ok().json(VoucherDto {
-            id,
-            voucher_number,
-            posting_date,
-            period_code,
-            description,
-            status,
-        }));
+        return Ok(resp);
     }
 
     // Period lock check (FOR UPDATE serializes concurrent postings in the same period)
@@ -169,7 +241,7 @@ pub async fn post_voucher(
     .map_err(|e| ApiError::Internal(e.to_string()))?;
     let voucher_number = format_voucher_number(body.posting_date, (count + 1) as u64);
 
-    let voucher_id = sqlx::query_scalar::<_, i64>(
+    let voucher_id = match sqlx::query_scalar::<_, i64>(
         "INSERT INTO vouchers (company_id, voucher_number, posting_date, period_code, description, status, idempotency_key, created_by)
          VALUES ($1, $2, $3, $4, $5, 'POSTED', $6, $7)
          RETURNING id",
@@ -183,7 +255,33 @@ pub async fn post_voucher(
     .bind(user.user_id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    {
+        Ok(id) => id,
+        Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("23505") => {
+            let _ = tx.rollback().await;
+            let mut conn = client
+                .pool
+                .acquire()
+                .await
+                .map_err(|e| ApiError::Internal(e.to_string()))?;
+            if let Some(resp) = resolve_idempotent_voucher(
+                &mut conn,
+                &client.company_id,
+                idempotency_key,
+                body.posting_date,
+                &body.description,
+                &domain_lines,
+            )
+            .await?
+            {
+                return Ok(resp);
+            }
+            return Err(ApiError::Conflict(
+                "idempotency_key already used with a different payload".to_string(),
+            ));
+        }
+        Err(e) => return Err(ApiError::Internal(e.to_string())),
+    };
 
     for (idx, line) in domain_lines.iter().enumerate() {
         sqlx::query(
@@ -361,25 +459,57 @@ pub struct TrialBalanceRow {
     pub total_credit: Decimal,
 }
 
+/// Optional query filter for GL trial balance.
+#[derive(Debug, Deserialize)]
+pub struct TrialBalanceQuery {
+    /// Optional accounting period code (e.g. `2026-12`).
+    pub period_code: Option<String>,
+}
+
 /// Computes exact `Decimal` trial balance from `POSTED` voucher lines.
 #[get("/api/v1/accounting/gl/trial-balance")]
 pub async fn trial_balance(
     control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
+    query: web::Query<TrialBalanceQuery>,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-    let rows = sqlx::query_as::<_, (String, Decimal, Decimal)>(
-        "SELECT l.account_code, COALESCE(SUM(l.debit), 0), COALESCE(SUM(l.credit), 0)
-         FROM voucher_lines l
-         JOIN vouchers v ON v.id = l.voucher_id
-         WHERE l.company_id = $1 AND v.status = 'POSTED'
-         GROUP BY l.account_code
-         ORDER BY l.account_code",
-    )
-    .bind(&client.company_id)
-    .fetch_all(&client.pool)
-    .await
+    let period_filter = query
+        .period_code
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let rows = match period_filter {
+        Some(period_code) => {
+            sqlx::query_as::<_, (String, Decimal, Decimal)>(
+                "SELECT l.account_code, COALESCE(SUM(l.debit), 0), COALESCE(SUM(l.credit), 0)
+                 FROM voucher_lines l
+                 JOIN vouchers v ON v.id = l.voucher_id
+                 WHERE l.company_id = $1 AND v.status = 'POSTED' AND v.period_code = $2
+                 GROUP BY l.account_code
+                 ORDER BY l.account_code",
+            )
+            .bind(&client.company_id)
+            .bind(period_code)
+            .fetch_all(&client.pool)
+            .await
+        }
+        None => {
+            sqlx::query_as::<_, (String, Decimal, Decimal)>(
+                "SELECT l.account_code, COALESCE(SUM(l.debit), 0), COALESCE(SUM(l.credit), 0)
+                 FROM voucher_lines l
+                 JOIN vouchers v ON v.id = l.voucher_id
+                 WHERE l.company_id = $1 AND v.status = 'POSTED'
+                 GROUP BY l.account_code
+                 ORDER BY l.account_code",
+            )
+            .bind(&client.company_id)
+            .fetch_all(&client.pool)
+            .await
+        }
+    }
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     let result: Vec<TrialBalanceRow> = rows
@@ -405,5 +535,50 @@ mod tests {
         let d = NaiveDate::from_ymd_opt(2026, 12, 18).unwrap();
         assert_eq!(format_voucher_number(d, 1), "JV-202612-000001");
         assert_eq!(format_voucher_number(d, 42), "JV-202612-000042");
+    }
+
+    #[test]
+    fn voucher_payload_matches_ignores_decimal_scale_and_detects_diff() {
+        let d = NaiveDate::from_ymd_opt(2026, 12, 18).unwrap();
+        let existing_lines = vec![
+            (
+                "642".to_string(),
+                Decimal::new(10000000000, 4),
+                Decimal::ZERO,
+            ),
+            (
+                "1111".to_string(),
+                Decimal::ZERO,
+                Decimal::new(10000000000, 4),
+            ),
+        ];
+        let req_lines = vec![
+            VoucherLineInput {
+                account_code: "642".to_string(),
+                debit: Decimal::new(1000000, 0),
+                credit: Decimal::ZERO,
+            },
+            VoucherLineInput {
+                account_code: "1111".to_string(),
+                debit: Decimal::ZERO,
+                credit: Decimal::new(1000000, 0),
+            },
+        ];
+        assert!(voucher_payload_matches(
+            d,
+            "Chi phi",
+            &existing_lines,
+            d,
+            "  Chi phi  ",
+            &req_lines
+        ));
+        assert!(!voucher_payload_matches(
+            d,
+            "Chi phi",
+            &existing_lines,
+            d,
+            "Other",
+            &req_lines
+        ));
     }
 }

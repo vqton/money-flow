@@ -97,5 +97,88 @@ export interface components {
       total_equity: string;
       is_balanced: boolean;
     };
+    RegisterClientRequest: {
+      company_id: string;
+      legal_name: string;
+    };
+    CompanyProfile: {
+      company_id: string;
+      legal_name: string;
+      regime_code: string;
+      fiscal_year_start_month: number;
+      functional_currency: string;
+    };
+    Period: {
+      period_code: string;
+      start_date: string;
+      end_date: string;
+      is_closed: boolean;
+    };
+    Account: {
+      account_code: string;
+      name_vi: string;
+      normal_balance: 'DEBIT' | 'CREDIT';
+      is_active: boolean;
+    };
+    Partner: {
+      id: number;
+      code: string;
+      name: string;
+      tax_code: string | null;
+    };
+    CreatePartnerRequest: {
+      code: string;
+      name: string;
+      tax_code?: string | null;
+    };
+    TradingItem: {
+      id: number;
+      sku: string;
+      name: string;
+      uom: string;
+      gl_inventory_account: string;
+    };
+    CreateItemRequest: {
+      sku: string;
+      name: string;
+      uom: string;
+      gl_inventory_account?: string | null;
+    };
+    Warehouse: {
+      id: number;
+      code: string;
+      name: string;
+    };
+    CreateWarehouseRequest: {
+      code: string;
+      name: string;
+    };
+    PostVoucherLineRequest: {
+      account_code: string;
+      debit: string;
+      credit: string;
+    };
+    PostVoucherRequest: {
+      posting_date: string;
+      description: string;
+      idempotency_key: string;
+      lines: components['schemas']['PostVoucherLineRequest'][];
+    };
+    VoidVoucherRequest: {
+      reason: string;
+    };
+    Voucher: {
+      id: number;
+      voucher_number: string;
+      posting_date: string;
+      period_code: string;
+      description: string;
+      status: 'POSTED' | 'VOIDED';
+    };
+    TrialBalanceRow: {
+      account_code: string;
+      total_debit: string;
+      total_credit: string;
+    };
   };
 }
