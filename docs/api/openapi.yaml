@@ -462,6 +462,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ArApSummary'
+  /treasury/cash:
+    get:
+      summary: List posted AR receipts and AP payments
+      responses:
+        '200':
+          description: Cash/Bank transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CashTransactionSummary'
   /treasury/ar/receipts:
     post:
       summary: Record customer cash/bank receipt (Dr 111*/112* / Cr 131) and decrease AR subledger
@@ -531,6 +543,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
   /trading/purchases:
+    get:
+      summary: List posted trading purchases with receipt metadata
+      responses:
+        '200':
+          description: Trading purchases
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PurchaseSummary'
     post:
       summary: Post trading purchase atomically (GL + inventory + AP subledger)
       requestBody:
@@ -564,6 +587,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+  /trading/purchase-returns/eligible:
+    get:
+      summary: List posted purchase receipts with cumulative returned and remaining returnable quantities
+      responses:
+        '200':
+          description: Eligible purchase receipts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReturnableReceipt'
   /trading/purchase-returns:
     post:
       summary: Post purchase return at original receipt cost (Dr 331 / Cr Inventory)
@@ -578,6 +613,12 @@ paths:
           description: Purchase return posted
         '200':
           description: Idempotent replay
+        '409':
+          description: Idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '422':
           description: Insufficient stock, validation, or closed-period error
           content:
@@ -585,6 +626,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
   /trading/sales:
+    get:
+      summary: List posted trading sales
+      responses:
+        '200':
+          description: Trading sales
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SalesSummary'
     post:
       summary: Post trading sale atomically (AR + revenue + VAT + COGS + inventory issue)
       requestBody:
@@ -630,6 +682,14 @@ paths:
       responses:
         '201':
           description: Transfer recorded
+        '200':
+          description: Idempotent replay
+        '409':
+          description: Idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '422':
           description: Insufficient stock or closed-period error
           content:
@@ -754,24 +814,87 @@ components:
         is_active: { type: boolean }
     PurchaseSummary:
       type: object
-      required: [id, date, invoice_no, supplier, total, status]
+      required:
+        - id
+        - date
+        - invoice_no
+        - supplier_id
+        - supplier
+        - warehouse_id
+        - warehouse
+        - item_id
+        - item_sku
+        - qty
+        - unit_cost
+        - total
+        - status
       properties:
-        id: { type: string }
+        id: { type: integer }
         date: { type: string, format: date }
         invoice_no: { type: string }
+        supplier_id: { type: integer }
         supplier: { type: string }
+        warehouse_id: { type: integer }
+        warehouse: { type: string }
+        item_id: { type: integer }
+        item_sku: { type: string }
+        qty: { type: string }
+        unit_cost: { type: string }
         total: { type: string }
-        status: { type: string, enum: [DRAFT, POSTED, REVERSED] }
+        status: { type: string, enum: [POSTED, REVERSED, VOIDED] }
+    ReturnableReceipt:
+      type: object
+      required:
+        - movement_id
+        - voucher_id
+        - date
+        - invoice_no
+        - supplier_id
+        - supplier
+        - warehouse_id
+        - warehouse
+        - item_id
+        - item_sku
+        - original_qty
+        - returned_qty
+        - remaining_qty
+        - unit_cost
+      properties:
+        movement_id: { type: integer }
+        voucher_id: { type: integer }
+        date: { type: string, format: date }
+        invoice_no: { type: string }
+        supplier_id: { type: integer }
+        supplier: { type: string }
+        warehouse_id: { type: integer }
+        warehouse: { type: string }
+        item_id: { type: integer }
+        item_sku: { type: string }
+        original_qty: { type: string }
+        returned_qty: { type: string }
+        remaining_qty: { type: string }
+        unit_cost: { type: string }
     SalesSummary:
       type: object
       required: [id, date, invoice_no, customer, total, status]
       properties:
-        id: { type: string }
+        id: { type: integer }
         date: { type: string, format: date }
         invoice_no: { type: string }
         customer: { type: string }
         total: { type: string }
-        status: { type: string, enum: [DRAFT, POSTED, REVERSED] }
+        status: { type: string, enum: [POSTED, REVERSED, VOIDED] }
+    CashTransactionSummary:
+      type: object
+      required: [id, date, voucher_no, kind, partner, amount, status]
+      properties:
+        id: { type: integer }
+        date: { type: string, format: date }
+        voucher_no: { type: string }
+        kind: { type: string }
+        partner: { type: string }
+        amount: { type: string }
+        status: { type: string, enum: [POSTED, REVERSED, VOIDED] }
     InventoryMovement:
       type: object
       required: [id, date, doc_no, kind, warehouse, status]
@@ -1044,6 +1167,8 @@ components:
         posting_date: { type: string, format: date }
         qty: { type: string }
         original_unit_cost: { type: string }
+        original_voucher_id: { type: [integer, 'null'] }
+        original_movement_id: { type: [integer, 'null'] }
         description: { type: string }
         idempotency_key: { type: string }
     TradingSaleRequest:
@@ -1080,6 +1205,7 @@ components:
         item_id: { type: integer }
         movement_date: { type: string, format: date }
         qty: { type: string }
+        idempotency_key: { type: [string, 'null'] }
     RecalculateCostRequest:
       type: object
       required: [posting_date]

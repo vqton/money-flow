@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { PurchaseFormPage, computePurchasePreviewScaled } from './PurchaseFormPage';
+import { PurchaseListPage } from './PurchaseListPage';
+import { PurchaseReturnFormPage, computePurchaseReturnPreviewScaled } from './PurchaseReturnFormPage';
 import { SalesFormPage, computeSalePreviewScaled } from './SalesFormPage';
+import { SalesListPage } from './SalesListPage';
 
 vi.mock('@tanstack/react-query', async () => {
   const actual = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
@@ -59,5 +62,27 @@ describe('PurchaseFormPage & SalesFormPage', () => {
     const html = renderToStaticMarkup(<SalesFormPage onCancel={vi.fn()} onSaved={vi.fn()} />);
     expect(html).toContain('INSUFFICIENT_STOCK');
     expect(html).toContain('disabled');
+  });
+
+  it('renders PurchaseListPage, SalesListPage, and PurchaseReturnFormPage states', () => {
+    expect(computePurchaseReturnPreviewScaled('3', '11000')).toBe(330_000_000n);
+    mockedUseQuery.mockReturnValue({
+      data: [{ movement_id: 10, voucher_id: 1, id: 1, date: '2026-12-05', invoice_no: 'JV-202612-000001', supplier_id: 1, supplier: 'NCC01', warehouse_id: 1, warehouse: 'Kho 1', item_id: 1, item_sku: 'SP01', qty: '10', original_qty: '10', returned_qty: '4', remaining_qty: '6', unit_cost: '11000', total: '1210000.0000', customer: 'KH01', status: 'POSTED' }],
+      isLoading: false,
+      isError: false,
+      error: null,
+    } as unknown as ReturnType<typeof useQuery>);
+    mockedUseMutation.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+      isError: true,
+      error: new Error('RETURN_QTY_EXCEEDS_RECEIPT'),
+    } as unknown as ReturnType<typeof useMutation>);
+
+    expect(renderToStaticMarkup(<PurchaseListPage onCreateNew={vi.fn()} onPurchaseReturn={vi.fn()} />)).toContain('Trả lại hàng mua');
+    expect(renderToStaticMarkup(<SalesListPage onCreateNew={vi.fn()} />)).toContain('KH01');
+    const pretHtml = renderToStaticMarkup(<PurchaseReturnFormPage onCancel={vi.fn()} onSaved={vi.fn()} />);
+    expect(pretHtml).toContain('RETURN_QTY_EXCEEDS_RECEIPT');
+    expect(pretHtml).toContain('Trả lại Hàng mua');
   });
 });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setExpectedClientContext, tradingApi, treasuryApi } from './client';
+import { cashApi, setExpectedClientContext, tradingApi, treasuryApi } from './client';
 
 describe('Wave 10.9 typed tradingApi & treasuryApi', () => {
   afterEach(() => {
@@ -84,6 +84,67 @@ describe('Wave 10.9 typed tradingApi & treasuryApi', () => {
       expect.objectContaining({
         headers: expect.objectContaining({ 'X-Client-Context': '0300000099' }),
       }),
+    );
+
+    await tradingApi.listPurchases();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/trading/purchases',
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-Client-Context': '0300000099' }),
+      }),
+    );
+
+    await tradingApi.listReturnableReceipts();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/trading/purchase-returns/eligible',
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-Client-Context': '0300000099' }),
+      }),
+    );
+
+    await tradingApi.listSales();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/trading/sales',
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-Client-Context': '0300000099' }),
+      }),
+    );
+
+    await cashApi.list();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/treasury/cash',
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-Client-Context': '0300000099' }),
+      }),
+    );
+
+    await tradingApi.createPurchaseReturn({
+      supplier_id: 1,
+      warehouse_id: 1,
+      item_id: 1,
+      posting_date: '2026-12-12',
+      qty: '2',
+      original_unit_cost: '10000',
+      original_voucher_id: 1,
+      description: 'Tra hang',
+      idempotency_key: 'pret-1',
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/trading/purchase-returns',
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    await tradingApi.createTransfer({
+      from_warehouse_id: 1,
+      to_warehouse_id: 2,
+      item_id: 1,
+      movement_date: '2026-12-13',
+      qty: '5',
+      idempotency_key: 'xfer-1',
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/trading/transfers',
+      expect.objectContaining({ method: 'POST' }),
     );
   });
 

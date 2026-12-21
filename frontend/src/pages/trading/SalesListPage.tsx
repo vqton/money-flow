@@ -17,7 +17,7 @@ export function SalesListPage({ onCreateNew }: { onCreateNew: () => void }) {
         date: r.date,
         invoiceNo: r.invoice_no,
         customer: r.customer,
-        total: Number(r.total),
+        total: r.total,
         status: r.status,
       }))
     : [];
@@ -38,12 +38,13 @@ export function SalesListPage({ onCreateNew }: { onCreateNew: () => void }) {
         rowKey="id"
         loading={isLoading}
         dataSource={data}
+        locale={{ emptyText: 'Chưa có chứng từ bán hàng.' }}
         pagination={{ pageSize: 20 }}
         columns={[
           { title: 'Ngày HĐ', dataIndex: 'date', width: 110 },
-          { title: 'Số HĐ', dataIndex: 'invoiceNo', width: 110 },
+          { title: 'Số HĐ', dataIndex: 'invoiceNo', width: 150 },
           { title: 'Khách hàng', dataIndex: 'customer' },
-          { title: 'Tổng thanh toán', dataIndex: 'total', align: 'right', render: (v: number) => v.toLocaleString('vi-VN') },
+          { title: 'Tổng thanh toán (đ)', dataIndex: 'total', align: 'right' },
           { title: 'Trạng thái', dataIndex: 'status', render: (s) => <StatusBadge status={s} /> },
         ]}
       />

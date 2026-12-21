@@ -25,6 +25,7 @@ import { CashBankListPage } from './cash/CashBankListPage';
 import { CashBankFormPage } from './cash/CashBankFormPage';
 import { PurchaseListPage } from './trading/PurchaseListPage';
 import { PurchaseFormPage } from './trading/PurchaseFormPage';
+import { PurchaseReturnFormPage } from './trading/PurchaseReturnFormPage';
 import { SalesListPage } from './trading/SalesListPage';
 import { SalesFormPage } from './trading/SalesFormPage';
 import { InventoryListPage } from './inventory/InventoryListPage';
@@ -71,6 +72,7 @@ const BREADCRUMBS: Record<RouteKey, string[]> = {
   'ACC-CASH-002': ['Khách hàng', 'Tiền mặt & Ngân hàng', 'Lập Phiếu'],
   'ACC-PUR-001': ['Khách hàng', 'Mua hàng'],
   'ACC-PUR-002': ['Khách hàng', 'Mua hàng', 'Lập Hóa đơn Mua'],
+  'ACC-PUR-003': ['Khách hàng', 'Mua hàng', 'Trả lại Hàng mua'],
   'ACC-SAL-001': ['Khách hàng', 'Bán hàng'],
   'ACC-SAL-002': ['Khách hàng', 'Bán hàng', 'Lập Hóa đơn Bán'],
   'ACC-INV-001': ['Khách hàng', 'Kho', 'Nhập / Xuất / Chuyển'],
@@ -285,12 +287,18 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       )}
       {route === 'ACC-CASH-001' && <CashBankListPage onCreateNew={() => setRoute('ACC-CASH-002')} />}
       {route === 'ACC-CASH-002' && <CashBankFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-CASH-001')} onSaved={() => setRoute('ACC-CASH-001')} />}
-      {route === 'ACC-PUR-001' && <PurchaseListPage onCreateNew={() => setRoute('ACC-PUR-002')} />}
+      {route === 'ACC-PUR-001' && (
+        <PurchaseListPage
+          onCreateNew={() => setRoute('ACC-PUR-002')}
+          onPurchaseReturn={() => setRoute('ACC-PUR-003')}
+        />
+      )}
       {route === 'ACC-PUR-002' && <PurchaseFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-PUR-001')} onSaved={() => setRoute('ACC-PUR-001')} />}
+      {route === 'ACC-PUR-003' && <PurchaseReturnFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-PUR-001')} onSaved={() => setRoute('ACC-PUR-001')} />}
       {route === 'ACC-SAL-001' && <SalesListPage onCreateNew={() => setRoute('ACC-SAL-002')} />}
       {route === 'ACC-SAL-002' && <SalesFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-SAL-001')} onSaved={() => setRoute('ACC-SAL-001')} />}
       {route === 'ACC-INV-001' && <InventoryListPage onCreateNew={() => setRoute('ACC-INV-002')} />}
-      {route === 'ACC-INV-002' && <InventoryFormPage onCancel={() => setRoute('ACC-INV-001')} onSaved={() => setRoute('ACC-INV-001')} />}
+      {route === 'ACC-INV-002' && <InventoryFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-INV-001')} onSaved={() => setRoute('ACC-INV-001')} />}
       {route === 'ACC-INV-004' && (
         <>
           <TradingReconciliationCard />

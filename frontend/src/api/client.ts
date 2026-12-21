@@ -156,7 +156,18 @@ export const glApi = {
 };
 
 export const cashApi = {
-  list: () => apiFetch<Array<{ id: string; date: string; voucher_no: string; kind: string; partner: string; amount: string; status: 'DRAFT' | 'POSTED' | 'REVERSED' }>>('/api/v1/accounting/cash'),
+  list: () =>
+    apiFetch<
+      Array<{
+        id: number;
+        date: string;
+        voucher_no: string;
+        kind: string;
+        partner: string;
+        amount: string;
+        status: 'POSTED' | 'REVERSED' | 'VOIDED';
+      }>
+    >('/api/v1/treasury/cash'),
   create: (payload: Record<string, unknown>) =>
     apiFetch<void>('/api/v1/accounting/cash', { method: 'POST', body: JSON.stringify(payload) }),
 };
@@ -252,16 +263,109 @@ export const treasuryApi = {
   arApSummary: () => apiFetch<ArApSummaryDto>('/api/v1/treasury/ar-ap/summary'),
 };
 
+export interface TradingPurchaseListItem {
+  id: number;
+  date: string;
+  invoice_no: string;
+  supplier_id: number;
+  supplier: string;
+  warehouse_id: number;
+  warehouse: string;
+  item_id: number;
+  item_sku: string;
+  qty: string;
+  unit_cost: string;
+  total: string;
+  status: 'POSTED' | 'REVERSED' | 'VOIDED';
+}
+
+export interface TradingSaleListItem {
+  id: number;
+  date: string;
+  invoice_no: string;
+  customer: string;
+  total: string;
+  status: 'POSTED' | 'REVERSED' | 'VOIDED';
+}
+
+export interface ReturnableReceiptItem {
+  movement_id: number;
+  voucher_id: number;
+  date: string;
+  invoice_no: string;
+  supplier_id: number;
+  supplier: string;
+  warehouse_id: number;
+  warehouse: string;
+  item_id: number;
+  item_sku: string;
+  original_qty: string;
+  returned_qty: string;
+  remaining_qty: string;
+  unit_cost: string;
+}
+
+export interface PurchaseReturnPayload {
+  supplier_id: number;
+  warehouse_id: number;
+  item_id: number;
+  posting_date: string;
+  qty: string;
+  original_unit_cost: string;
+  original_voucher_id?: number;
+  original_movement_id?: number;
+  description: string;
+  idempotency_key: string;
+}
+
+export interface PurchaseReturnResult {
+  voucher: VoucherDto;
+  qty_on_hand?: string;
+  total_value?: string;
+  return_value?: string;
+  replayed: boolean;
+}
+
+export interface WarehouseTransferPayload {
+  from_warehouse_id: number;
+  to_warehouse_id: number;
+  item_id: number;
+  movement_date: string;
+  qty: string;
+  idempotency_key?: string;
+}
+
+export interface WarehouseTransferResult {
+  from_warehouse_id: number;
+  to_warehouse_id: number;
+  qty: string;
+  transfer_value: string;
+  gl_impact: boolean;
+  replayed?: boolean;
+}
+
 export const tradingApi = {
-  listPurchases: () => apiFetch<Array<{ id: string; date: string; invoice_no: string; supplier: string; total: string; status: 'DRAFT' | 'POSTED' | 'REVERSED' }>>('/api/v1/accounting/purchases'),
+  listPurchases: () => apiFetch<TradingPurchaseListItem[]>('/api/v1/trading/purchases'),
+  listReturnableReceipts: () =>
+    apiFetch<ReturnableReceiptItem[]>('/api/v1/trading/purchase-returns/eligible'),
   createPurchase: (payload: TradingPurchasePayload) =>
     apiFetch<TradingPurchaseResult>('/api/v1/trading/purchases', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  listSales: () => apiFetch<Array<{ id: string; date: string; invoice_no: string; customer: string; total: string; status: 'DRAFT' | 'POSTED' | 'REVERSED' }>>('/api/v1/accounting/sales'),
+  createPurchaseReturn: (payload: PurchaseReturnPayload) =>
+    apiFetch<PurchaseReturnResult>('/api/v1/trading/purchase-returns', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listSales: () => apiFetch<TradingSaleListItem[]>('/api/v1/trading/sales'),
   createSale: (payload: TradingSalePayload) =>
     apiFetch<TradingSaleResult>('/api/v1/trading/sales', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  createTransfer: (payload: WarehouseTransferPayload) =>
+    apiFetch<WarehouseTransferResult>('/api/v1/trading/transfers', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

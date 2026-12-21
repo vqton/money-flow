@@ -16,9 +16,9 @@ export function CashBankListPage({ onCreateNew }: { onCreateNew: () => void }) {
         id: r.id,
         date: r.date,
         voucherNo: r.voucher_no,
-        kind: r.kind,
+        kind: r.kind === 'AR_RECEIPT' ? 'Thu tiền KH (131)' : r.kind === 'AP_PAYMENT' ? 'Chi trả NCC (331)' : r.kind,
         partner: r.partner,
-        amount: Number(r.amount),
+        amount: r.amount,
         status: r.status,
       }))
     : [];
@@ -41,13 +41,14 @@ export function CashBankListPage({ onCreateNew }: { onCreateNew: () => void }) {
         rowKey="id"
         loading={isLoading}
         dataSource={data}
+        locale={{ emptyText: 'Chưa có phát sinh thu/chi.' }}
         pagination={{ pageSize: 20 }}
         columns={[
           { title: 'Ngày CT', dataIndex: 'date', width: 110 },
-          { title: 'Số CT', dataIndex: 'voucherNo', width: 110 },
-          { title: 'Loại', dataIndex: 'kind', width: 120 },
+          { title: 'Số CT', dataIndex: 'voucherNo', width: 150 },
+          { title: 'Loại', dataIndex: 'kind', width: 160 },
           { title: 'Đối tượng', dataIndex: 'partner' },
-          { title: 'Số tiền (VND)', dataIndex: 'amount', align: 'right', render: (v: number) => v.toLocaleString('vi-VN') },
+          { title: 'Số tiền (đ)', dataIndex: 'amount', align: 'right' },
           { title: 'Trạng thái', dataIndex: 'status', render: (s) => <StatusBadge status={s} /> },
         ]}
       />
