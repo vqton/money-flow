@@ -107,11 +107,49 @@ export type CreateWarehouseRequest = components['schemas']['CreateWarehouseReque
 export type PostVoucherRequest = components['schemas']['PostVoucherRequest'];
 export type TrialBalanceRowDto = components['schemas']['TrialBalanceRow'];
 
+export interface HealthCheckItemDto {
+  code: string;
+  name: string;
+  status: 'PASS' | 'WARNING' | 'BLOCKED' | 'NOT_AVAILABLE';
+  severity: 'BLOCKING' | 'WARNING' | 'INFORMATIONAL';
+  message: string;
+  affected_count: number;
+  amount: string | null;
+  action_path: string | null;
+  source: string;
+}
+
+export interface PeriodHealthCheckDto {
+  company_id: string;
+  period_code: string;
+  start_date: string;
+  end_date: string;
+  is_closed: boolean;
+  closed_at: string | null;
+  closed_by: number | null;
+  overall_readiness: 'READY_TO_CLOSE' | 'BLOCKED' | 'CLOSED';
+  blocking_count: number;
+  warning_count: number;
+  unavailable_count: number;
+  checks: HealthCheckItemDto[];
+  generated_at: string;
+}
+
 export const setupApi = {
   getConfig: () => apiFetch<CompanyConfigDto>('/api/v1/accounting/company'),
   listPeriods: () => apiFetch<PeriodDto[]>('/api/v1/accounting/periods'),
+  getPeriodHealthCheck: (periodCode: string) =>
+    apiFetch<PeriodHealthCheckDto>(
+      `/api/v1/accounting/periods/${encodeURIComponent(periodCode)}/health-check`,
+    ),
   closePeriod: (periodCode: string) =>
-    apiFetch<{ period_code: string; is_closed: boolean }>(
+    apiFetch<{
+      period_code: string;
+      is_closed: boolean;
+      closed_at?: string | null;
+      closed_by?: number | null;
+      health_check?: PeriodHealthCheckDto;
+    }>(
       `/api/v1/accounting/periods/${encodeURIComponent(periodCode)}/close`,
       { method: 'POST' },
     ),

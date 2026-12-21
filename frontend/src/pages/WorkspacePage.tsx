@@ -283,6 +283,19 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
           onLockPeriod={() => {
             void queryClient.invalidateQueries({ queryKey: ['accounting', 'periods'] });
           }}
+          onNavigate={(path) => {
+            const routeMap: Record<string, RouteKey> = {
+              'trial-balance': 'ACC-GL-005',
+              vouchers: 'ACC-GL-001',
+              'inventory-valuation': 'ACC-INV-004',
+              'ar-ap-summary': 'ACC-ARAP-001',
+              'cash-bank-list': 'ACC-CASH-001',
+              documents: 'ACC-DOC-001',
+              periods: 'ACC-SET-002',
+            };
+            const target = routeMap[path];
+            if (target) setRoute(target);
+          }}
         />
       )}
       {route === 'ACC-CASH-001' && <CashBankListPage onCreateNew={() => setRoute('ACC-CASH-002')} />}

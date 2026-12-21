@@ -1,20 +1,85 @@
-import { Alert, Button, Card, List, Space, Typography, message } from 'antd';
-import { CheckCircleOutlined, LockOutlined } from '@ant-design/icons';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { setupApi } from '../../api/client';
+import type { ReactNode } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  List,
+  Popconfirm,
+  Space,
+  Spin,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import {
+  CheckCircleOutlined,
+  CloseCircleOutlined,
+  ExclamationCircleOutlined,
+  LockOutlined,
+  MinusCircleOutlined,
+  ReloadOutlined,
+} from '@ant-design/icons';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type HealthCheckItemDto, setupApi } from '../../api/client';
 
 export interface PeriodClosePageProps {
   activePeriod: string;
   isClosed: boolean;
   onLockPeriod: () => void;
+  onNavigate?: (path: string) => void;
+}
+
+const STATUS_META: Record<
+  HealthCheckItemDto['status'],
+  { color: string; label: string; icon: ReactNode }
+> = {
+  PASS: {
+    color: 'success',
+    label: 'Đạt',
+    icon: <CheckCircleOutlined style={{ color: '#16a34a' }} />,
+  },
+  WARNING: {
+    color: 'warning',
+    label: 'Cảnh báo',
+    icon: <ExclamationCircleOutlined style={{ color: '#d97706' }} />,
+  },
+  BLOCKED: {
+    color: 'error',
+    label: 'Chặn khóa sổ',
+    icon: <CloseCircleOutlined style={{ color: '#dc2626' }} />,
+  },
+  NOT_AVAILABLE: {
+    color: 'default',
+    label: 'Chưa hỗ trợ',
+    icon: <MinusCircleOutlined style={{ color: '#64748b' }} />,
+  },
+};
+
+export function formatCloseError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  if (raw.includes('PERIOD_CLOSE_BLOCKED')) {
+    return 'Không thể khóa sổ vì còn vấn đề bắt buộc chưa đạt (ví dụ: chưa tính giá xuất kho hoặc lệch đối chiếu). Vui lòng xử lý các mục Chặn khóa sổ bên dưới rồi bấm Kiểm tra lại.';
+  }
+  if (raw.includes('PERIOD_ALREADY_CLOSED')) {
+    return 'Kỳ kế toán này đã được khóa sổ trước đó. Vui lòng tải lại trạng thái kỳ.';
+  }
+  return raw || 'Không thể khóa sổ kỳ kế toán. Vui lòng thử lại.';
 }
 
 export function PeriodClosePage({
   activePeriod,
   isClosed,
   onLockPeriod,
+  onNavigate,
 }: PeriodClosePageProps) {
   const queryClient = useQueryClient();
+
+  const healthQuery = useQuery({
+    queryKey: ['accounting', 'periods', activePeriod, 'health-check'],
+    queryFn: () => setupApi.getPeriodHealthCheck(activePeriod),
+    enabled: Boolean(activePeriod),
+  });
+
   const closeMutation = useMutation({
     mutationFn: () => setupApi.closePeriod(activePeriod),
     onSuccess: async () => {
@@ -22,48 +87,194 @@ export function PeriodClosePage({
       onLockPeriod();
       void message.success(`Đã khóa sổ kỳ ${activePeriod}`);
     },
-    onError: (err: Error) => void message.error(err.message),
+    onError: (err: Error) => void message.error(formatCloseError(err)),
   });
-  const checks = [
-    'Không còn chứng từ ở trạng thái Nháp',
-    'Đã tính giá bình quân gia quyền & đối chiếu Kho - Sổ cái',
-    'Bảng cân đối tài khoản cân đối (Tổng Nợ = Tổng Có)',
-  ];
+
+  const data = healthQuery.data;
+  const effectiveClosed = isClosed || Boolean(data?.is_closed);
+  const blockingChecks = (data?.checks ?? []).filter((c) => c.status === 'BLOCKED');
+  const warningChecks = (data?.checks ?? []).filter((c) => c.status === 'WARNING');
+  const otherChecks = (data?.checks ?? []).filter(
+    (c) => c.status === 'PASS' || c.status === 'NOT_AVAILABLE',
+  );
+  const canClose = !effectiveClosed && Boolean(data) && (data?.blocking_count ?? 1) === 0;
+
+  const readinessTag = effectiveClosed ? (
+    <Tag color="default">Đã khóa sổ</Tag>
+  ) : data?.overall_readiness === 'READY_TO_CLOSE' ? (
+    <Tag color="success">Sẵn sàng khóa sổ</Tag>
+  ) : data?.overall_readiness === 'BLOCKED' ? (
+    <Tag color="error">Bị chặn ({data.blocking_count} lỗi)</Tag>
+  ) : null;
+
+  const renderCheckItem = (item: HealthCheckItemDto) => {
+    const meta = STATUS_META[item.status];
+    return (
+      <List.Item
+        key={item.code}
+        actions={
+          item.action_path && onNavigate
+            ? [
+                <Button
+                  key="nav"
+                  size="small"
+                  type="link"
+                  onClick={() => onNavigate(item.action_path as string)}
+                >
+                  Xem chi tiết
+                </Button>,
+              ]
+            : undefined
+        }
+      >
+        <Space direction="vertical" size={2} style={{ width: '100%' }}>
+          <Space wrap>
+            {meta.icon}
+            <Typography.Text strong>{item.name}</Typography.Text>
+            <Tag color={meta.color}>{meta.label}</Tag>
+            {item.affected_count > 0 && (
+              <Typography.Text type="secondary">
+                ({item.affected_count} bản ghi)
+              </Typography.Text>
+            )}
+            {item.amount !== null && (
+              <Typography.Text code>{item.amount} VND</Typography.Text>
+            )}
+          </Space>
+          <Typography.Text type="secondary">{item.message}</Typography.Text>
+        </Space>
+      </List.Item>
+    );
+  };
 
   return (
-    <Card title={<Typography.Title level={4} style={{ margin: 0 }}>Khóa sổ & Kết chuyển cuối kỳ ({activePeriod})</Typography.Title>}>
-      {isClosed && (
+    <Card
+      title={
+        <Space wrap>
+          <Typography.Title level={4} style={{ margin: 0 }}>
+            Kiểm tra &amp; Khóa sổ cuối kỳ ({activePeriod})
+          </Typography.Title>
+          {readinessTag}
+        </Space>
+      }
+      extra={
+        <Button
+          icon={<ReloadOutlined />}
+          onClick={() => void healthQuery.refetch()}
+          loading={healthQuery.isFetching}
+        >
+          Kiểm tra lại
+        </Button>
+      }
+    >
+      {effectiveClosed && (
         <Alert
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
           message={`Kỳ ${activePeriod} đã được khóa sổ.`}
+          description={
+            data?.closed_at
+              ? `Thời điểm khóa sổ: ${data.closed_at} (Người thực hiện ID: ${data.closed_by ?? '-'})`
+              : undefined
+          }
         />
       )}
-      <List
-        bordered
-        dataSource={checks}
-        style={{ marginBottom: 16 }}
-        renderItem={(item) => (
-          <List.Item>
-            <Space>
-              <CheckCircleOutlined style={{ color: '#16a34a' }} />
-              <Typography.Text>{item}</Typography.Text>
-            </Space>
-          </List.Item>
-        )}
-      />
+
+      {healthQuery.isError && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="Không tải được kết quả kiểm tra cuối kỳ"
+          description={(healthQuery.error as Error)?.message}
+        />
+      )}
+
+      {closeMutation.isError && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="Khóa sổ thất bại"
+          description={formatCloseError(closeMutation.error)}
+        />
+      )}
+
+      {healthQuery.isLoading ? (
+        <div style={{ padding: 24, textAlign: 'center' }}>
+          <Spin />
+          <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
+            Đang kiểm tra đối chiếu cuối kỳ...
+          </Typography.Paragraph>
+        </div>
+      ) : (
+        data && (
+          <>
+            {blockingChecks.length > 0 && (
+              <Alert
+                type="error"
+                showIcon
+                style={{ marginBottom: 16 }}
+                message={`Không thể khóa sổ: còn ${blockingChecks.length} vấn đề bắt buộc cần xử lý`}
+                description="Vui lòng khắc phục toàn bộ mục Chặn khóa sổ bên dưới rồi bấm Kiểm tra lại."
+              />
+            )}
+
+            {blockingChecks.length > 0 && (
+              <List
+                header={<Typography.Text strong type="danger">Vấn đề chặn khóa sổ ({blockingChecks.length})</Typography.Text>}
+                bordered
+                dataSource={blockingChecks}
+                style={{ marginBottom: 16 }}
+                renderItem={renderCheckItem}
+              />
+            )}
+
+            {warningChecks.length > 0 && (
+              <List
+                header={<Typography.Text strong>Cảnh báo ({warningChecks.length})</Typography.Text>}
+                bordered
+                dataSource={warningChecks}
+                style={{ marginBottom: 16 }}
+                renderItem={renderCheckItem}
+              />
+            )}
+
+            <List
+              header={<Typography.Text strong>Kiểm tra đã đạt &amp; trạng thái khác</Typography.Text>}
+              bordered
+              dataSource={otherChecks}
+              style={{ marginBottom: 16 }}
+              renderItem={renderCheckItem}
+            />
+
+            <Typography.Paragraph type="secondary" style={{ marginBottom: 16 }}>
+              Cập nhật lúc: {data.generated_at} • Chặn: {data.blocking_count} • Cảnh báo: {data.warning_count} • Chưa hỗ trợ: {data.unavailable_count}
+            </Typography.Paragraph>
+          </>
+        )
+      )}
+
       <Space>
-        <Button
-          type="primary"
-          danger
-          icon={<LockOutlined />}
-          disabled={isClosed}
-          loading={closeMutation.isPending}
-          onClick={() => closeMutation.mutate()}
+        <Popconfirm
+          title={`Xác nhận khóa sổ kỳ ${activePeriod}?`}
+          description="Sau khi khóa sổ, mọi thao tác ghi sổ, sửa hoặc hủy chứng từ trong kỳ này sẽ bị chặn."
+          okText="Khóa sổ"
+          cancelText="Hủy"
+          disabled={!canClose}
+          onConfirm={() => closeMutation.mutate()}
         >
-          Khóa sổ Kỳ {activePeriod}
-        </Button>
+          <Button
+            type="primary"
+            danger
+            icon={<LockOutlined />}
+            disabled={!canClose}
+            loading={closeMutation.isPending}
+          >
+            Khóa sổ Kỳ {activePeriod}
+          </Button>
+        </Popconfirm>
       </Space>
     </Card>
   );

@@ -98,9 +98,30 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Period'
+  /accounting/periods/{period_code}/health-check:
+    get:
+      summary: Run read-only pre-closing accounting health check for a period
+      parameters:
+        - name: period_code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Pre-closing health check result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeriodHealthCheck'
+        '404':
+          description: Period not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
   /accounting/periods/{period_code}/close:
     post:
-      summary: Close an open accounting period
+      summary: Close an open accounting period after revalidating pre-closing health checks
       parameters:
         - name: period_code
           in: path
@@ -109,6 +130,12 @@ paths:
       responses:
         '200':
           description: Period closed
+        '422':
+          description: Period already closed or blocked by pre-closing health checks (PERIOD_CLOSE_BLOCKED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
   /accounting/accounts:
     get:
       summary: List chart of accounts
@@ -1024,6 +1051,8 @@ components:
         start_date: { type: string, format: date }
         end_date: { type: string, format: date }
         is_closed: { type: boolean }
+        closed_at: { type: [string, 'null'], format: date-time }
+        closed_by: { type: [integer, 'null'] }
     Account:
       type: object
       required: [account_code, name_vi, normal_balance, is_active]
@@ -1266,3 +1295,36 @@ components:
         account_code: { type: string }
         total_debit: { type: string }
         total_credit: { type: string }
+    HealthCheckItem:
+      type: object
+      required: [code, name, status, severity, message, affected_count, source]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        status: { type: string, enum: [PASS, WARNING, BLOCKED, NOT_AVAILABLE] }
+        severity: { type: string, enum: [BLOCKING, WARNING, INFORMATIONAL] }
+        message: { type: string }
+        affected_count: { type: integer }
+        amount: { type: [string, 'null'] }
+        action_path: { type: [string, 'null'] }
+        source: { type: string }
+    PeriodHealthCheck:
+      type: object
+      required: [company_id, period_code, start_date, end_date, is_closed, overall_readiness, blocking_count, warning_count, unavailable_count, checks, generated_at]
+      properties:
+        company_id: { type: string }
+        period_code: { type: string }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        is_closed: { type: boolean }
+        closed_at: { type: [string, 'null'], format: date-time }
+        closed_by: { type: [integer, 'null'] }
+        overall_readiness: { type: string, enum: [READY_TO_CLOSE, BLOCKED, CLOSED] }
+        blocking_count: { type: integer }
+        warning_count: { type: integer }
+        unavailable_count: { type: integer }
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthCheckItem'
+        generated_at: { type: string, format: date-time }
