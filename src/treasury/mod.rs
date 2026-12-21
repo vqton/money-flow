@@ -740,6 +740,58 @@ pub async fn record_supplier_payment(
     })))
 }
 
+/// Lists posted AR receipts and AP payments for the active client.
+#[get("/api/v1/treasury/cash")]
+pub async fn list_cash_transactions(
+    control_pool: web::Data<PgPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+) -> Result<HttpResponse, ApiError> {
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let rows = sqlx::query_as::<_, (i64, NaiveDate, String, String, String, Decimal, String)>(
+        "SELECT v.id, v.posting_date, v.voucher_number, a.action,
+                COALESCE(c.name, s.name, '') AS partner,
+                l.amount, v.status
+         FROM vouchers v
+         JOIN audit_logs a
+           ON a.company_id = v.company_id
+          AND a.entity_type = 'voucher'
+          AND a.entity_id = v.id::text
+          AND a.action IN ('AR_RECEIPT', 'AP_PAYMENT')
+         JOIN ar_ap_ledger l
+           ON l.company_id = v.company_id
+          AND l.voucher_id = v.id
+         LEFT JOIN customers c
+           ON l.partner_type = 'CUSTOMER' AND c.company_id = v.company_id AND c.id = l.partner_id
+         LEFT JOIN suppliers s
+           ON l.partner_type = 'SUPPLIER' AND s.company_id = v.company_id AND s.id = l.partner_id
+         WHERE v.company_id = $1
+         ORDER BY v.posting_date DESC, v.id DESC
+         LIMIT 100",
+    )
+    .bind(&client.company_id)
+    .fetch_all(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let result: Vec<serde_json::Value> = rows
+        .into_iter()
+        .map(|(id, date, voucher_no, kind, partner, amount, status)| {
+            serde_json::json!({
+                "id": id,
+                "date": date,
+                "voucher_no": voucher_no,
+                "kind": kind,
+                "partner": partner,
+                "amount": amount,
+                "status": status
+            })
+        })
+        .collect();
+
+    Ok(HttpResponse::Ok().json(result))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

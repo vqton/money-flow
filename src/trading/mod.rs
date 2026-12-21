@@ -738,6 +738,10 @@ pub struct PurchaseReturnRequest {
     pub original_unit_cost: Decimal,
     /// Description.
     pub description: String,
+    /// Optional original purchase voucher ID for receipt-quantity cap validation.
+    pub original_voucher_id: Option<i64>,
+    /// Optional original `inventory_movements` RECEIPT ID for receipt-line cap validation.
+    pub original_movement_id: Option<i64>,
     /// Client-supplied idempotency key.
     pub idempotency_key: String,
 }
@@ -763,6 +767,182 @@ pub async fn post_purchase_return(
         .begin()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    // Check idempotency BEFORE stock lock/subtraction so retries after stock depletion still replay 200 OK.
+    let ret_key = body.idempotency_key.trim();
+    if let Some((v_id, v_num, v_date, v_period, v_desc, v_status)) =
+        sqlx::query_as::<_, (i64, String, NaiveDate, String, String, String)>(
+            "SELECT id, voucher_number, posting_date, period_code, description, status
+             FROM vouchers WHERE company_id = $1 AND idempotency_key = $2",
+        )
+        .bind(&client.company_id)
+        .bind(ret_key)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?
+    {
+        if v_date != body.posting_date || v_desc != body.description.trim() {
+            return Err(ApiError::Conflict(
+                "idempotency_key already used with a different payload".to_string(),
+            ));
+        }
+        let existing_match = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(
+                SELECT 1
+                FROM inventory_movements m
+                JOIN ar_ap_ledger l
+                  ON l.company_id = m.company_id
+                 AND l.voucher_id = m.voucher_id
+                 AND l.partner_type = 'SUPPLIER'
+                WHERE m.company_id = $1
+                  AND m.voucher_id = $2
+                  AND m.movement_type = 'RETURN_OUT'
+                  AND m.warehouse_id = $3
+                  AND m.item_id = $4
+                  AND m.qty = $5
+                  AND m.unit_cost = $6
+                  AND l.partner_id = $7
+                  AND ($8::bigint IS NULL OR m.original_movement_id = $8)
+            )",
+        )
+        .bind(&client.company_id)
+        .bind(v_id)
+        .bind(body.warehouse_id)
+        .bind(body.item_id)
+        .bind(body.qty)
+        .bind(body.original_unit_cost)
+        .bind(body.supplier_id)
+        .bind(body.original_movement_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+        if !existing_match {
+            return Err(ApiError::Conflict(
+                "idempotency_key already used with a different payload".to_string(),
+            ));
+        }
+        let _ = tx.rollback().await;
+        return Ok(HttpResponse::Ok().json(serde_json::json!({
+            "voucher": {
+                "id": v_id,
+                "voucher_number": v_num,
+                "posting_date": v_date,
+                "period_code": v_period,
+                "description": v_desc,
+                "status": v_status
+            },
+            "replayed": true
+        })));
+    }
+
+    let mut linked_orig_movement_id: Option<i64> = None;
+    if body.original_movement_id.is_some() || body.original_voucher_id.is_some() {
+        // Lock the original RECEIPT movement row FOR UPDATE to serialize concurrent returns.
+        let orig_row = if let Some(orig_mid) = body.original_movement_id {
+            sqlx::query_as::<_, (i64, Decimal, i64, Option<i64>, Decimal)>(
+                "SELECT m.id, m.qty, m.warehouse_id, m.voucher_id, m.unit_cost
+                 FROM inventory_movements m
+                 JOIN vouchers v ON v.id = m.voucher_id AND v.company_id = m.company_id
+                 WHERE m.company_id = $1
+                   AND m.id = $2
+                   AND m.item_id = $3
+                   AND m.movement_type = 'RECEIPT'
+                   AND v.status = 'POSTED'
+                 FOR UPDATE OF m",
+            )
+            .bind(&client.company_id)
+            .bind(orig_mid)
+            .bind(body.item_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?
+        } else {
+            let orig_vid = body.original_voucher_id.unwrap_or_default();
+            sqlx::query_as::<_, (i64, Decimal, i64, Option<i64>, Decimal)>(
+                "SELECT m.id, m.qty, m.warehouse_id, m.voucher_id, m.unit_cost
+                 FROM inventory_movements m
+                 JOIN vouchers v ON v.id = m.voucher_id AND v.company_id = m.company_id
+                 WHERE m.company_id = $1
+                   AND m.voucher_id = $2
+                   AND m.item_id = $3
+                   AND m.movement_type = 'RECEIPT'
+                   AND v.status = 'POSTED'
+                 ORDER BY m.id
+                 LIMIT 1
+                 FOR UPDATE OF m",
+            )
+            .bind(&client.company_id)
+            .bind(orig_vid)
+            .bind(body.item_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?
+        };
+
+        let (orig_mid, orig_qty, orig_wh_id, orig_vid, orig_unit_cost) =
+            orig_row.ok_or_else(|| {
+                ApiError::NotFound("original purchase receipt movement not found".to_string())
+            })?;
+        if let Some(req_vid) = body.original_voucher_id
+            && orig_vid != Some(req_vid)
+        {
+            return Err(ApiError::UnprocessableEntity(
+                "original_movement_id does not belong to original_voucher_id".to_string(),
+            ));
+        }
+        if orig_wh_id != body.warehouse_id {
+            return Err(ApiError::UnprocessableEntity(
+                "warehouse_id must match original receipt warehouse".to_string(),
+            ));
+        }
+        if orig_unit_cost != body.original_unit_cost {
+            return Err(ApiError::UnprocessableEntity(
+                "original_unit_cost does not match original receipt unit_cost".to_string(),
+            ));
+        }
+        if let Some(vid) = orig_vid {
+            let orig_supplier = sqlx::query_scalar::<_, Option<i64>>(
+                "SELECT partner_id FROM ar_ap_ledger
+                 WHERE company_id = $1 AND voucher_id = $2 AND partner_type = 'SUPPLIER'
+                 LIMIT 1",
+            )
+            .bind(&client.company_id)
+            .bind(vid)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?
+            .flatten();
+            if let Some(sup_id) = orig_supplier
+                && sup_id != body.supplier_id
+            {
+                return Err(ApiError::UnprocessableEntity(
+                    "supplier_id does not match original receipt supplier".to_string(),
+                ));
+            }
+        }
+
+        let already_returned = sqlx::query_scalar::<_, Decimal>(
+            "SELECT COALESCE(SUM(m.qty), 0)
+             FROM inventory_movements m
+             JOIN vouchers v ON v.id = m.voucher_id AND v.company_id = m.company_id
+             WHERE m.company_id = $1
+               AND m.original_movement_id = $2
+               AND m.movement_type = 'RETURN_OUT'
+               AND v.status = 'POSTED'",
+        )
+        .bind(&client.company_id)
+        .bind(orig_mid)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+        if already_returned + body.qty > orig_qty {
+            return Err(ApiError::UnprocessableEntity(
+                "RETURN_QTY_EXCEEDS_RECEIPT".to_string(),
+            ));
+        }
+        linked_orig_movement_id = Some(orig_mid);
+    }
 
     let sup_exists = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM suppliers WHERE company_id = $1 AND id = $2",
@@ -874,8 +1054,8 @@ pub async fn post_purchase_return(
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     sqlx::query(
-        "INSERT INTO inventory_movements (company_id, warehouse_id, item_id, movement_type, movement_date, qty, unit_cost, total_cost, voucher_id, source_ref)
-         VALUES ($1, $2, $3, 'RETURN_OUT', $4, $5, $6, $7, $8, $9)",
+        "INSERT INTO inventory_movements (company_id, warehouse_id, item_id, movement_type, movement_date, qty, unit_cost, total_cost, voucher_id, source_ref, original_movement_id)
+         VALUES ($1, $2, $3, 'RETURN_OUT', $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(&client.company_id)
     .bind(body.warehouse_id)
@@ -886,6 +1066,7 @@ pub async fn post_purchase_return(
     .bind(return_value)
     .bind(voucher.id)
     .bind(body.idempotency_key.trim())
+    .bind(linked_orig_movement_id)
     .execute(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -1198,6 +1379,8 @@ pub struct WarehouseTransferRequest {
     pub movement_date: NaiveDate,
     /// Quantity transferred (`> 0`).
     pub qty: Decimal,
+    /// Optional client-supplied idempotency key.
+    pub idempotency_key: Option<String>,
 }
 
 /// Moves inventory quantity and value between warehouses with zero GL impact (D-01.8).
@@ -1213,6 +1396,11 @@ pub async fn post_warehouse_transfer(
             "from_warehouse_id and to_warehouse_id must differ and qty must be > 0".to_string(),
         ));
     }
+    let idem_key = body
+        .idempotency_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
 
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
     let mut tx = client
@@ -1220,6 +1408,44 @@ pub async fn post_warehouse_transfer(
         .begin()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    if let Some(key) = idem_key
+        && let Some((ex_from, ex_to, ex_item, ex_date, ex_qty, ex_val)) =
+            sqlx::query_as::<_, (i64, i64, i64, NaiveDate, Decimal, Decimal)>(
+                "SELECT t_out.warehouse_id, t_in.warehouse_id, t_out.item_id, t_out.movement_date, t_out.qty, t_out.total_cost
+                 FROM inventory_movements t_out
+                 JOIN inventory_movements t_in
+                   ON t_in.company_id = t_out.company_id
+                  AND t_in.source_ref = t_out.source_ref
+                  AND t_in.movement_type = 'TRANSFER_IN'
+                 WHERE t_out.company_id = $1 AND t_out.movement_type = 'TRANSFER_OUT' AND t_out.source_ref = $2",
+            )
+            .bind(&client.company_id)
+            .bind(key)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?
+    {
+        if ex_from != body.from_warehouse_id
+            || ex_to != body.to_warehouse_id
+            || ex_item != body.item_id
+            || ex_date != body.movement_date
+            || ex_qty != body.qty
+        {
+            return Err(ApiError::Conflict(
+                "idempotency_key already used with a different transfer payload".to_string(),
+            ));
+        }
+        let _ = tx.rollback().await;
+        return Ok(HttpResponse::Ok().json(serde_json::json!({
+            "from_warehouse_id": body.from_warehouse_id,
+            "to_warehouse_id": body.to_warehouse_id,
+            "qty": body.qty,
+            "transfer_value": ex_val,
+            "gl_impact": false,
+            "replayed": true
+        })));
+    }
 
     ensure_open_period(&mut tx, &client.company_id, body.movement_date).await?;
 
@@ -1317,10 +1543,10 @@ pub async fn post_warehouse_transfer(
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    sqlx::query(
-        "INSERT INTO inventory_movements (company_id, warehouse_id, item_id, movement_type, movement_date, qty, unit_cost, total_cost)
-         VALUES ($1, $2, $3, 'TRANSFER_OUT', $4, $5, $6, $7),
-                ($1, $8, $3, 'TRANSFER_IN', $4, $5, $6, $7)",
+    match sqlx::query(
+        "INSERT INTO inventory_movements (company_id, warehouse_id, item_id, movement_type, movement_date, qty, unit_cost, total_cost, source_ref)
+         VALUES ($1, $2, $3, 'TRANSFER_OUT', $4, $5, $6, $7, $9),
+                ($1, $8, $3, 'TRANSFER_IN', $4, $5, $6, $7, $9)",
     )
     .bind(&client.company_id)
     .bind(body.from_warehouse_id)
@@ -1330,9 +1556,52 @@ pub async fn post_warehouse_transfer(
     .bind(avg_cost)
     .bind(transfer_val)
     .bind(body.to_warehouse_id)
+    .bind(idem_key)
     .execute(&mut *tx)
     .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    {
+        Ok(_) => {}
+        Err(sqlx::Error::Database(db_err))
+            if db_err.code().as_deref() == Some("23505") && idem_key.is_some() =>
+        {
+            let _ = tx.rollback().await;
+            let key = idem_key.unwrap_or_default();
+            if let Some((ex_from, ex_to, ex_item, ex_date, ex_qty, ex_val)) =
+                sqlx::query_as::<_, (i64, i64, i64, NaiveDate, Decimal, Decimal)>(
+                    "SELECT t_out.warehouse_id, t_in.warehouse_id, t_out.item_id, t_out.movement_date, t_out.qty, t_out.total_cost
+                     FROM inventory_movements t_out
+                     JOIN inventory_movements t_in
+                       ON t_in.company_id = t_out.company_id
+                      AND t_in.source_ref = t_out.source_ref
+                      AND t_in.movement_type = 'TRANSFER_IN'
+                     WHERE t_out.company_id = $1 AND t_out.movement_type = 'TRANSFER_OUT' AND t_out.source_ref = $2",
+                )
+                .bind(&client.company_id)
+                .bind(key)
+                .fetch_optional(&client.pool)
+                .await
+                .map_err(|e| ApiError::Internal(e.to_string()))?
+                && ex_from == body.from_warehouse_id
+                && ex_to == body.to_warehouse_id
+                && ex_item == body.item_id
+                && ex_date == body.movement_date
+                && ex_qty == body.qty
+            {
+                return Ok(HttpResponse::Ok().json(serde_json::json!({
+                    "from_warehouse_id": body.from_warehouse_id,
+                    "to_warehouse_id": body.to_warehouse_id,
+                    "qty": body.qty,
+                    "transfer_value": ex_val,
+                    "gl_impact": false,
+                    "replayed": true
+                })));
+            }
+            return Err(ApiError::Conflict(
+                "idempotency_key already used with a different transfer payload".to_string(),
+            ));
+        }
+        Err(e) => return Err(ApiError::Internal(e.to_string())),
+    }
 
     tx.commit()
         .await
@@ -1343,8 +1612,258 @@ pub async fn post_warehouse_transfer(
         "to_warehouse_id": body.to_warehouse_id,
         "qty": body.qty,
         "transfer_value": transfer_val,
-        "gl_impact": false
+        "gl_impact": false,
+        "replayed": false
     })))
+}
+
+/// Lists posted trading purchases with supplier, item, warehouse, and original receipt cost.
+#[get("/api/v1/trading/purchases")]
+pub async fn list_trading_purchases(
+    control_pool: web::Data<PgPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+) -> Result<HttpResponse, ApiError> {
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let rows = sqlx::query_as::<
+        _,
+        (
+            i64,
+            NaiveDate,
+            String,
+            i64,
+            String,
+            i64,
+            String,
+            i64,
+            String,
+            Decimal,
+            Decimal,
+            Decimal,
+            String,
+        ),
+    >(
+        "SELECT v.id, v.posting_date, v.voucher_number,
+                s.id, s.name, m.warehouse_id, w.name, m.item_id, i.sku,
+                m.qty, m.unit_cost, l.amount, v.status
+         FROM vouchers v
+         JOIN audit_logs a
+           ON a.company_id = v.company_id
+          AND a.entity_type = 'voucher'
+          AND a.entity_id = v.id::text
+          AND a.action = 'TRADING_PURCHASE'
+         JOIN inventory_movements m
+           ON m.company_id = v.company_id
+          AND m.voucher_id = v.id
+          AND m.movement_type = 'RECEIPT'
+         JOIN ar_ap_ledger l
+           ON l.company_id = v.company_id
+          AND l.voucher_id = v.id
+          AND l.partner_type = 'SUPPLIER'
+         JOIN suppliers s ON s.company_id = v.company_id AND s.id = l.partner_id
+         JOIN warehouses w ON w.company_id = v.company_id AND w.id = m.warehouse_id
+         JOIN items i ON i.company_id = v.company_id AND i.id = m.item_id
+         WHERE v.company_id = $1
+         ORDER BY v.posting_date DESC, v.id DESC
+         LIMIT 100",
+    )
+    .bind(&client.company_id)
+    .fetch_all(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let result: Vec<serde_json::Value> = rows
+        .into_iter()
+        .map(
+            |(
+                id,
+                date,
+                invoice_no,
+                supplier_id,
+                supplier,
+                warehouse_id,
+                warehouse,
+                item_id,
+                item_sku,
+                qty,
+                unit_cost,
+                total,
+                status,
+            )| {
+                serde_json::json!({
+                    "id": id,
+                    "date": date,
+                    "invoice_no": invoice_no,
+                    "supplier_id": supplier_id,
+                    "supplier": supplier,
+                    "warehouse_id": warehouse_id,
+                    "warehouse": warehouse,
+                    "item_id": item_id,
+                    "item_sku": item_sku,
+                    "qty": qty,
+                    "unit_cost": unit_cost,
+                    "total": total,
+                    "status": status
+                })
+            },
+        )
+        .collect();
+
+    Ok(HttpResponse::Ok().json(result))
+}
+
+/// Lists original posted purchase receipts with cumulative returned and remaining returnable quantities.
+#[get("/api/v1/trading/purchase-returns/eligible")]
+pub async fn list_returnable_receipts(
+    control_pool: web::Data<PgPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+) -> Result<HttpResponse, ApiError> {
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let rows = sqlx::query_as::<
+        _,
+        (
+            i64,
+            i64,
+            NaiveDate,
+            String,
+            i64,
+            String,
+            i64,
+            String,
+            i64,
+            String,
+            Decimal,
+            Decimal,
+            Decimal,
+        ),
+    >(
+        "SELECT m.id, v.id, v.posting_date, v.voucher_number,
+                s.id, s.name, m.warehouse_id, w.name, m.item_id, i.sku,
+                m.qty,
+                COALESCE(SUM(CASE WHEN rv.status = 'POSTED' THEN ret.qty ELSE 0 END), 0) AS returned_qty,
+                m.unit_cost
+         FROM inventory_movements m
+         JOIN vouchers v
+           ON v.id = m.voucher_id AND v.company_id = m.company_id
+         JOIN audit_logs a
+           ON a.company_id = v.company_id
+          AND a.entity_type = 'voucher'
+          AND a.entity_id = v.id::text
+          AND a.action = 'TRADING_PURCHASE'
+         JOIN ar_ap_ledger l
+           ON l.company_id = v.company_id
+          AND l.voucher_id = v.id
+          AND l.partner_type = 'SUPPLIER'
+         JOIN suppliers s ON s.company_id = v.company_id AND s.id = l.partner_id
+         JOIN warehouses w ON w.company_id = v.company_id AND w.id = m.warehouse_id
+         JOIN items i ON i.company_id = v.company_id AND i.id = m.item_id
+         LEFT JOIN inventory_movements ret
+           ON ret.company_id = m.company_id
+          AND ret.original_movement_id = m.id
+          AND ret.movement_type = 'RETURN_OUT'
+         LEFT JOIN vouchers rv
+           ON rv.id = ret.voucher_id AND rv.company_id = ret.company_id
+         WHERE m.company_id = $1
+           AND m.movement_type = 'RECEIPT'
+           AND v.status = 'POSTED'
+         GROUP BY m.id, v.id, v.posting_date, v.voucher_number,
+                  s.id, s.name, m.warehouse_id, w.name, m.item_id, i.sku, m.qty, m.unit_cost
+         ORDER BY v.posting_date DESC, m.id DESC
+         LIMIT 100",
+    )
+    .bind(&client.company_id)
+    .fetch_all(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let result: Vec<serde_json::Value> = rows
+        .into_iter()
+        .map(
+            |(
+                movement_id,
+                voucher_id,
+                date,
+                invoice_no,
+                supplier_id,
+                supplier,
+                warehouse_id,
+                warehouse,
+                item_id,
+                item_sku,
+                original_qty,
+                returned_qty,
+                unit_cost,
+            )| {
+                let remaining_qty = (original_qty - returned_qty).max(Decimal::ZERO);
+                serde_json::json!({
+                    "movement_id": movement_id,
+                    "voucher_id": voucher_id,
+                    "date": date,
+                    "invoice_no": invoice_no,
+                    "supplier_id": supplier_id,
+                    "supplier": supplier,
+                    "warehouse_id": warehouse_id,
+                    "warehouse": warehouse,
+                    "item_id": item_id,
+                    "item_sku": item_sku,
+                    "original_qty": original_qty,
+                    "returned_qty": returned_qty,
+                    "remaining_qty": remaining_qty,
+                    "unit_cost": unit_cost
+                })
+            },
+        )
+        .collect();
+
+    Ok(HttpResponse::Ok().json(result))
+}
+
+/// Lists posted trading sales with customer and receivable total.
+#[get("/api/v1/trading/sales")]
+pub async fn list_trading_sales(
+    control_pool: web::Data<PgPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+) -> Result<HttpResponse, ApiError> {
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let rows = sqlx::query_as::<_, (i64, NaiveDate, String, String, Decimal, String)>(
+        "SELECT v.id, v.posting_date, v.voucher_number, c.name, l.amount, v.status
+         FROM vouchers v
+         JOIN audit_logs a
+           ON a.company_id = v.company_id
+          AND a.entity_type = 'voucher'
+          AND a.entity_id = v.id::text
+          AND a.action = 'TRADING_SALE'
+         JOIN ar_ap_ledger l
+           ON l.company_id = v.company_id
+          AND l.voucher_id = v.id
+          AND l.partner_type = 'CUSTOMER'
+         JOIN customers c ON c.company_id = v.company_id AND c.id = l.partner_id
+         WHERE v.company_id = $1
+         ORDER BY v.posting_date DESC, v.id DESC
+         LIMIT 100",
+    )
+    .bind(&client.company_id)
+    .fetch_all(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let result: Vec<serde_json::Value> = rows
+        .into_iter()
+        .map(|(id, date, invoice_no, customer, total, status)| {
+            serde_json::json!({
+                "id": id,
+                "date": date,
+                "invoice_no": invoice_no,
+                "customer": customer,
+                "total": total,
+                "status": status
+            })
+        })
+        .collect();
+
+    Ok(HttpResponse::Ok().json(result))
 }
 
 /// Request payload for company-wide periodic weighted-average cost calculation (D-01.1..D-01.4).

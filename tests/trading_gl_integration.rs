@@ -344,6 +344,31 @@ async fn wave_10_9_trading_gl_ar_ap_reconciliation_roundtrip() {
     let rcpt_voucher_id = rcpt_body["voucher"]["id"].as_i64().unwrap();
 
     // Scenario 5: Purchase return 10 units @ original receipt cost 11,000 (110,000) -> AP = 710,000 - 110,000 = 600,000; Inv = 50 * 11,000 = 550,000
+    // Excess return beyond original receipt qty (100) with original_voucher_id -> 422
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/purchase-returns")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "supplier_id": sup_id,
+                    "warehouse_id": wh1_id,
+                    "item_id": item_id,
+                    "posting_date": "2026-12-12",
+                    "qty": "101",
+                    "original_unit_cost": "11000",
+                    "original_voucher_id": pur_voucher_id,
+                    "description": "Tra lai vuot so luong goc",
+                    "idempotency_key": "w109-pret-excess"
+                }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
     assert_eq!(
         test::call_service(
             &app,
@@ -357,6 +382,7 @@ async fn wave_10_9_trading_gl_ar_ap_reconciliation_roundtrip() {
                     "posting_date": "2026-12-12",
                     "qty": "10",
                     "original_unit_cost": "11000",
+                    "original_voucher_id": pur_voucher_id,
                     "description": "Tra lai hang mua",
                     "idempotency_key": "w109-pret-001"
                 }))
@@ -391,25 +417,119 @@ async fn wave_10_9_trading_gl_ar_ap_reconciliation_roundtrip() {
         StatusCode::UNPROCESSABLE_ENTITY
     );
 
-    // Inter-warehouse transfer (15 units wh1 -> wh2): zero GL impact
+    // Inter-warehouse transfer (15 units wh1 -> wh2): zero GL impact + idempotency replay/conflict
+    let xfer_payload = json!({
+        "from_warehouse_id": wh1_id,
+        "to_warehouse_id": wh2_id,
+        "item_id": item_id,
+        "movement_date": "2026-12-13",
+        "qty": "15",
+        "idempotency_key": "w1010-xfer-001"
+    });
     let xfer_resp = test::call_service(
         &app,
         test::TestRequest::post()
             .uri("/api/v1/trading/transfers")
             .cookie(cookie.clone())
-            .set_json(json!({
-                "from_warehouse_id": wh1_id,
-                "to_warehouse_id": wh2_id,
-                "item_id": item_id,
-                "movement_date": "2026-12-13",
-                "qty": "15"
-            }))
+            .set_json(&xfer_payload)
             .to_request(),
     )
     .await;
     assert_eq!(xfer_resp.status(), StatusCode::CREATED);
     let xfer_body: Value = test::read_body_json(xfer_resp).await;
     assert_eq!(xfer_body["gl_impact"], json!(false));
+
+    let xfer_replay = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/transfers")
+            .cookie(cookie.clone())
+            .set_json(&xfer_payload)
+            .to_request(),
+    )
+    .await;
+    assert_eq!(xfer_replay.status(), StatusCode::OK);
+    let xfer_replay_body: Value = test::read_body_json(xfer_replay).await;
+    assert_eq!(xfer_replay_body["replayed"], json!(true));
+
+    let mut bad_xfer = xfer_payload.clone();
+    bad_xfer["qty"] = json!("10");
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/transfers")
+                .cookie(cookie.clone())
+                .set_json(&bad_xfer)
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::CONFLICT
+    );
+
+    let mut bad_dest_xfer = xfer_payload.clone();
+    bad_dest_xfer["to_warehouse_id"] = json!(wh2_id + 999);
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/transfers")
+                .cookie(cookie.clone())
+                .set_json(&bad_dest_xfer)
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::CONFLICT
+    );
+
+    // Unauthenticated list endpoints must return 401
+    for uri in [
+        "/api/v1/trading/purchases",
+        "/api/v1/trading/sales",
+        "/api/v1/treasury/cash",
+    ] {
+        assert_eq!(
+            test::call_service(&app, test::TestRequest::get().uri(uri).to_request())
+                .await
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+
+    // Wave 10.10 List endpoints return real posted purchases, sales, and cash transactions
+    let pur_list: Vec<Value> = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/trading/purchases")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(pur_list.len(), 1);
+    assert_eq!(pur_list[0]["qty"], json!("100.0000"));
+
+    let sale_list: Vec<Value> = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/trading/sales")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(sale_list.len(), 1);
+    assert_eq!(sale_list[0]["total"], json!("880000.0000"));
+
+    let cash_list: Vec<Value> = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/treasury/cash")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(cash_list.len(), 2);
 
     // Scenario 6: Supported reversal of AR receipt -> AR returns to 880,000; unsupported inventory purchase reversal -> 422
     assert_eq!(
@@ -618,5 +738,455 @@ async fn wave_10_9_trading_gl_ar_ap_reconciliation_roundtrip() {
         .await
         .status(),
         StatusCode::UNPROCESSABLE_ENTITY
+    );
+}
+
+#[actix_web::test]
+#[ignore = "requires local PostgreSQL on 127.0.0.1:5432 (dev/123456)"]
+async fn wave_10_10_1_purchase_return_cumulative_and_concurrency() {
+    let cfg = AppConfig::from_env();
+    let control_pool = connect_control_pool(&cfg)
+        .await
+        .expect("connect accounting_control");
+    run_control_migrations(&control_pool)
+        .await
+        .expect("run control migrations");
+
+    let app = test::init_service(
+        App::new()
+            .app_data(web::Data::new(control_pool.clone()))
+            .app_data(web::Data::new(cfg.clone()))
+            .configure(configure_routes),
+    )
+    .await;
+
+    let pw_hash = hash_password("admin123").expect("hash password");
+    sqlx::query(
+        "INSERT INTO provider_users (username, password_hash, full_name)
+         VALUES ($1, $2, $3) ON CONFLICT (username) DO NOTHING",
+    )
+    .bind("owner")
+    .bind(&pw_hash)
+    .bind("Firm Owner")
+    .execute(&control_pool)
+    .await
+    .expect("seed owner");
+
+    let mst = "0300000100";
+    let db_name = format!("accounting_client_{mst}");
+    sqlx::query(
+        "INSERT INTO client_companies (company_id, legal_name, status, database_name)
+         VALUES ($1, $2, 'ACTIVE', $3)
+         ON CONFLICT (company_id) DO UPDATE SET status = 'ACTIVE'",
+    )
+    .bind(mst)
+    .bind("SYNTHETIC WAVE 10.10.1 RETURN CO")
+    .bind(&db_name)
+    .execute(&control_pool)
+    .await
+    .expect("seed client");
+
+    let admin_pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect("postgres://dev:123456@127.0.0.1:5432/postgres")
+        .await
+        .expect("connect admin db");
+    sqlx::query(&format!(
+        r#"DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)"#
+    ))
+    .execute(&admin_pool)
+    .await
+    .expect("drop db");
+    sqlx::query(&format!(r#"CREATE DATABASE "{db_name}" ENCODING 'UTF8'"#))
+        .execute(&admin_pool)
+        .await
+        .expect("create db");
+
+    let client_url = format!("postgres://dev:123456@127.0.0.1:5432/{db_name}");
+    let client_pool = PgPoolOptions::new()
+        .max_connections(4)
+        .connect(&client_url)
+        .await
+        .expect("connect client db");
+    sqlx::migrate!("./migrations/client")
+        .run(&client_pool)
+        .await
+        .expect("run 0001..0010 migrations");
+
+    sqlx::query(
+        "INSERT INTO company_profile (company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency)
+         VALUES ($1, 'SYNTHETIC WAVE 10.10.1 RETURN CO', 'TT99_2025', 1, 'VND')",
+    )
+    .bind(mst)
+    .execute(&client_pool)
+    .await
+    .unwrap();
+
+    let login_resp = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/auth/login")
+            .set_json(json!({ "username": "owner", "password": "admin123" }))
+            .to_request(),
+    )
+    .await;
+    let cookie = login_resp.response().cookies().next().unwrap().into_owned();
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri(&format!("/api/v1/firm/clients/{mst}/switch"))
+                .cookie(cookie.clone())
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/accounting/accounts/seed")
+                .cookie(cookie.clone())
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/accounting/periods")
+                .cookie(cookie.clone())
+                .set_json(json!({ "period_code": "2026-12", "start_date": "2026-12-01", "end_date": "2026-12-31" }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::CREATED
+    );
+
+    let sup: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/treasury/suppliers")
+            .cookie(cookie.clone())
+            .set_json(json!({ "code": "NCC01", "name": "Nha cung cap 1" }))
+            .to_request(),
+    )
+    .await;
+    let sup_id = sup["id"].as_i64().unwrap();
+    let wh: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/warehouses")
+            .cookie(cookie.clone())
+            .set_json(json!({ "code": "KHO1", "name": "Kho 1" }))
+            .to_request(),
+    )
+    .await;
+    let wh_id = wh["id"].as_i64().unwrap();
+    let item: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/items")
+            .cookie(cookie.clone())
+            .set_json(json!({ "sku": "SP01", "name": "Hang hoa", "uom": "CAI" }))
+            .to_request(),
+    )
+    .await;
+    let item_id = item["id"].as_i64().unwrap();
+
+    // Two independent receipts for the same item: Receipt A = 100, Receipt B = 50
+    let pur_a: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/purchases")
+            .cookie(cookie.clone())
+            .set_json(json!({
+                "supplier_id": sup_id,
+                "warehouse_id": wh_id,
+                "item_id": item_id,
+                "posting_date": "2026-12-05",
+                "qty": "100",
+                "unit_cost": "10000",
+                "description": "Receipt A",
+                "idempotency_key": "w10101-pur-a"
+            }))
+            .to_request(),
+    )
+    .await;
+    let vid_a = pur_a["voucher"]["id"].as_i64().unwrap();
+
+    let pur_b: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/purchases")
+            .cookie(cookie.clone())
+            .set_json(json!({
+                "supplier_id": sup_id,
+                "warehouse_id": wh_id,
+                "item_id": item_id,
+                "posting_date": "2026-12-06",
+                "qty": "50",
+                "unit_cost": "10000",
+                "description": "Receipt B",
+                "idempotency_key": "w10101-pur-b"
+            }))
+            .to_request(),
+    )
+    .await;
+    let vid_b = pur_b["voucher"]["id"].as_i64().unwrap();
+
+    // 1. Return 60 on Receipt A -> 201; idempotent replay -> 200; conflict -> 409; 41 (> 40 remaining) -> 422
+    let r60_payload = json!({
+        "supplier_id": sup_id,
+        "warehouse_id": wh_id,
+        "item_id": item_id,
+        "posting_date": "2026-12-10",
+        "qty": "60",
+        "original_unit_cost": "10000",
+        "original_voucher_id": vid_a,
+        "description": "Return 60",
+        "idempotency_key": "w10101-ret-60"
+    });
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/purchase-returns")
+                .cookie(cookie.clone())
+                .set_json(&r60_payload)
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/purchase-returns")
+                .cookie(cookie.clone())
+                .set_json(&r60_payload)
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+    let mut conflict_60 = r60_payload.clone();
+    conflict_60["qty"] = json!("59");
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/purchase-returns")
+                .cookie(cookie.clone())
+                .set_json(&conflict_60)
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/purchase-returns")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "supplier_id": sup_id,
+                    "warehouse_id": wh_id,
+                    "item_id": item_id,
+                    "posting_date": "2026-12-10",
+                    "qty": "41",
+                    "original_unit_cost": "10000",
+                    "original_voucher_id": vid_a,
+                    "description": "Excess 41",
+                    "idempotency_key": "w10101-ret-41"
+                }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    // 2. Concurrency test: two simultaneous 25 returns against 40 remaining -> exactly one 201 and one 422
+    let (c1, c2) = tokio::join!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/purchase-returns")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "supplier_id": sup_id,
+                    "warehouse_id": wh_id,
+                    "item_id": item_id,
+                    "posting_date": "2026-12-11",
+                    "qty": "25",
+                    "original_unit_cost": "10000",
+                    "original_voucher_id": vid_a,
+                    "description": "Concurrent 25-1",
+                    "idempotency_key": "w10101-conc-25a"
+                }))
+                .to_request()
+        ),
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/purchase-returns")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "supplier_id": sup_id,
+                    "warehouse_id": wh_id,
+                    "item_id": item_id,
+                    "posting_date": "2026-12-11",
+                    "qty": "25",
+                    "original_unit_cost": "10000",
+                    "original_voucher_id": vid_a,
+                    "description": "Concurrent 25-2",
+                    "idempotency_key": "w10101-conc-25b"
+                }))
+                .to_request()
+        )
+    );
+    let statuses = [c1.status(), c2.status()];
+    assert!(
+        statuses.contains(&StatusCode::CREATED)
+            && statuses.contains(&StatusCode::UNPROCESSABLE_ENTITY),
+        "expected one 201 and one 422, got {statuses:?}"
+    );
+
+    // 3. Concurrent partial returns summing to exact remaining (15 = 7 + 8) -> both 201
+    let (p1, p2) = tokio::join!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/purchase-returns")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "supplier_id": sup_id,
+                    "warehouse_id": wh_id,
+                    "item_id": item_id,
+                    "posting_date": "2026-12-12",
+                    "qty": "7",
+                    "original_unit_cost": "10000",
+                    "original_voucher_id": vid_a,
+                    "description": "Concurrent 7",
+                    "idempotency_key": "w10101-conc-7"
+                }))
+                .to_request()
+        ),
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/purchase-returns")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "supplier_id": sup_id,
+                    "warehouse_id": wh_id,
+                    "item_id": item_id,
+                    "posting_date": "2026-12-12",
+                    "qty": "8",
+                    "original_unit_cost": "10000",
+                    "original_voucher_id": vid_a,
+                    "description": "Concurrent 8",
+                    "idempotency_key": "w10101-conc-8"
+                }))
+                .to_request()
+        )
+    );
+    assert_eq!(p1.status(), StatusCode::CREATED);
+    assert_eq!(p2.status(), StatusCode::CREATED);
+
+    // Receipt A is now exhausted (0 remaining), while Receipt B still has 50 remaining
+    let eligible: Vec<Value> = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/trading/purchase-returns/eligible")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    let rec_a = eligible.iter().find(|r| r["voucher_id"] == vid_a).unwrap();
+    let rec_b = eligible.iter().find(|r| r["voucher_id"] == vid_b).unwrap();
+    assert_eq!(rec_a["returned_qty"], json!("100.0000"));
+    assert_eq!(
+        rec_a["remaining_qty"]
+            .as_str()
+            .unwrap()
+            .parse::<Decimal>()
+            .unwrap(),
+        Decimal::ZERO
+    );
+    assert_eq!(rec_b["remaining_qty"], json!("50.0000"));
+
+    // Return full 50 on Receipt B -> 201, then reconciliation = 0 and balanced
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/purchase-returns")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "supplier_id": sup_id,
+                    "warehouse_id": wh_id,
+                    "item_id": item_id,
+                    "posting_date": "2026-12-13",
+                    "qty": "50",
+                    "original_unit_cost": "10000",
+                    "original_voucher_id": vid_b,
+                    "description": "Return B 50",
+                    "idempotency_key": "w10101-ret-b50"
+                }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::CREATED
+    );
+
+    let inv_rec: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/trading/reconciliation")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(inv_rec["is_reconciled"], json!(true));
+    assert_eq!(
+        inv_rec["inventory_subledger_value"]
+            .as_str()
+            .unwrap()
+            .parse::<Decimal>()
+            .unwrap(),
+        Decimal::ZERO
+    );
+
+    let ar_ap: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/treasury/ar-ap/summary")
+            .cookie(cookie)
+            .to_request(),
+    )
+    .await;
+    assert_eq!(ar_ap["ap_reconciled"], json!(true));
+    assert_eq!(
+        ar_ap["ap_subledger_total"]
+            .as_str()
+            .unwrap()
+            .parse::<Decimal>()
+            .unwrap(),
+        Decimal::ZERO
     );
 }
