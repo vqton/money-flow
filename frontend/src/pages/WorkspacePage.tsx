@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Card, Col, Row, Statistic, Typography, message } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { authApi, firmApi, type AuthMe } from '../api/client';
+import { authApi, firmApi, setupApi, type AuthMe } from '../api/client';
 import { AppShell, type RouteKey } from '../components/AppShell';
 import type { AccountingPeriodOption } from '../components/PeriodSelector';
 import { FirmDashboardPage } from './firm/FirmDashboardPage';
@@ -95,18 +95,33 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
   );
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [selectedVoucher, setSelectedVoucher] = useState<VoucherSummary | undefined>(undefined);
-  const [activePeriod, setActivePeriod] = useState('12/2026');
+  const [activePeriod, setActivePeriod] = useState('2026-12');
   const [enableConstruction] = useState(false);
   const [enableServices] = useState(false);
-  const [periods, setPeriods] = useState<AccountingPeriodOption[]>([
-    { period_code: '11/2026', is_closed: true },
-    { period_code: '12/2026', is_closed: false },
-  ]);
 
   const { data: clients = [], isLoading: clientsLoading } = useQuery({
     queryKey: ['firm', 'clients'],
     queryFn: firmApi.listClients,
   });
+
+  const { data: remotePeriods = [] } = useQuery({
+    queryKey: ['accounting', 'periods', me.active_company_id],
+    queryFn: setupApi.listPeriods,
+    enabled: Boolean(me.active_company_id),
+    retry: false,
+  });
+
+  const periods: AccountingPeriodOption[] = remotePeriods.map((p) => ({
+    period_code: p.period_code,
+    is_closed: p.is_closed,
+  }));
+
+  useEffect(() => {
+    if (remotePeriods.length > 0 && !remotePeriods.some((p) => p.period_code === activePeriod)) {
+      const openPeriod = remotePeriods.find((p) => !p.is_closed) ?? remotePeriods[0];
+      setActivePeriod(openPeriod.period_code);
+    }
+  }, [remotePeriods, activePeriod]);
 
   const switchMutation = useMutation({
     mutationFn: firmApi.switchClient,
@@ -210,11 +225,9 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       {route === 'ACC-SET-002' && (
         <AccountingPeriodsPage
           periods={periods}
-          onTogglePeriod={(code) =>
-            setPeriods((prev) =>
-              prev.map((p) => (p.period_code === code ? { ...p, is_closed: !p.is_closed } : p)),
-            )
-          }
+          onTogglePeriod={() => {
+            void queryClient.invalidateQueries({ queryKey: ['accounting', 'periods'] });
+          }}
         />
       )}
       {route === 'ACC-SET-003' && <ChartOfAccountsPage />}
@@ -233,7 +246,7 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       )}
       {route === 'ACC-GL-002' && (
         <VoucherFormPage
-          isPeriodClosed={periods.find((p) => p.period_code === activePeriod)?.is_closed}
+          periods={remotePeriods}
           onCancel={() => setRoute('ACC-GL-001')}
           onSaved={() => setRoute('ACC-GL-001')}
         />
@@ -250,11 +263,9 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
         <PeriodClosePage
           activePeriod={activePeriod}
           isClosed={Boolean(periods.find((p) => p.period_code === activePeriod)?.is_closed)}
-          onLockPeriod={() =>
-            setPeriods((prev) =>
-              prev.map((p) => (p.period_code === activePeriod ? { ...p, is_closed: true } : p)),
-            )
-          }
+          onLockPeriod={() => {
+            void queryClient.invalidateQueries({ queryKey: ['accounting', 'periods'] });
+          }}
         />
       )}
       {route === 'ACC-CASH-001' && <CashBankListPage onCreateNew={() => setRoute('ACC-CASH-002')} />}

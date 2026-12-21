@@ -76,7 +76,7 @@ export function InventoryFormPage({ onCancel, onSaved }: { onCancel: () => void;
         <Form.Item name="item" label="Vật tư / Hàng hóa" rules={[{ required: true }]}>
           <Select
             placeholder="Chọn vật tư / hàng hóa..."
-            options={items.map((i) => ({ value: i.code, label: `${i.code} — ${i.name}` }))}
+            options={items.map((i) => ({ value: i.sku, label: `${i.sku} — ${i.name}` }))}
           />
         </Form.Item>
         <Form.Item name="date" label="Ngày chứng từ" rules={[{ required: true }]}>

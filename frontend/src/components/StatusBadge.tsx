@@ -15,7 +15,8 @@ export type StatusKind =
   | 'CLOSED'
   | 'DRAFT'
   | 'POSTED'
-  | 'REVERSED';
+  | 'REVERSED'
+  | 'VOIDED';
 
 const STATUS_MAP: Record<
   StatusKind,
@@ -29,6 +30,7 @@ const STATUS_MAP: Record<
   DRAFT: { color: 'default', label: 'Nháp', icon: <ClockCircleOutlined /> },
   POSTED: { color: 'success', label: 'Đã ghi sổ', icon: <CheckCircleOutlined /> },
   REVERSED: { color: 'warning', label: 'Đã đảo', icon: <StopOutlined /> },
+  VOIDED: { color: 'error', label: 'Đã hủy (Void)', icon: <StopOutlined /> },
 };
 
 export function StatusBadge({ status }: { status: StatusKind }) {

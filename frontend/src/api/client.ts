@@ -63,51 +63,35 @@ export const firmApi = {
       `/api/v1/firm/clients/${encodeURIComponent(companyId)}/switch`,
       { method: 'POST' },
     ),
-  registerClient: (payload: { company_id: string; legal_name: string; regime: string; industry: string }) =>
+  registerClient: (payload: components['schemas']['RegisterClientRequest']) =>
     apiFetch<ClientCompany>('/api/v1/firm/clients', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
 };
 
-export interface PeriodDto {
-  period_code: string;
-  is_closed: boolean;
-}
-
-export interface VoucherDto {
-  id: string;
-  voucher_no: string;
-  voucher_date: string;
-  posting_date: string;
-  description: string;
-  total_amount: string;
-  status: 'DRAFT' | 'POSTED' | 'REVERSED';
-}
-
-export interface CompanyConfigDto {
-  company_id: string;
-  legal_name: string;
-  regime: string;
-  costing_method: string;
-  block_negative_stock: boolean;
-  enable_construction: boolean;
-  enable_services: boolean;
-}
+export type PeriodDto = components['schemas']['Period'];
+export type AccountDto = components['schemas']['Account'];
+export type VoucherDto = components['schemas']['Voucher'];
+export type CompanyConfigDto = components['schemas']['CompanyProfile'];
+export type PartnerDto = components['schemas']['Partner'];
+export type CreatePartnerRequest = components['schemas']['CreatePartnerRequest'];
+export type TradingItemDto = components['schemas']['TradingItem'];
+export type CreateItemRequest = components['schemas']['CreateItemRequest'];
+export type WarehouseDto = components['schemas']['Warehouse'];
+export type CreateWarehouseRequest = components['schemas']['CreateWarehouseRequest'];
+export type PostVoucherRequest = components['schemas']['PostVoucherRequest'];
+export type TrialBalanceRowDto = components['schemas']['TrialBalanceRow'];
 
 export const setupApi = {
-  getConfig: () => apiFetch<CompanyConfigDto>('/api/v1/accounting/config'),
-  updateConfig: (payload: Partial<CompanyConfigDto>) =>
-    apiFetch<CompanyConfigDto>('/api/v1/accounting/config', {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    }),
+  getConfig: () => apiFetch<CompanyConfigDto>('/api/v1/accounting/company'),
   listPeriods: () => apiFetch<PeriodDto[]>('/api/v1/accounting/periods'),
-  togglePeriod: (periodCode: string, close: boolean) =>
-    apiFetch<PeriodDto>(`/api/v1/accounting/periods/${encodeURIComponent(periodCode)}/${close ? 'close' : 'reopen'}`, {
-      method: 'POST',
-    }),
-  listAccounts: () => apiFetch<Array<{ code: string; name: string; nature: string }>>('/api/v1/accounting/accounts'),
+  closePeriod: (periodCode: string) =>
+    apiFetch<{ period_code: string; is_closed: boolean }>(
+      `/api/v1/accounting/periods/${encodeURIComponent(periodCode)}/close`,
+      { method: 'POST' },
+    ),
+  listAccounts: () => apiFetch<AccountDto[]>('/api/v1/accounting/accounts'),
   saveOpeningBalances: (rows: Array<{ code: string; debit: string; credit: string }>) =>
     apiFetch<void>('/api/v1/accounting/opening-balances', {
       method: 'POST',
@@ -116,44 +100,35 @@ export const setupApi = {
 };
 
 export const mdmApi = {
-  listPartners: () =>
-    apiFetch<Array<{ code: string; mst: string; name: string; type: 'CUSTOMER' | 'SUPPLIER' | 'BOTH'; phone: string }>>(
-      '/api/v1/accounting/partners',
-    ),
-  createPartner: (payload: { code: string; mst: string; name: string; type: string; phone: string }) =>
-    apiFetch<void>('/api/v1/accounting/partners', { method: 'POST', body: JSON.stringify(payload) }),
-  listItems: () =>
-    apiFetch<Array<{ code: string; name: string; uom: string; kind: 'GOODS' | 'SERVICE'; inventory_account: string; vat_rate: string }>>(
-      '/api/v1/accounting/items',
-    ),
-  createItem: (payload: { code: string; name: string; uom: string; kind: string; inventory_account: string; vat_rate: string }) =>
-    apiFetch<void>('/api/v1/accounting/items', { method: 'POST', body: JSON.stringify(payload) }),
-  listWarehouses: () =>
-    apiFetch<Array<{ code: string; name: string; address: string; status: string }>>(
-      '/api/v1/accounting/warehouses',
-    ),
-  createWarehouse: (payload: { code: string; name: string; address: string }) =>
-    apiFetch<void>('/api/v1/accounting/warehouses', { method: 'POST', body: JSON.stringify(payload) }),
+  listCustomers: () => apiFetch<PartnerDto[]>('/api/v1/treasury/customers'),
+  createCustomer: (payload: CreatePartnerRequest) =>
+    apiFetch<PartnerDto>('/api/v1/treasury/customers', { method: 'POST', body: JSON.stringify(payload) }),
+  listSuppliers: () => apiFetch<PartnerDto[]>('/api/v1/treasury/suppliers'),
+  createSupplier: (payload: CreatePartnerRequest) =>
+    apiFetch<PartnerDto>('/api/v1/treasury/suppliers', { method: 'POST', body: JSON.stringify(payload) }),
+  listItems: () => apiFetch<TradingItemDto[]>('/api/v1/trading/items'),
+  createItem: (payload: CreateItemRequest) =>
+    apiFetch<TradingItemDto>('/api/v1/trading/items', { method: 'POST', body: JSON.stringify(payload) }),
+  listWarehouses: () => apiFetch<WarehouseDto[]>('/api/v1/trading/warehouses'),
+  createWarehouse: (payload: CreateWarehouseRequest) =>
+    apiFetch<WarehouseDto>('/api/v1/trading/warehouses', { method: 'POST', body: JSON.stringify(payload) }),
   listUoms: () =>
     apiFetch<Array<{ code: string; name: string; is_active: boolean }>>('/api/v1/accounting/uoms'),
 };
 
 export const glApi = {
   listVouchers: () => apiFetch<VoucherDto[]>('/api/v1/accounting/vouchers'),
-  createVoucher: (payload: {
-    voucher_no: string;
-    voucher_date: string;
-    posting_date: string;
-    description: string;
-    post: boolean;
-    lines: Array<{ description: string; debit_account: string; credit_account: string; amount: string }>;
-  }) => apiFetch<VoucherDto>('/api/v1/accounting/vouchers', { method: 'POST', body: JSON.stringify(payload) }),
-  reverseVoucher: (id: string) =>
-    apiFetch<VoucherDto>(`/api/v1/accounting/vouchers/${encodeURIComponent(id)}/reverse`, { method: 'POST' }),
-  trialBalance: (period: string) =>
-    apiFetch<Array<{ code: string; name: string; open_debit: string; open_credit: string; inc_debit: string; inc_credit: string; close_debit: string; close_credit: string }>>(
-      `/api/v1/accounting/reports/trial-balance?period=${encodeURIComponent(period)}`,
+  createVoucher: (payload: PostVoucherRequest) =>
+    apiFetch<VoucherDto>('/api/v1/accounting/vouchers', { method: 'POST', body: JSON.stringify(payload) }),
+  voidVoucher: (id: number | string, reason: string) =>
+    apiFetch<{ id: number; status: string }>(
+      `/api/v1/accounting/vouchers/${encodeURIComponent(String(id))}/void`,
+      { method: 'POST', body: JSON.stringify({ reason }) },
     ),
+  trialBalance: (periodCode?: string) => {
+    const query = periodCode ? `?period_code=${encodeURIComponent(periodCode)}` : '';
+    return apiFetch<TrialBalanceRowDto[]>(`/api/v1/accounting/gl/trial-balance${query}`);
+  },
 };
 
 export const cashApi = {

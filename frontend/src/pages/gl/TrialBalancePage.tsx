@@ -1,10 +1,11 @@
-import { Alert, Button, Card, Table, Typography, message } from 'antd';
+import { Alert, Card, Table, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { glApi } from '../../api/client';
+import { formatVnd } from '../reporting/format';
 
-const fmt = (n: number) => (n === 0 ? '—' : n.toLocaleString('vi-VN'));
+const fmt = (raw: string) => (Number(raw) === 0 ? '—' : formatVnd(raw));
 
-export function TrialBalancePage({ activePeriod = '12/2026' }: { activePeriod?: string }) {
+export function TrialBalancePage({ activePeriod = '2026-12' }: { activePeriod?: string }) {
   const { data: remoteTb, isLoading, isError, error } = useQuery({
     queryKey: ['gl', 'trial-balance', activePeriod],
     queryFn: () => glApi.trialBalance(activePeriod),
@@ -13,39 +14,28 @@ export function TrialBalancePage({ activePeriod = '12/2026' }: { activePeriod?: 
 
   const data = remoteTb
     ? remoteTb.map((r) => ({
-        code: r.code,
-        name: r.name,
-        openDebit: Number(r.open_debit),
-        openCredit: Number(r.open_credit),
-        incDebit: Number(r.inc_debit),
-        incCredit: Number(r.inc_credit),
-        closeDebit: Number(r.close_debit),
-        closeCredit: Number(r.close_credit),
+        account_code: r.account_code,
+        total_debit: r.total_debit,
+        total_credit: r.total_credit,
       }))
     : [];
 
   return (
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Bảng cân đối tài khoản ({activePeriod})</Typography.Title>}
-      extra={<Button onClick={() => void message.info('Đang xuất Bảng cân đối tài khoản Excel...')}>Xuất Excel</Button>}
     >
       {isError && (
         <Alert type="error" showIcon style={{ marginBottom: 16 }} message={`Không tải được Bảng cân đối tài khoản: ${(error as Error).message}`} />
       )}
       <Table
-        rowKey="code"
+        rowKey="account_code"
         loading={isLoading}
         dataSource={data}
         pagination={false}
         columns={[
-          { title: 'Số TK', dataIndex: 'code', key: 'code', width: 90 },
-          { title: 'Tên tài khoản', dataIndex: 'name', key: 'name' },
-          { title: 'Dư đầu Nợ', dataIndex: 'openDebit', align: 'right', render: fmt },
-          { title: 'Dư đầu Có', dataIndex: 'openCredit', align: 'right', render: fmt },
-          { title: 'PS Nợ', dataIndex: 'incDebit', align: 'right', render: fmt },
-          { title: 'PS Có', dataIndex: 'incCredit', align: 'right', render: fmt },
-          { title: 'Dư cuối Nợ', dataIndex: 'closeDebit', align: 'right', render: fmt },
-          { title: 'Dư cuối Có', dataIndex: 'closeCredit', align: 'right', render: fmt },
+          { title: 'Số TK', dataIndex: 'account_code', key: 'account_code', width: 120 },
+          { title: 'Phát sinh Nợ (VND)', dataIndex: 'total_debit', key: 'total_debit', align: 'right', render: fmt },
+          { title: 'Phát sinh Có (VND)', dataIndex: 'total_credit', key: 'total_credit', align: 'right', render: fmt },
         ]}
       />
     </Card>

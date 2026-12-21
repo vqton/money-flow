@@ -22,12 +22,10 @@ export function ClientOnboardingPage({ onCancel, onComplete }: ClientOnboardingP
       firmApi.registerClient({
         company_id: mst.trim(),
         legal_name: legalName.trim(),
-        regime,
-        industry,
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['firm', 'clients'] });
-      void message.success('Đã tiếp nhận khách hàng mới');
+      void message.success('Đã đăng ký hồ sơ khách hàng (Chờ cấp phát)');
       onComplete();
     },
     onError: (err: Error) => {
@@ -38,9 +36,9 @@ export function ClientOnboardingPage({ onCancel, onComplete }: ClientOnboardingP
   const steps = [
     { title: 'Pháp lý & MST' },
     { title: 'Chế độ KT' },
-    { title: 'Cấp phát CSDL' },
+    { title: 'Cấp phát CSDL (Chờ xử lý)' },
     { title: 'Danh mục & Số dư' },
-    { title: 'Kích hoạt' },
+    { title: 'Đăng ký hồ sơ' },
   ];
 
   return (
@@ -107,10 +105,10 @@ export function ClientOnboardingPage({ onCancel, onComplete }: ClientOnboardingP
 
       {step === 2 && (
         <Alert
-          type="success"
+          type="info"
           showIcon
-          message={`Sẵn sàng cấp phát CSDL riêng: accounting_client_${mst || 'mst'}`}
-          description="Hệ thống sẽ tạo cơ sở dữ liệu riêng và chạy toàn bộ client migrations."
+          message={`CSDL dự kiến: accounting_client_${mst || 'mst'} (Chờ cấp phát)`}
+          description="Bước tiếp nhận chỉ đăng ký hồ sơ ở trạng thái Chờ cấp phát; việc cấp phát CSDL và kích hoạt được thực hiện riêng bởi quản trị hệ thống."
         />
       )}
 
@@ -125,9 +123,9 @@ export function ClientOnboardingPage({ onCancel, onComplete }: ClientOnboardingP
 
       {step === 4 && (
         <Result
-          status="success"
-          title="Hồ sơ tiếp nhận đã sẵn sàng kích hoạt"
-          subTitle={`MST: ${mst || '—'} | ${legalName || '—'} | Chế độ: ${regime}`}
+          status="info"
+          title="Hồ sơ sẵn sàng đăng ký (Chờ cấp phát)"
+          subTitle={`MST: ${mst || '—'} | ${legalName || '—'} | Trạng thái sau đăng ký: Chờ cấp phát (Chưa cấp phát CSDL hay kích hoạt)`}
           extra={[
             <Button
               type="primary"
@@ -135,7 +133,7 @@ export function ClientOnboardingPage({ onCancel, onComplete }: ClientOnboardingP
               loading={registerMutation.isPending}
               onClick={() => registerMutation.mutate()}
             >
-              Hoàn tất & Kích hoạt
+              Đăng ký hồ sơ
             </Button>,
           ]}
         />

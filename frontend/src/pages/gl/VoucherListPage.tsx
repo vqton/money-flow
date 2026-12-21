@@ -6,12 +6,12 @@ import { glApi } from '../../api/client';
 import { StatusBadge, type StatusKind } from '../../components/StatusBadge';
 
 export interface VoucherSummary {
-  id: string;
-  voucherNo: string;
-  date: string;
+  id: number;
+  voucherNumber: string;
+  postingDate: string;
+  periodCode: string;
   description: string;
-  amount: number;
-  status: Extract<StatusKind, 'DRAFT' | 'POSTED' | 'REVERSED'>;
+  status: Extract<StatusKind, 'POSTED' | 'VOIDED'>;
 }
 
 export interface VoucherListPageProps {
@@ -34,17 +34,17 @@ export function VoucherListPage({
   const source: VoucherSummary[] = remoteVouchers
     ? remoteVouchers.map((v) => ({
         id: v.id,
-        voucherNo: v.voucher_no,
-        date: v.voucher_date,
+        voucherNumber: v.voucher_number,
+        postingDate: v.posting_date,
+        periodCode: v.period_code,
         description: v.description,
-        amount: Number(v.total_amount),
         status: v.status,
       }))
     : [];
 
   const filtered = source.filter((v) => {
     const q = search.trim().toLowerCase();
-    const matchSearch = !q || v.voucherNo.toLowerCase().includes(q) || v.description.toLowerCase().includes(q);
+    const matchSearch = !q || v.voucherNumber.toLowerCase().includes(q) || v.description.toLowerCase().includes(q);
     const matchStatus = statusFilter === 'ALL' || v.status === statusFilter;
     return matchSearch && matchStatus;
   });
@@ -72,9 +72,8 @@ export function VoucherListPage({
           style={{ width: 170 }}
           options={[
             { value: 'ALL', label: 'Tất cả trạng thái' },
-            { value: 'DRAFT', label: 'Nháp' },
             { value: 'POSTED', label: 'Đã ghi sổ' },
-            { value: 'REVERSED', label: 'Đã đảo' },
+            { value: 'VOIDED', label: 'Đã hủy (Void)' },
           ]}
         />
       </Space>
@@ -87,16 +86,10 @@ export function VoucherListPage({
         dataSource={filtered}
         pagination={{ pageSize: 20 }}
         columns={[
-          { title: 'Ngày CT', dataIndex: 'date', key: 'date', width: 110 },
-          { title: 'Số CT', dataIndex: 'voucherNo', key: 'voucherNo', width: 120 },
+          { title: 'Ngày HT', dataIndex: 'postingDate', key: 'postingDate', width: 110 },
+          { title: 'Kỳ', dataIndex: 'periodCode', key: 'periodCode', width: 90 },
+          { title: 'Số CT', dataIndex: 'voucherNumber', key: 'voucherNumber', width: 160 },
           { title: 'Diễn giải', dataIndex: 'description', key: 'description' },
-          {
-            title: 'Số tiền (VND)',
-            dataIndex: 'amount',
-            key: 'amount',
-            align: 'right',
-            render: (val: number) => val.toLocaleString('vi-VN'),
-          },
           {
             title: 'Trạng thái',
             dataIndex: 'status',

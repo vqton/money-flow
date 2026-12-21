@@ -2,74 +2,151 @@ import { useState } from 'react';
 import { Alert, Button, Card, Form, Input, InputNumber, Space, Table, Typography, message } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { glApi } from '../../api/client';
+import { glApi, type PeriodDto } from '../../api/client';
+
+const MAX_FRACTION_DIGITS = 4;
+const MAX_INTEGER_DIGITS = 14;
+const MAX_SCALED_AMOUNT = 99_999_999_999_999_9999n; // NUMERIC(18,4) max: 14 integer + 4 fraction digits
 
 export interface VoucherLineInput {
   key: string;
-  description: string;
-  debitAccount: string;
-  creditAccount: string;
-  amount: number;
+  accountCode: string;
+  debit: string;
+  credit: string;
+}
+
+/**
+ * Parses a non-negative decimal string strictly into scaled `BigInt` (scale = 4, `NUMERIC(18,4)`).
+ * Rejects scientific notation, negative signs, >4 fractional digits, >14 integer digits, or empty strings.
+ */
+export function parseDecimalScaled(raw: string): bigint | null {
+  const trimmed = raw.trim();
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) {
+    return null;
+  }
+  const [intPartRaw, fracPart = ''] = trimmed.split('.');
+  if (fracPart.length > MAX_FRACTION_DIGITS) {
+    return null;
+  }
+  const intPart = intPartRaw.replace(/^0+(?=\d)/, '');
+  if (intPart.length > MAX_INTEGER_DIGITS) {
+    return null;
+  }
+  const paddedFrac = fracPart.padEnd(MAX_FRACTION_DIGITS, '0');
+  const scaled = BigInt(`${intPart}${paddedFrac}`);
+  return scaled <= MAX_SCALED_AMOUNT ? scaled : null;
+}
+
+/** Formats a scaled `BigInt` (scale = 4) into a readable Vietnamese decimal string without float conversion. */
+export function formatScaledDecimal(scaled: bigint): string {
+  const intVal = scaled / 10_000n;
+  const fracVal = scaled % 10_000n;
+  const intFormatted = intVal.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  if (fracVal === 0n) {
+    return intFormatted;
+  }
+  const fracTrimmed = fracVal.toString().padStart(4, '0').replace(/0+$/, '');
+  return `${intFormatted},${fracTrimmed}`;
+}
+
+export function resolvePostingPeriodStatus(
+  postingDate: string,
+  periods: PeriodDto[],
+): { state: 'OPEN' | 'CLOSED' | 'UNMATCHED' | 'INVALID_DATE'; periodCode?: string } {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(postingDate)) {
+    return { state: 'INVALID_DATE' };
+  }
+  const matched = periods.find(
+    (p) => postingDate >= p.start_date && postingDate <= p.end_date,
+  );
+  if (!matched) {
+    return { state: 'UNMATCHED' };
+  }
+  return {
+    state: matched.is_closed ? 'CLOSED' : 'OPEN',
+    periodCode: matched.period_code,
+  };
 }
 
 export function validateVoucherLines(lines: VoucherLineInput[]): {
   valid: boolean;
-  totalAmount: number;
+  totalDebit: string;
+  totalCredit: string;
   error?: string;
 } {
-  if (lines.length === 0) {
-    return { valid: false, totalAmount: 0, error: 'Chứng từ phải có ít nhất 1 dòng hạch toán.' };
+  if (lines.length < 2) {
+    return { valid: false, totalDebit: '0', totalCredit: '0', error: 'Chứng từ phải có ít nhất 2 dòng Nợ/Có.' };
   }
-  const hasInvalidLine = lines.some(
-    (l) => !l.debitAccount.trim() || !l.creditAccount.trim() || l.amount <= 0,
-  );
-  if (hasInvalidLine) {
-    return { valid: false, totalAmount: 0, error: 'Mỗi dòng phải có TK Nợ, TK Có và Số tiền > 0.' };
+  let sumDebit = 0n;
+  let sumCredit = 0n;
+  for (const line of lines) {
+    if (!line.accountCode.trim()) {
+      return { valid: false, totalDebit: '0', totalCredit: '0', error: 'Mỗi dòng phải có Số TK.' };
+    }
+    const d = parseDecimalScaled(line.debit);
+    const c = parseDecimalScaled(line.credit);
+    if (d === null || c === null) {
+      return {
+        valid: false,
+        totalDebit: '0',
+        totalCredit: '0',
+        error: 'Số tiền không hợp lệ (chỉ nhập số >= 0, tối đa 14 chữ số nguyên và 4 chữ số thập phân).',
+      };
+    }
+    if ((d === 0n && c === 0n) || (d > 0n && c > 0n)) {
+      return { valid: false, totalDebit: '0', totalCredit: '0', error: 'Mỗi dòng chỉ ghi Nợ hoặc Có (> 0).' };
+    }
+    sumDebit += d;
+    sumCredit += c;
+    if (sumDebit > MAX_SCALED_AMOUNT || sumCredit > MAX_SCALED_AMOUNT) {
+      return {
+        valid: false,
+        totalDebit: formatScaledDecimal(sumDebit),
+        totalCredit: formatScaledDecimal(sumCredit),
+        error: 'Tổng số tiền vượt quá giới hạn NUMERIC(18,4).',
+      };
+    }
   }
-  const hasSameAccount = lines.some(
-    (l) => l.debitAccount.trim() && l.debitAccount.trim() === l.creditAccount.trim(),
-  );
-  if (hasSameAccount) {
-    return { valid: false, totalAmount: 0, error: 'TK Nợ và TK Có trên cùng một dòng không được trùng nhau.' };
+  const totalDebit = formatScaledDecimal(sumDebit);
+  const totalCredit = formatScaledDecimal(sumCredit);
+  if (sumDebit <= 0n || sumDebit !== sumCredit) {
+    return { valid: false, totalDebit, totalCredit, error: 'Tổng Nợ phải bằng Tổng Có và > 0.' };
   }
-  const totalAmount = lines.reduce((sum, l) => sum + l.amount, 0);
-  return { valid: true, totalAmount };
+  return { valid: true, totalDebit, totalCredit };
 }
 
 export interface VoucherFormPageProps {
-  isPeriodClosed?: boolean;
+  periods?: PeriodDto[];
   onCancel: () => void;
   onSaved: () => void;
 }
 
-export function VoucherFormPage({ isPeriodClosed, onCancel, onSaved }: VoucherFormPageProps) {
+export function VoucherFormPage({ periods = [], onCancel, onSaved }: VoucherFormPageProps) {
   const queryClient = useQueryClient();
-  const [voucherNo, setVoucherNo] = useState('');
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const [postingDate, setPostingDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [description, setDescription] = useState('');
   const [lines, setLines] = useState<VoucherLineInput[]>([
-    { key: '1', description: 'Chi phí quản lý', debitAccount: '6421', creditAccount: '1111', amount: 2_000_000 },
+    { key: '1', accountCode: '642', debit: '2000000', credit: '0' },
+    { key: '2', accountCode: '1111', debit: '0', credit: '2000000' },
   ]);
 
   const saveMutation = useMutation({
-    mutationFn: (post: boolean) =>
+    mutationFn: () =>
       glApi.createVoucher({
-        voucher_no: voucherNo,
-        voucher_date: date,
         posting_date: postingDate,
         description,
-        post,
+        idempotency_key: idempotencyKey,
         lines: lines.map((l) => ({
-          description: l.description,
-          debit_account: l.debitAccount,
-          credit_account: l.creditAccount,
-          amount: String(l.amount),
+          account_code: l.accountCode.trim(),
+          debit: l.debit.trim(),
+          credit: l.credit.trim(),
         })),
       }),
-    onSuccess: async (_, post) => {
+    onSuccess: async () => {
+      setIdempotencyKey(crypto.randomUUID());
       await queryClient.invalidateQueries({ queryKey: ['gl', 'vouchers'] });
-      void message.success(post ? 'Đã ghi sổ chứng từ' : 'Đã lưu nháp chứng từ');
+      void message.success('Đã ghi sổ chứng từ');
       onSaved();
     },
     onError: (err: Error) => {
@@ -78,15 +155,17 @@ export function VoucherFormPage({ isPeriodClosed, onCancel, onSaved }: VoucherFo
   });
 
   const validation = validateVoucherLines(lines);
+  const periodStatus = resolvePostingPeriodStatus(postingDate, periods);
+  const isPeriodBlocked = periodStatus.state === 'CLOSED';
 
-  const updateLine = (key: string, field: keyof VoucherLineInput, value: string | number) => {
+  const updateLine = (key: string, field: keyof VoucherLineInput, value: string) => {
     setLines((prev) => prev.map((l) => (l.key === key ? { ...l, [field]: value } : l)));
   };
 
   const addLine = () => {
     setLines((prev) => [
       ...prev,
-      { key: crypto.randomUUID(), description: '', debitAccount: '', creditAccount: '', amount: 0 },
+      { key: crypto.randomUUID(), accountCode: '', debit: '0', credit: '0' },
     ]);
   };
 
@@ -101,39 +180,42 @@ export function VoucherFormPage({ isPeriodClosed, onCancel, onSaved }: VoucherFo
         <Space>
           <Button onClick={onCancel}>Quay lại</Button>
           <Button
-            disabled={!validation.valid}
-            loading={saveMutation.isPending}
-            onClick={() => saveMutation.mutate(false)}
-          >
-            Lưu nháp
-          </Button>
-          <Button
             type="primary"
-            disabled={!validation.valid || isPeriodClosed}
+            disabled={!validation.valid || isPeriodBlocked || periodStatus.state !== 'OPEN'}
             loading={saveMutation.isPending}
-            onClick={() => saveMutation.mutate(true)}
+            onClick={() => saveMutation.mutate()}
           >
             Ghi sổ
           </Button>
         </Space>
       }
     >
-      {isPeriodClosed && (
+      {periodStatus.state === 'CLOSED' && (
         <Alert
           type="error"
           showIcon
           style={{ marginBottom: 16 }}
-          message="Kỳ kế toán đã khóa — không thể ghi sổ chứng từ mới."
+          message={`Kỳ kế toán ${periodStatus.periodCode ?? ''} đã khóa — không thể ghi sổ chứng từ cho ngày ${postingDate}.`}
+        />
+      )}
+      {periodStatus.state === 'UNMATCHED' && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={`Không có kỳ kế toán nào bao phủ ngày hạch toán ${postingDate}.`}
+        />
+      )}
+      {periodStatus.state === 'INVALID_DATE' && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="Ngày hạch toán không hợp lệ (định dạng YYYY-MM-DD)."
         />
       )}
 
       <Form layout="inline" style={{ marginBottom: 16 }}>
-        <Form.Item label="Số CT">
-          <Input value={voucherNo} onChange={(e) => setVoucherNo(e.target.value)} style={{ width: 140 }} />
-        </Form.Item>
-        <Form.Item label="Ngày CT">
-          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </Form.Item>
         <Form.Item label="Ngày HT">
           <Input type="date" value={postingDate} onChange={(e) => setPostingDate(e.target.value)} />
         </Form.Item>
@@ -153,38 +235,38 @@ export function VoucherFormPage({ isPeriodClosed, onCancel, onSaved }: VoucherFo
         pagination={false}
         columns={[
           {
-            title: 'Diễn giải dòng',
-            dataIndex: 'description',
+            title: 'Số TK',
+            dataIndex: 'accountCode',
+            width: 140,
             render: (v: string, r) => (
-              <Input value={v} onChange={(e) => updateLine(r.key, 'description', e.target.value)} />
+              <Input value={v} onChange={(e) => updateLine(r.key, 'accountCode', e.target.value)} />
             ),
           },
           {
-            title: 'TK Nợ',
-            dataIndex: 'debitAccount',
-            width: 110,
+            title: 'Nợ (VND)',
+            dataIndex: 'debit',
+            width: 200,
             render: (v: string, r) => (
-              <Input value={v} onChange={(e) => updateLine(r.key, 'debitAccount', e.target.value)} />
-            ),
-          },
-          {
-            title: 'TK Có',
-            dataIndex: 'creditAccount',
-            width: 110,
-            render: (v: string, r) => (
-              <Input value={v} onChange={(e) => updateLine(r.key, 'creditAccount', e.target.value)} />
-            ),
-          },
-          {
-            title: 'Số tiền (VND)',
-            dataIndex: 'amount',
-            width: 180,
-            render: (v: number, r) => (
-              <InputNumber
-                min={0}
+              <InputNumber<string>
+                stringMode
+                min="0"
                 value={v}
                 style={{ width: '100%' }}
-                onChange={(val) => updateLine(r.key, 'amount', val ?? 0)}
+                onChange={(val) => updateLine(r.key, 'debit', val ?? '')}
+              />
+            ),
+          },
+          {
+            title: 'Có (VND)',
+            dataIndex: 'credit',
+            width: 200,
+            render: (v: string, r) => (
+              <InputNumber<string>
+                stringMode
+                min="0"
+                value={v}
+                style={{ width: '100%' }}
+                onChange={(val) => updateLine(r.key, 'credit', val ?? '')}
               />
             ),
           },
@@ -203,7 +285,7 @@ export function VoucherFormPage({ isPeriodClosed, onCancel, onSaved }: VoucherFo
           Thêm dòng
         </Button>
         <Typography.Text strong>
-          Tổng Nợ = Tổng Có: {validation.totalAmount.toLocaleString('vi-VN')} đ
+          Tổng Nợ: {validation.totalDebit} đ | Tổng Có: {validation.totalCredit} đ
         </Typography.Text>
       </div>
 

@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Checkbox, Form, Input, Select, Spin, Typography, message } from 'antd';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Alert, Card, Descriptions, Spin, Typography } from 'antd';
+import { useQuery } from '@tanstack/react-query';
 import { setupApi } from '../../api/client';
 
 export interface CompanySetupPageProps {
@@ -9,49 +8,11 @@ export interface CompanySetupPageProps {
 }
 
 export function CompanySetupPage({ companyId, legalName }: CompanySetupPageProps) {
-  const queryClient = useQueryClient();
   const { data: config, isLoading, isError, error } = useQuery({
-    queryKey: ['accounting', 'config', companyId],
+    queryKey: ['accounting', 'company', companyId],
     queryFn: setupApi.getConfig,
     enabled: Boolean(companyId),
     retry: false,
-  });
-
-  const [name, setName] = useState(legalName);
-  const [regime, setRegime] = useState('TT99_2025');
-  const [costing, setCosting] = useState('WEIGHTED_AVG_PERIODIC');
-  const [blockNegativeStock, setBlockNegativeStock] = useState(true);
-  const [enableConstruction, setEnableConstruction] = useState(false);
-  const [enableServices, setEnableServices] = useState(false);
-
-  useEffect(() => {
-    if (config) {
-      setName(config.legal_name);
-      setRegime(config.regime);
-      setCosting(config.costing_method);
-      setBlockNegativeStock(config.block_negative_stock);
-      setEnableConstruction(config.enable_construction);
-      setEnableServices(config.enable_services);
-    }
-  }, [config]);
-
-  const saveMutation = useMutation({
-    mutationFn: () =>
-      setupApi.updateConfig({
-        legal_name: name,
-        regime,
-        costing_method: costing,
-        block_negative_stock: blockNegativeStock,
-        enable_construction: enableConstruction,
-        enable_services: enableServices,
-      }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['accounting', 'config', companyId] });
-      void message.success('Đã lưu cấu hình doanh nghiệp');
-    },
-    onError: (err: Error) => {
-      void message.error(err.message);
-    },
   });
 
   if (isLoading) {
@@ -66,65 +27,33 @@ export function CompanySetupPage({ companyId, legalName }: CompanySetupPageProps
     <Card title={<Typography.Title level={4} style={{ margin: 0 }}>Thông tin Doanh nghiệp & Chế độ</Typography.Title>}>
       {isError && (
         <Alert
-          type="warning"
+          type="error"
           showIcon
           style={{ marginBottom: 16 }}
-          message={`Không tải được cấu hình từ máy chủ (${(error as Error).message}). Đang hiển thị thông tin cơ bản.`}
+          message={`Không tải được thông tin doanh nghiệp từ máy chủ: ${(error as Error).message}`}
         />
       )}
-      <Form layout="vertical" style={{ maxWidth: 600 }}>
-        <Form.Item label="Mã số thuế (MST)">
-          <Input value={config?.company_id ?? companyId} disabled />
-        </Form.Item>
-        <Form.Item label="Tên doanh nghiệp" required>
-          <Input value={name} onChange={(e) => setName(e.target.value)} />
-        </Form.Item>
-        <Form.Item label="Chế độ kế toán">
-          <Select
-            value={regime}
-            onChange={setRegime}
-            options={[
-              { value: 'TT99_2025', label: 'Thông tư 99/2025/TT-BTC' },
-              { value: 'TT133_2016', label: 'Thông tư 133/2016/TT-BTC' },
-            ]}
-          />
-        </Form.Item>
-        <Form.Item label="Phương pháp tính giá xuất kho">
-          <Select
-            value={costing}
-            onChange={setCosting}
-            options={[
-              { value: 'WEIGHTED_AVG_PERIODIC', label: 'Bình quân gia quyền cuối kỳ' },
-              { value: 'WEIGHTED_AVG_MOVING', label: 'Bình quân gia quyền liên hoàn' },
-            ]}
-          />
-        </Form.Item>
-        <Form.Item>
-          <Checkbox
-            checked={blockNegativeStock}
-            onChange={(e) => setBlockNegativeStock(e.target.checked)}
-          >
-            Chặn xuất âm kho (mặc định)
-          </Checkbox>
-        </Form.Item>
-        <Form.Item label="Phân hệ mở rộng (ẩn mặc định với Thương mại)">
-          <Checkbox
-            checked={enableConstruction}
-            onChange={(e) => setEnableConstruction(e.target.checked)}
-          >
-            Kích hoạt Xây lắp
-          </Checkbox>
-          <Checkbox
-            checked={enableServices}
-            onChange={(e) => setEnableServices(e.target.checked)}
-          >
-            Kích hoạt Dịch vụ
-          </Checkbox>
-        </Form.Item>
-        <Button type="primary" loading={saveMutation.isPending} onClick={() => saveMutation.mutate()}>
-          Lưu cấu hình
-        </Button>
-      </Form>
+      <Descriptions bordered column={1} style={{ maxWidth: 640 }}>
+        <Descriptions.Item label="Mã số thuế (MST)">{config?.company_id ?? companyId}</Descriptions.Item>
+        <Descriptions.Item label="Tên pháp nhân">{config?.legal_name ?? legalName}</Descriptions.Item>
+        <Descriptions.Item label="Chế độ kế toán">
+          {config?.regime_code === 'TT133_2016'
+            ? 'Thông tư 133/2016/TT-BTC'
+            : config?.regime_code === 'TT99_2025'
+              ? 'Thông tư 99/2025/TT-BTC'
+              : (config?.regime_code ?? '—')}
+        </Descriptions.Item>
+        <Descriptions.Item label="Tháng bắt đầu năm tài chính">
+          {config ? `Tháng ${config.fiscal_year_start_month}` : '—'}
+        </Descriptions.Item>
+        <Descriptions.Item label="Đồng tiền hạch toán">{config?.functional_currency ?? '—'}</Descriptions.Item>
+      </Descriptions>
+      <Alert
+        type="info"
+        showIcon
+        style={{ marginTop: 16, maxWidth: 640 }}
+        message="Chỉnh sửa cấu hình doanh nghiệp qua giao diện chưa được hỗ trợ ở phiên bản hiện tại."
+      />
     </Card>
   );
 }

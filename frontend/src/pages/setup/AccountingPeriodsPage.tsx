@@ -14,13 +14,12 @@ export function AccountingPeriodsPage({
   onTogglePeriod,
 }: AccountingPeriodsPageProps) {
   const queryClient = useQueryClient();
-  const toggleMutation = useMutation({
-    mutationFn: ({ code, close }: { code: string; close: boolean }) =>
-      setupApi.togglePeriod(code, close),
-    onSuccess: async (_, vars) => {
+  const closeMutation = useMutation({
+    mutationFn: (code: string) => setupApi.closePeriod(code),
+    onSuccess: async (_, code) => {
       await queryClient.invalidateQueries({ queryKey: ['accounting', 'periods'] });
-      onTogglePeriod(vars.code);
-      void message.success(vars.close ? `Đã khóa sổ kỳ ${vars.code}` : `Đã mở khóa kỳ ${vars.code}`);
+      onTogglePeriod(code);
+      void message.success(`Đã khóa sổ kỳ ${code}`);
     },
     onError: (err: Error) => {
       void message.error(err.message);
@@ -29,7 +28,6 @@ export function AccountingPeriodsPage({
   return (
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Kỳ kế toán</Typography.Title>}
-      extra={<Button type="primary">Tạo năm tài chính</Button>}
     >
       <Table
         rowKey="period_code"
@@ -46,15 +44,18 @@ export function AccountingPeriodsPage({
           {
             title: 'Hành động',
             key: 'action',
-            render: (_, record) => (
-              <Button
-                type="link"
-                loading={toggleMutation.isPending}
-                onClick={() => toggleMutation.mutate({ code: record.period_code, close: !record.is_closed })}
-              >
-                {record.is_closed ? 'Mở khóa kỳ' : 'Khóa sổ kỳ'}
-              </Button>
-            ),
+            render: (_, record) =>
+              record.is_closed ? (
+                <Typography.Text type="secondary">Đã khóa sổ</Typography.Text>
+              ) : (
+                <Button
+                  type="link"
+                  loading={closeMutation.isPending}
+                  onClick={() => closeMutation.mutate(record.period_code)}
+                >
+                  Khóa sổ kỳ
+                </Button>
+              ),
           },
         ]}
       />

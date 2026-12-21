@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Card, Drawer, Form, Input, Table, Typography, message } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { mdmApi } from '../../api/client';
+import { mdmApi, type CreateWarehouseRequest } from '../../api/client';
 
 export function WarehousesPage() {
   const queryClient = useQueryClient();
@@ -12,11 +12,10 @@ export function WarehousesPage() {
     retry: false,
   });
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [form] = Form.useForm<{ code: string; name: string; address: string }>();
+  const [form] = Form.useForm<CreateWarehouseRequest>();
 
   const createMutation = useMutation({
-    mutationFn: (values: { code: string; name: string; address: string }) =>
-      mdmApi.createWarehouse(values),
+    mutationFn: (values: CreateWarehouseRequest) => mdmApi.createWarehouse(values),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['mdm', 'warehouses'] });
       setDrawerOpen(false);
@@ -44,15 +43,13 @@ export function WarehousesPage() {
         />
       )}
       <Table
-        rowKey="code"
+        rowKey="id"
         loading={isLoading}
         dataSource={warehouses}
         pagination={false}
         columns={[
           { title: 'Mã kho', dataIndex: 'code', key: 'code', width: 140 },
           { title: 'Tên kho', dataIndex: 'name', key: 'name' },
-          { title: 'Địa chỉ', dataIndex: 'address', key: 'address' },
-          { title: 'Trạng thái', dataIndex: 'status', key: 'status', width: 130 },
         ]}
       />
       <Drawer title="Thêm Kho hàng" open={drawerOpen} onClose={() => setDrawerOpen(false)} width={400}>
@@ -61,9 +58,6 @@ export function WarehousesPage() {
             <Input />
           </Form.Item>
           <Form.Item name="name" label="Tên kho" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="address" label="Địa chỉ">
             <Input />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={createMutation.isPending} block>

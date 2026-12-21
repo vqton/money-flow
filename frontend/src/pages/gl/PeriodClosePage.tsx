@@ -16,7 +16,7 @@ export function PeriodClosePage({
 }: PeriodClosePageProps) {
   const queryClient = useQueryClient();
   const closeMutation = useMutation({
-    mutationFn: () => setupApi.togglePeriod(activePeriod, true),
+    mutationFn: () => setupApi.closePeriod(activePeriod),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['accounting', 'periods'] });
       onLockPeriod();
@@ -54,12 +54,6 @@ export function PeriodClosePage({
         )}
       />
       <Space>
-        <Button
-          disabled={isClosed}
-          onClick={() => void message.success('Đã chạy bút toán kết chuyển 911 -> 421')}
-        >
-          Chạy kết chuyển cuối kỳ
-        </Button>
         <Button
           type="primary"
           danger

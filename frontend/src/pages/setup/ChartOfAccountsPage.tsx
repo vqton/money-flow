@@ -13,8 +13,8 @@ export function ChartOfAccountsPage() {
 
   const filtered = accounts.filter(
     (a) =>
-      a.code.includes(search.trim()) ||
-      a.name.toLowerCase().includes(search.trim().toLowerCase()),
+      a.account_code.includes(search.trim()) ||
+      a.name_vi.toLowerCase().includes(search.trim().toLowerCase()),
   );
 
   return (
@@ -35,14 +35,21 @@ export function ChartOfAccountsPage() {
         style={{ width: 320, marginBottom: 16 }}
       />
       <Table
-        rowKey="code"
+        rowKey="account_code"
         loading={isLoading}
         dataSource={filtered}
         pagination={false}
         columns={[
-          { title: 'Số TK', dataIndex: 'code', key: 'code', width: 120 },
-          { title: 'Tên tài khoản', dataIndex: 'name', key: 'name' },
-          { title: 'Tính chất', dataIndex: 'nature', key: 'nature', width: 180 },
+          { title: 'Số TK', dataIndex: 'account_code', key: 'account_code', width: 120 },
+          { title: 'Tên tài khoản', dataIndex: 'name_vi', key: 'name_vi' },
+          { title: 'Tính chất', dataIndex: 'normal_balance', key: 'normal_balance', width: 140 },
+          {
+            title: 'Trạng thái',
+            dataIndex: 'is_active',
+            key: 'is_active',
+            width: 120,
+            render: (active: boolean) => (active ? 'Đang dùng' : 'Ngưng'),
+          },
         ]}
       />
     </Card>
