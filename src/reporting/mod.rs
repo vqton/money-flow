@@ -42,20 +42,40 @@ pub fn compute_vat_net(output_vat: Decimal, input_vat: Decimal) -> Decimal {
     output_vat - input_vat
 }
 
-/// Income Statement (`B 02-DN`) DTO.
+/// Income Statement (`B 02-DN`) DTO per Circular 99/2025/TT-BTC (D-02).
 #[derive(Debug, Serialize)]
 pub struct IncomeStatementDto {
     /// Period code.
     pub period_code: String,
-    /// Net revenue (`511*`).
+    /// Gross revenue (`511*`, Line 01).
+    pub gross_revenue: Decimal,
+    /// Revenue deductions (`521*`, Line 02).
+    pub revenue_deductions: Decimal,
+    /// Net revenue (`511* - 521*`, Line 10).
     pub revenue: Decimal,
-    /// Cost of goods sold (`632*`).
+    /// Cost of goods sold (`632*`, Line 11).
     pub cogs: Decimal,
-    /// Gross profit (`revenue - cogs`).
+    /// Gross profit (`revenue - cogs`, Line 20).
     pub gross_profit: Decimal,
-    /// Operating expenses (`641*`, `642*`).
+    /// Financial income (`515*`, Line 22).
+    pub financial_income: Decimal,
+    /// Financial expenses (`635*`, Line 23).
+    pub financial_expenses: Decimal,
+    /// Selling expenses (`641*`, Line 25).
+    pub selling_expenses: Decimal,
+    /// General & administrative expenses (`642*`, Line 26).
+    pub admin_expenses: Decimal,
+    /// Total operating expenses (`641* + 642*`).
     pub operating_expenses: Decimal,
-    /// Net operating profit (`gross_profit - operating_expenses`).
+    /// Net operating profit (Line 30 = `20 + 22 - (23 + 25 + 26)`).
+    pub operating_profit: Decimal,
+    /// Other income (`711*`, Line 31).
+    pub other_income: Decimal,
+    /// Other expenses (`811*`, Line 32).
+    pub other_expenses: Decimal,
+    /// Corporate income tax expense (`821*`, Lines 51/52).
+    pub cit_expense: Decimal,
+    /// Net profit after tax (`operating_profit + other_income - other_expenses - cit_expense`, Line 60).
     pub net_profit: Decimal,
 }
 
@@ -136,7 +156,7 @@ pub async fn vat_summary(
     }))
 }
 
-/// Returns Income Statement (`B 02-DN`) for a period.
+/// Returns Income Statement (`B 02-DN`) for a period using approved Circular 99/2025/TT-BTC (D-02) mapping.
 #[get("/api/v1/reports/income-statement")]
 pub async fn income_statement(
     control_pool: web::Data<PgPool>,
@@ -146,51 +166,79 @@ pub async fn income_statement(
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
 
-    let revenue = sqlx::query_scalar::<_, Decimal>(
-        "SELECT COALESCE(SUM(l.credit - l.debit), 0)
-         FROM voucher_lines l
-         JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2 AND l.account_code LIKE '511%'",
-    )
-    .bind(&client.company_id)
-    .bind(&query.period_code)
-    .fetch_one(&client.pool)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    let sum_prefix = |prefix: &'static str, credit_normal: bool| {
+        let pool = client.pool.clone();
+        let company_id = client.company_id.clone();
+        let period_code = query.period_code.clone();
+        async move {
+            let sql = if credit_normal {
+                "SELECT COALESCE(SUM(l.credit - l.debit), 0)
+                 FROM voucher_lines l
+                 JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
+                 WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2 AND l.account_code LIKE $3"
+            } else {
+                "SELECT COALESCE(SUM(l.debit - l.credit), 0)
+                 FROM voucher_lines l
+                 JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
+                 WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2 AND l.account_code LIKE $3"
+            };
+            sqlx::query_scalar::<_, Decimal>(sql)
+                .bind(&company_id)
+                .bind(&period_code)
+                .bind(format!("{prefix}%"))
+                .fetch_one(&pool)
+                .await
+                .map_err(|e| ApiError::Internal(e.to_string()))
+        }
+    };
 
-    let cogs = sqlx::query_scalar::<_, Decimal>(
-        "SELECT COALESCE(SUM(l.debit - l.credit), 0)
-         FROM voucher_lines l
-         JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2 AND l.account_code LIKE '632%'",
-    )
-    .bind(&client.company_id)
-    .bind(&query.period_code)
-    .fetch_one(&client.pool)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    let (
+        gross_revenue,
+        revenue_deductions,
+        cogs,
+        financial_income,
+        financial_expenses,
+        selling_expenses,
+        admin_expenses,
+        other_income,
+        other_expenses,
+        cit_expense,
+    ) = tokio::try_join!(
+        sum_prefix("511", true),
+        sum_prefix("521", false),
+        sum_prefix("632", false),
+        sum_prefix("515", true),
+        sum_prefix("635", false),
+        sum_prefix("641", false),
+        sum_prefix("642", false),
+        sum_prefix("711", true),
+        sum_prefix("811", false),
+        sum_prefix("821", false),
+    )?;
 
-    let operating_expenses = sqlx::query_scalar::<_, Decimal>(
-        "SELECT COALESCE(SUM(l.debit - l.credit), 0)
-         FROM voucher_lines l
-         JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2
-           AND (l.account_code LIKE '641%' OR l.account_code LIKE '642%')",
-    )
-    .bind(&client.company_id)
-    .bind(&query.period_code)
-    .fetch_one(&client.pool)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    let (gross_profit, net_profit) = compute_income_statement(revenue, cogs, operating_expenses);
+    let revenue = gross_revenue - revenue_deductions;
+    let gross_profit = revenue - cogs;
+    let operating_expenses = selling_expenses + admin_expenses;
+    let operating_profit =
+        gross_profit + financial_income - (financial_expenses + selling_expenses + admin_expenses);
+    let net_profit = operating_profit + other_income - other_expenses - cit_expense;
 
     Ok(HttpResponse::Ok().json(IncomeStatementDto {
         period_code: query.period_code.clone(),
+        gross_revenue,
+        revenue_deductions,
         revenue,
         cogs,
         gross_profit,
+        financial_income,
+        financial_expenses,
+        selling_expenses,
+        admin_expenses,
         operating_expenses,
+        operating_profit,
+        other_income,
+        other_expenses,
+        cit_expense,
         net_profit,
     }))
 }

@@ -117,14 +117,14 @@ pub fn voucher_payload_matches(
         })
 }
 
-async fn resolve_idempotent_voucher(
+async fn resolve_idempotent_voucher_dto(
     conn: &mut sqlx::PgConnection,
     company_id: &str,
     idempotency_key: &str,
     req_date: NaiveDate,
     req_description: &str,
     req_lines: &[VoucherLineInput],
-) -> Result<Option<HttpResponse>, ApiError> {
+) -> Result<Option<VoucherDto>, ApiError> {
     let Some((id, voucher_number, posting_date, period_code, description, status)) =
         sqlx::query_as::<_, (i64, String, NaiveDate, String, String, String)>(
             "SELECT id, voucher_number, posting_date, period_code, description, status
@@ -164,75 +164,72 @@ async fn resolve_idempotent_voucher(
         ));
     }
 
-    Ok(Some(HttpResponse::Ok().json(VoucherDto {
+    Ok(Some(VoucherDto {
         id,
         voucher_number,
         posting_date,
         period_code,
         description,
         status,
-    })))
+    }))
 }
 
-/// Posts a balanced voucher atomically with period lock, COA check, idempotency, and audit log.
-#[post("/api/v1/accounting/vouchers")]
-pub async fn post_voucher(
-    control_pool: web::Data<PgPool>,
-    cfg: web::Data<AppConfig>,
-    user: AuthenticatedUser,
-    body: web::Json<PostVoucherRequest>,
-) -> Result<HttpResponse, ApiError> {
-    let idempotency_key = body.idempotency_key.trim();
-    if idempotency_key.is_empty() {
+async fn resolve_idempotent_voucher(
+    conn: &mut sqlx::PgConnection,
+    company_id: &str,
+    idempotency_key: &str,
+    req_date: NaiveDate,
+    req_description: &str,
+    req_lines: &[VoucherLineInput],
+) -> Result<Option<HttpResponse>, ApiError> {
+    Ok(resolve_idempotent_voucher_dto(
+        conn,
+        company_id,
+        idempotency_key,
+        req_date,
+        req_description,
+        req_lines,
+    )
+    .await?
+    .map(|dto| HttpResponse::Ok().json(dto)))
+}
+
+/// Shared transactional journal posting helper reused by core GL, Treasury, and Trading modules.
+/// Returns `(VoucherDto, created: bool)` where `created == false` indicates an idempotent replay.
+#[allow(clippy::too_many_arguments)]
+pub async fn post_voucher_in_tx(
+    pool: &PgPool,
+    tx: &mut sqlx::PgConnection,
+    company_id: &str,
+    user_id: i64,
+    posting_date: NaiveDate,
+    description: &str,
+    idempotency_key: &str,
+    lines: &[VoucherLineInput],
+) -> Result<(VoucherDto, bool), ApiError> {
+    let key = idempotency_key.trim();
+    if key.is_empty() {
         return Err(ApiError::UnprocessableEntity(
             "idempotency_key must not be empty".to_string(),
         ));
     }
+    validate_voucher_lines(lines).map_err(|e| ApiError::UnprocessableEntity(e.to_string()))?;
 
-    let domain_lines: Vec<VoucherLineInput> = body
-        .lines
-        .iter()
-        .map(|l| VoucherLineInput {
-            account_code: l.account_code.trim().to_string(),
-            debit: l.debit,
-            credit: l.credit,
-        })
-        .collect();
-    validate_voucher_lines(&domain_lines)
-        .map_err(|e| ApiError::UnprocessableEntity(e.to_string()))?;
-
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-
-    let mut tx = client
-        .pool
-        .begin()
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    // Idempotency check inside transaction (verifies canonical payload identity)
-    if let Some(resp) = resolve_idempotent_voucher(
-        &mut tx,
-        &client.company_id,
-        idempotency_key,
-        body.posting_date,
-        &body.description,
-        &domain_lines,
-    )
-    .await?
+    if let Some(dto) =
+        resolve_idempotent_voucher_dto(tx, company_id, key, posting_date, description, lines)
+            .await?
     {
-        return Ok(resp);
+        return Ok((dto, false));
     }
 
-    // Period lock check (FOR UPDATE serializes concurrent postings in the same period)
-    let period_code = ensure_open_period(&mut tx, &client.company_id, body.posting_date).await?;
+    let period_code = ensure_open_period(tx, company_id, posting_date).await?;
 
-    // Verify all accounts exist and are active
-    for line in &domain_lines {
+    for line in lines {
         let exists = sqlx::query_scalar::<_, i64>(
             "SELECT COUNT(*) FROM chart_of_accounts
              WHERE company_id = $1 AND account_code = $2 AND is_active = TRUE",
         )
-        .bind(&client.company_id)
+        .bind(company_id)
         .bind(&line.account_code)
         .fetch_one(&mut *tx)
         .await
@@ -246,51 +243,53 @@ pub async fn post_voucher(
         }
     }
 
-    // Gapless sequence within period
     let count = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM vouchers WHERE company_id = $1 AND period_code = $2",
     )
-    .bind(&client.company_id)
+    .bind(company_id)
     .bind(&period_code)
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let voucher_number = format_voucher_number(body.posting_date, (count + 1) as u64);
+    let voucher_number = format_voucher_number(posting_date, (count + 1) as u64);
 
     let voucher_id = match sqlx::query_scalar::<_, i64>(
         "INSERT INTO vouchers (company_id, voucher_number, posting_date, period_code, description, status, idempotency_key, created_by)
          VALUES ($1, $2, $3, $4, $5, 'POSTED', $6, $7)
          RETURNING id",
     )
-    .bind(&client.company_id)
+    .bind(company_id)
     .bind(&voucher_number)
-    .bind(body.posting_date)
+    .bind(posting_date)
     .bind(&period_code)
-    .bind(body.description.trim())
-    .bind(idempotency_key)
-    .bind(user.user_id)
+    .bind(description.trim())
+    .bind(key)
+    .bind(user_id)
     .fetch_one(&mut *tx)
     .await
     {
         Ok(id) => id,
         Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("23505") => {
-            let _ = tx.rollback().await;
-            let mut conn = client
-                .pool
+            if db_err.constraint() == Some("vouchers_company_id_voucher_number_key") {
+                return Err(ApiError::Conflict(
+                    "voucher_number sequence conflict; please retry".to_string(),
+                ));
+            }
+            let mut conn = pool
                 .acquire()
                 .await
                 .map_err(|e| ApiError::Internal(e.to_string()))?;
-            if let Some(resp) = resolve_idempotent_voucher(
+            if let Some(dto) = resolve_idempotent_voucher_dto(
                 &mut conn,
-                &client.company_id,
-                idempotency_key,
-                body.posting_date,
-                &body.description,
-                &domain_lines,
+                company_id,
+                key,
+                posting_date,
+                description,
+                lines,
             )
             .await?
             {
-                return Ok(resp);
+                return Ok((dto, false));
             }
             return Err(ApiError::Conflict(
                 "idempotency_key already used with a different payload".to_string(),
@@ -299,13 +298,13 @@ pub async fn post_voucher(
         Err(e) => return Err(ApiError::Internal(e.to_string())),
     };
 
-    for (idx, line) in domain_lines.iter().enumerate() {
+    for (idx, line) in lines.iter().enumerate() {
         sqlx::query(
             "INSERT INTO voucher_lines (voucher_id, company_id, line_no, account_code, debit, credit)
              VALUES ($1, $2, $3, $4, $5, $6)",
         )
         .bind(voucher_id)
-        .bind(&client.company_id)
+        .bind(company_id)
         .bind((idx + 1) as i32)
         .bind(&line.account_code)
         .bind(line.debit)
@@ -319,25 +318,75 @@ pub async fn post_voucher(
         "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id)
          VALUES ($1, $2, 'CREATE_VOUCHER', 'voucher', $3)",
     )
-    .bind(&client.company_id)
-    .bind(user.user_id)
+    .bind(company_id)
+    .bind(user_id)
     .bind(voucher_id.to_string())
     .execute(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
+    Ok((
+        VoucherDto {
+            id: voucher_id,
+            voucher_number,
+            posting_date,
+            period_code,
+            description: description.trim().to_string(),
+            status: "POSTED".to_string(),
+        },
+        true,
+    ))
+}
+
+/// Posts a balanced voucher atomically with period lock, COA check, idempotency, and audit log.
+#[post("/api/v1/accounting/vouchers")]
+pub async fn post_voucher(
+    control_pool: web::Data<PgPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+    body: web::Json<PostVoucherRequest>,
+) -> Result<HttpResponse, ApiError> {
+    let domain_lines: Vec<VoucherLineInput> = body
+        .lines
+        .iter()
+        .map(|l| VoucherLineInput {
+            account_code: l.account_code.trim().to_string(),
+            debit: l.debit,
+            credit: l.credit,
+        })
+        .collect();
+    validate_voucher_lines(&domain_lines)
+        .map_err(|e| ApiError::UnprocessableEntity(e.to_string()))?;
+
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let mut tx = client
+        .pool
+        .begin()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let (dto, created) = post_voucher_in_tx(
+        &client.pool,
+        &mut tx,
+        &client.company_id,
+        user.user_id,
+        body.posting_date,
+        &body.description,
+        &body.idempotency_key,
+        &domain_lines,
+    )
+    .await?;
+
+    if !created {
+        let _ = tx.rollback().await;
+        return Ok(HttpResponse::Ok().json(dto));
+    }
+
     tx.commit()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    Ok(HttpResponse::Created().json(VoucherDto {
-        id: voucher_id,
-        voucher_number,
-        posting_date: body.posting_date,
-        period_code,
-        description: body.description.trim().to_string(),
-        status: "POSTED".to_string(),
-    }))
+    Ok(HttpResponse::Created().json(dto))
 }
 
 /// Request payload to void a posted voucher.
@@ -417,6 +466,20 @@ pub async fn void_voucher(
     .fetch_all(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let has_inv_movement = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM inventory_movements WHERE company_id = $1 AND voucher_id = $2)",
+    )
+    .bind(&client.company_id)
+    .bind(voucher_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    if has_inv_movement {
+        return Err(ApiError::UnprocessableEntity(
+            "UNSUPPORTED_REVERSAL_INVENTORY: full reversal of inventory-linked voucher is not supported because inventory subledger reversal is not implemented; use /adjust or a supported inventory correction workflow".to_string(),
+        ));
+    }
 
     let custom_inventory_accounts = sqlx::query_scalar::<_, String>(
         "SELECT DISTINCT gl_inventory_account FROM items WHERE company_id = $1",

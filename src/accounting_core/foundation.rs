@@ -36,13 +36,25 @@ pub fn default_coa_seed() -> &'static [(&'static str, &'static str, &'static str
         ("1111", "Tiền Việt Nam", "DEBIT"),
         ("1121", "Tiền gửi ngân hàng (VND)", "DEBIT"),
         ("131", "Phải thu của khách hàng", "DEBIT"),
+        (
+            "1331",
+            "Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+            "DEBIT",
+        ),
         ("156", "Hàng hóa", "DEBIT"),
         ("331", "Phải trả cho người bán", "CREDIT"),
         ("3331", "Thuế GTGT phải nộp", "CREDIT"),
         ("411", "Vốn đầu tư của chủ sở hữu", "CREDIT"),
         ("5111", "Doanh thu bán hàng hóa", "CREDIT"),
+        ("515", "Doanh thu hoạt động tài chính", "CREDIT"),
+        ("521", "Các khoản giảm trừ doanh thu", "DEBIT"),
         ("632", "Giá vốn hàng bán", "DEBIT"),
+        ("635", "Chi phí tài chính", "DEBIT"),
+        ("641", "Chi phí bán hàng", "DEBIT"),
         ("642", "Chi phí quản lý doanh nghiệp", "DEBIT"),
+        ("711", "Thu nhập khác", "CREDIT"),
+        ("811", "Chi phí khác", "DEBIT"),
+        ("821", "Chi phí thuế thu nhập doanh nghiệp", "DEBIT"),
     ]
 }
 
