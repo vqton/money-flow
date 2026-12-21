@@ -1,25 +1,57 @@
-import { Alert, Button, Card, Table, Tabs, Typography, message } from 'antd';
+import { Alert, Button, Card, Space, Table, Tabs, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
-import { reportingApi } from '../../api/client';
+import { reportingApi, type PartnerBalanceDto } from '../../api/client';
+import { formatVnd, getErrorMessage } from './format';
 
 export function ArApSummaryPage() {
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['reporting', 'ar-ap'],
+    queryKey: ['reporting', 'ar-ap', 'summary'],
     queryFn: reportingApi.arApSummary,
   });
 
+  const columns = (codeTitle: string, nameTitle: string) => [
+    { title: codeTitle, dataIndex: 'code', width: 120 },
+    { title: nameTitle, dataIndex: 'name' },
+    { title: 'MST', dataIndex: 'tax_code', width: 140, render: (v: string | null) => v ?? '—' },
+    {
+      title: 'Dư cuối kỳ (VND)',
+      dataIndex: 'balance',
+      align: 'right' as const,
+      width: 180,
+      render: (v: string) => formatVnd(v),
+    },
+  ];
+
   return (
     <Card
-      title={<Typography.Title level={4} style={{ margin: 0 }}>Tổng hợp & Tuổi nợ Phải thu / Phải trả</Typography.Title>}
-      extra={<Button onClick={() => void message.info('Đang xuất bảng tổng hợp công nợ Excel...')}>Xuất Excel</Button>}
+      title={<Typography.Title level={4} style={{ margin: 0 }}>Tổng hợp Công nợ Phải thu / Phải trả</Typography.Title>}
+      extra={
+        <Button disabled title="Tính năng xuất Excel sẽ được triển khai ở giai đoạn sau">
+          Xuất Excel (Sắp có)
+        </Button>
+      }
     >
       {isError && (
         <Alert
           type="error"
           showIcon
           style={{ marginBottom: 16 }}
-          message={`Không tải được báo cáo công nợ: ${(error as Error).message}`}
+          message={`Không tải được báo cáo công nợ: ${getErrorMessage(error)}`}
         />
+      )}
+      {data && (
+        <Space direction="vertical" style={{ width: '100%', marginBottom: 16 }}>
+          <Alert
+            type={data.ar_reconciled ? 'success' : 'warning'}
+            showIcon
+            message={`Đối chiếu TK 131: Sổ chi tiết ${formatVnd(data.ar_subledger_total)} đ / Sổ cái ${formatVnd(data.ar_gl_balance)} đ — ${data.ar_reconciled ? 'Khớp' : 'Lệch'}`}
+          />
+          <Alert
+            type={data.ap_reconciled ? 'success' : 'warning'}
+            showIcon
+            message={`Đối chiếu TK 331: Sổ chi tiết ${formatVnd(data.ap_subledger_total)} đ / Sổ cái ${formatVnd(data.ap_gl_balance)} đ — ${data.ap_reconciled ? 'Khớp' : 'Lệch'}`}
+          />
+        </Space>
       )}
       <Tabs
         items={[
@@ -27,18 +59,13 @@ export function ArApSummaryPage() {
             key: 'ar',
             label: 'Phải thu khách hàng (131)',
             children: (
-              <Table
-                rowKey="code"
+              <Table<PartnerBalanceDto>
+                rowKey="id"
                 loading={isLoading}
                 pagination={false}
-                dataSource={(data?.ar ?? []) as Record<string, unknown>[]}
-                locale={{ emptyText: 'Chưa có công nợ phải thu trong kỳ.' }}
-                columns={[
-                  { title: 'Mã KH', dataIndex: 'code', width: 110 },
-                  { title: 'Tên khách hàng', dataIndex: 'name' },
-                  { title: 'Dư cuối kỳ', dataIndex: 'closing', align: 'right', render: (v: number) => (v ?? 0).toLocaleString('vi-VN') },
-                  { title: 'Quá hạn >30 ngày', dataIndex: 'overdue', align: 'right', render: (v: number) => (v ?? 0).toLocaleString('vi-VN') },
-                ]}
+                dataSource={data?.ar ?? []}
+                locale={{ emptyText: 'Chưa có công nợ phải thu.' }}
+                columns={columns('Mã KH', 'Tên khách hàng')}
               />
             ),
           },
@@ -46,18 +73,13 @@ export function ArApSummaryPage() {
             key: 'ap',
             label: 'Phải trả người bán (331)',
             children: (
-              <Table
-                rowKey="code"
+              <Table<PartnerBalanceDto>
+                rowKey="id"
                 loading={isLoading}
                 pagination={false}
-                dataSource={(data?.ap ?? []) as Record<string, unknown>[]}
-                locale={{ emptyText: 'Chưa có công nợ phải trả trong kỳ.' }}
-                columns={[
-                  { title: 'Mã NCC', dataIndex: 'code', width: 110 },
-                  { title: 'Tên nhà cung cấp', dataIndex: 'name' },
-                  { title: 'Dư cuối kỳ', dataIndex: 'closing', align: 'right', render: (v: number) => (v ?? 0).toLocaleString('vi-VN') },
-                  { title: 'Quá hạn >30 ngày', dataIndex: 'overdue', align: 'right', render: (v: number) => (v ?? 0).toLocaleString('vi-VN') },
-                ]}
+                dataSource={data?.ap ?? []}
+                locale={{ emptyText: 'Chưa có công nợ phải trả.' }}
+                columns={columns('Mã NCC', 'Tên nhà cung cấp')}
               />
             ),
           },

@@ -329,6 +329,148 @@ pub async fn ar_ap_reconciliation(
     }))
 }
 
+/// Per-partner AR/AP balance row for summary reporting.
+#[derive(Debug, Serialize)]
+pub struct PartnerBalanceDto {
+    /// Partner ID.
+    pub id: i64,
+    /// Partner code.
+    pub code: String,
+    /// Partner display name.
+    pub name: String,
+    /// Partner tax code (MST), if recorded.
+    pub tax_code: Option<String>,
+    /// Net outstanding balance from `ar_ap_ledger`.
+    pub balance: Decimal,
+}
+
+/// AR/AP summary and GL reconciliation DTO.
+#[derive(Debug, Serialize)]
+pub struct ArApSummaryDto {
+    /// Customer receivable rows (`131`).
+    pub ar: Vec<PartnerBalanceDto>,
+    /// Supplier payable rows (`331`).
+    pub ap: Vec<PartnerBalanceDto>,
+    /// Sum of customer subledger balances.
+    pub ar_subledger_total: Decimal,
+    /// Posted GL balance for account `131*` (`debit - credit`).
+    pub ar_gl_balance: Decimal,
+    /// Whether `ar_subledger_total == ar_gl_balance`.
+    pub ar_reconciled: bool,
+    /// Sum of supplier subledger balances.
+    pub ap_subledger_total: Decimal,
+    /// Posted GL balance for account `331*` (`credit - debit`).
+    pub ap_gl_balance: Decimal,
+    /// Whether `ap_subledger_total == ap_gl_balance`.
+    pub ap_reconciled: bool,
+}
+
+/// Returns `true` when subledger total equals the GL control account balance.
+pub fn is_subledger_reconciled(subledger_total: Decimal, gl_balance: Decimal) -> bool {
+    subledger_total == gl_balance
+}
+
+/// Returns per-partner AR/AP balances reconciled against GL `131*` and `331*`.
+#[get("/api/v1/treasury/ar-ap/summary")]
+pub async fn ar_ap_summary(
+    control_pool: web::Data<PgPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+) -> Result<HttpResponse, ApiError> {
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+
+    let ar_rows = sqlx::query_as::<_, (i64, String, String, Option<String>, Decimal)>(
+        "SELECT c.id, c.code, c.name, c.tax_code,
+                COALESCE(SUM(CASE WHEN l.direction = 'INCREASE' THEN l.amount ELSE -l.amount END), 0) AS balance
+         FROM customers c
+         LEFT JOIN ar_ap_ledger l
+           ON l.company_id = c.company_id
+          AND l.partner_type = 'CUSTOMER'
+          AND l.partner_id = c.id
+         WHERE c.company_id = $1
+         GROUP BY c.id, c.code, c.name, c.tax_code
+         ORDER BY c.code",
+    )
+    .bind(&client.company_id)
+    .fetch_all(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let ap_rows = sqlx::query_as::<_, (i64, String, String, Option<String>, Decimal)>(
+        "SELECT s.id, s.code, s.name, s.tax_code,
+                COALESCE(SUM(CASE WHEN l.direction = 'INCREASE' THEN l.amount ELSE -l.amount END), 0) AS balance
+         FROM suppliers s
+         LEFT JOIN ar_ap_ledger l
+           ON l.company_id = s.company_id
+          AND l.partner_type = 'SUPPLIER'
+          AND l.partner_id = s.id
+         WHERE s.company_id = $1
+         GROUP BY s.id, s.code, s.name, s.tax_code
+         ORDER BY s.code",
+    )
+    .bind(&client.company_id)
+    .fetch_all(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let ar_gl_balance = sqlx::query_scalar::<_, Decimal>(
+        "SELECT COALESCE(SUM(l.debit - l.credit), 0)
+         FROM voucher_lines l
+         JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
+         WHERE l.company_id = $1 AND v.status = 'POSTED' AND l.account_code LIKE '131%'",
+    )
+    .bind(&client.company_id)
+    .fetch_one(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let ap_gl_balance = sqlx::query_scalar::<_, Decimal>(
+        "SELECT COALESCE(SUM(l.credit - l.debit), 0)
+         FROM voucher_lines l
+         JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
+         WHERE l.company_id = $1 AND v.status = 'POSTED' AND l.account_code LIKE '331%'",
+    )
+    .bind(&client.company_id)
+    .fetch_one(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let ar: Vec<PartnerBalanceDto> = ar_rows
+        .into_iter()
+        .map(|(id, code, name, tax_code, balance)| PartnerBalanceDto {
+            id,
+            code,
+            name,
+            tax_code,
+            balance,
+        })
+        .collect();
+    let ap: Vec<PartnerBalanceDto> = ap_rows
+        .into_iter()
+        .map(|(id, code, name, tax_code, balance)| PartnerBalanceDto {
+            id,
+            code,
+            name,
+            tax_code,
+            balance,
+        })
+        .collect();
+
+    let ar_subledger_total: Decimal = ar.iter().map(|r| r.balance).sum();
+    let ap_subledger_total: Decimal = ap.iter().map(|r| r.balance).sum();
+
+    Ok(HttpResponse::Ok().json(ArApSummaryDto {
+        ar,
+        ap,
+        ar_subledger_total,
+        ar_gl_balance,
+        ar_reconciled: is_subledger_reconciled(ar_subledger_total, ar_gl_balance),
+        ap_subledger_total,
+        ap_gl_balance,
+        ap_reconciled: is_subledger_reconciled(ap_subledger_total, ap_gl_balance),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,5 +480,17 @@ mod tests {
         assert_eq!(validate_partner_code(" KH001 ").unwrap(), "KH001");
         assert!(validate_partner_code("   ").is_err());
         assert!(validate_partner_code(&"X".repeat(33)).is_err());
+    }
+
+    #[test]
+    fn subledger_reconciliation_check() {
+        assert!(is_subledger_reconciled(
+            Decimal::new(88_000_000, 0),
+            Decimal::new(88_000_000, 0),
+        ));
+        assert!(!is_subledger_reconciled(
+            Decimal::new(88_000_000, 0),
+            Decimal::new(87_500_000, 0),
+        ));
     }
 }

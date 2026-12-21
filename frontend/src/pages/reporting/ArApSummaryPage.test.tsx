@@ -23,9 +23,18 @@ describe('ArApSummaryPage behavioral states', () => {
     expect(html).toContain('ant-spin');
   });
 
-  it('renders populated AR rows on success', () => {
+  it('renders populated AR rows and reconciliation status on success', () => {
     mockedUseQuery.mockReturnValue({
-      data: { ar: [{ code: 'KH001', name: 'Cty An Bình', closing: 88000000, overdue: 0 }], ap: [] },
+      data: {
+        ar: [{ id: 1, code: 'KH001', name: 'Cty An Bình', tax_code: '0311112222', balance: '88000000.0000' }],
+        ap: [],
+        ar_subledger_total: '88000000.0000',
+        ar_gl_balance: '88000000.0000',
+        ar_reconciled: true,
+        ap_subledger_total: '0.0000',
+        ap_gl_balance: '0.0000',
+        ap_reconciled: true,
+      },
       isLoading: false,
       isError: false,
       error: null,
@@ -34,18 +43,50 @@ describe('ArApSummaryPage behavioral states', () => {
     const html = renderToStaticMarkup(<ArApSummaryPage />);
     expect(html).toContain('KH001');
     expect(html).toContain('Cty An Bình');
+    expect(html).toContain('88.000.000');
+    expect(html).toContain('Khớp');
   });
 
-  it('renders empty state when API returns no AR/AP rows', () => {
+  it('renders warning when AR subledger diverges from GL', () => {
     mockedUseQuery.mockReturnValue({
-      data: { ar: [], ap: [] },
+      data: {
+        ar: [],
+        ap: [],
+        ar_subledger_total: '88000000.0000',
+        ar_gl_balance: '87000000.0000',
+        ar_reconciled: false,
+        ap_subledger_total: '0.0000',
+        ap_gl_balance: '0.0000',
+        ap_reconciled: true,
+      },
       isLoading: false,
       isError: false,
       error: null,
     } as unknown as ReturnType<typeof useQuery>);
 
     const html = renderToStaticMarkup(<ArApSummaryPage />);
-    expect(html).toContain('Chưa có công nợ phải thu trong kỳ.');
+    expect(html).toContain('Lệch');
+  });
+
+  it('renders empty state when API returns no AR/AP rows', () => {
+    mockedUseQuery.mockReturnValue({
+      data: {
+        ar: [],
+        ap: [],
+        ar_subledger_total: '0.0000',
+        ar_gl_balance: '0.0000',
+        ar_reconciled: true,
+        ap_subledger_total: '0.0000',
+        ap_gl_balance: '0.0000',
+        ap_reconciled: true,
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+    } as unknown as ReturnType<typeof useQuery>);
+
+    const html = renderToStaticMarkup(<ArApSummaryPage />);
+    expect(html).toContain('Chưa có công nợ phải thu.');
   });
 
   it('renders error alert when API fails', () => {

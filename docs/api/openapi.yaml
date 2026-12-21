@@ -271,6 +271,75 @@ paths:
       responses:
         '200':
           description: Reversed voucher
+  /treasury/ar-ap/reconciliation:
+    get:
+      summary: Get AR/AP subledger balances for GL reconciliation
+      responses:
+        '200':
+          description: AR/AP reconciliation totals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArApReconciliation'
+  /treasury/ar-ap/summary:
+    get:
+      summary: Get per-partner AR/AP balances reconciled against GL 131*/331*
+      responses:
+        '200':
+          description: AR/AP summary and GL reconciliation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArApSummary'
+  /tax/vat-summary:
+    get:
+      summary: Get VAT summary (3331* output vs 1331* input) for a period
+      parameters:
+        - name: period_code
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: VAT summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VatSummary'
+  /reports/income-statement:
+    get:
+      summary: Get Income Statement (B 02-DN) for a period
+      parameters:
+        - name: period_code
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Income statement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IncomeStatement'
+  /reports/balance-sheet:
+    get:
+      summary: Get Statement of Financial Position (B 01-DN) as of a cut-off date
+      parameters:
+        - name: as_of
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Balance sheet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BalanceSheet'
 components:
   schemas:
     LoginRequest:
@@ -340,3 +409,69 @@ components:
         kind: { type: string }
         warehouse: { type: string }
         status: { type: string, enum: [DRAFT, POSTED, REVERSED] }
+    PartnerBalance:
+      type: object
+      required: [id, code, name, balance]
+      properties:
+        id: { type: integer }
+        code: { type: string }
+        name: { type: string }
+        tax_code: { type: [string, 'null'] }
+        balance: { type: string }
+    ArApReconciliation:
+      type: object
+      required: [ar_subledger_balance, ap_subledger_balance]
+      properties:
+        ar_subledger_balance: { type: string }
+        ap_subledger_balance: { type: string }
+    ArApSummary:
+      type: object
+      required:
+        - ar
+        - ap
+        - ar_subledger_total
+        - ar_gl_balance
+        - ar_reconciled
+        - ap_subledger_total
+        - ap_gl_balance
+        - ap_reconciled
+      properties:
+        ar:
+          type: array
+          items: { $ref: '#/components/schemas/PartnerBalance' }
+        ap:
+          type: array
+          items: { $ref: '#/components/schemas/PartnerBalance' }
+        ar_subledger_total: { type: string }
+        ar_gl_balance: { type: string }
+        ar_reconciled: { type: boolean }
+        ap_subledger_total: { type: string }
+        ap_gl_balance: { type: string }
+        ap_reconciled: { type: boolean }
+    VatSummary:
+      type: object
+      required: [period_code, output_vat, input_vat, net_vat_payable]
+      properties:
+        period_code: { type: string }
+        output_vat: { type: string }
+        input_vat: { type: string }
+        net_vat_payable: { type: string }
+    IncomeStatement:
+      type: object
+      required: [period_code, revenue, cogs, gross_profit, operating_expenses, net_profit]
+      properties:
+        period_code: { type: string }
+        revenue: { type: string }
+        cogs: { type: string }
+        gross_profit: { type: string }
+        operating_expenses: { type: string }
+        net_profit: { type: string }
+    BalanceSheet:
+      type: object
+      required: [as_of, total_assets, total_liabilities, total_equity, is_balanced]
+      properties:
+        as_of: { type: string, format: date }
+        total_assets: { type: string }
+        total_liabilities: { type: string }
+        total_equity: { type: string }
+        is_balanced: { type: boolean }

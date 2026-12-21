@@ -179,10 +179,28 @@ export const inventoryApi = {
     apiFetch<void>(`/api/v1/accounting/inventory/valuation?period=${encodeURIComponent(period)}`, { method: 'POST' }),
 };
 
+export type ArApReconciliationDto = components['schemas']['ArApReconciliation'];
+export type ArApSummaryDto = components['schemas']['ArApSummary'];
+export type PartnerBalanceDto = components['schemas']['PartnerBalance'];
+export type VatSummaryDto = components['schemas']['VatSummary'];
+export type IncomeStatementDto = components['schemas']['IncomeStatement'];
+export type BalanceSheetDto = components['schemas']['BalanceSheet'];
+
 export const reportingApi = {
-  arApSummary: () => apiFetch<{ ar: unknown[]; ap: unknown[] }>('/api/v1/accounting/reports/ar-ap'),
-  vatDeclaration: (period: string) =>
-    apiFetch<{ in_list: unknown[]; out_list: unknown[] }>(`/api/v1/accounting/reports/vat?period=${encodeURIComponent(period)}`),
-  financialStatements: (period: string) =>
-    apiFetch<{ balance_sheet: unknown[] }>(`/api/v1/accounting/reports/financial-statements?period=${encodeURIComponent(period)}`),
+  arApReconciliation: () =>
+    apiFetch<ArApReconciliationDto>('/api/v1/treasury/ar-ap/reconciliation'),
+  arApSummary: () =>
+    apiFetch<ArApSummaryDto>('/api/v1/treasury/ar-ap/summary'),
+  vatSummary: (periodCode: string) =>
+    apiFetch<VatSummaryDto>(
+      `/api/v1/tax/vat-summary?period_code=${encodeURIComponent(periodCode)}`,
+    ),
+  incomeStatement: (periodCode: string) =>
+    apiFetch<IncomeStatementDto>(
+      `/api/v1/reports/income-statement?period_code=${encodeURIComponent(periodCode)}`,
+    ),
+  balanceSheet: (asOf: string) =>
+    apiFetch<BalanceSheetDto>(
+      `/api/v1/reports/balance-sheet?as_of=${encodeURIComponent(asOf)}`,
+    ),
 };

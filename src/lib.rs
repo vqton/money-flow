@@ -57,6 +57,7 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(treasury::create_bank_account)
         .service(treasury::list_bank_accounts)
         .service(treasury::ar_ap_reconciliation)
+        .service(treasury::ar_ap_summary)
         .service(trading::create_warehouse)
         .service(trading::list_warehouses)
         .service(trading::create_item)
