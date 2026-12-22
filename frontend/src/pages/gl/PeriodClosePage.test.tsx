@@ -104,6 +104,7 @@ describe('PeriodClosePage', () => {
     expect(html).toContain('Cảnh báo (1)');
     expect(html).toContain('Chưa hỗ trợ');
     expect(html).toContain('Xem chi tiết');
+    expect(html).toContain('Khấu trừ thuế GTGT (3331 → 1331)');
     expect(html).toContain('Kết chuyển lãi lỗ (911 → 4212)');
   });
 
@@ -192,6 +193,7 @@ describe('PeriodClosePage', () => {
     );
     expect(closedHtml).toContain('Kỳ 2026-01 đã được khóa sổ.');
     expect(closedHtml).toContain('2026-01-31T23:59:00Z');
+    expect(closedHtml).toContain('Mở lại kỳ kế toán');
   });
 
   it('maps technical close error codes to clear Vietnamese explanations', () => {

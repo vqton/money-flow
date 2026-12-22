@@ -136,6 +136,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+  /accounting/periods/{period_code}/vat-netting:
+    post:
+      summary: Post period-end VAT netting (Dr 3331 / Cr 1331)
+      parameters:
+        - name: period_code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: VAT netting posted or no-op
+        '422':
+          description: Period closed (PERIOD_CLOSED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /accounting/periods/{period_code}/reopen:
+    post:
+      summary: Reopen a closed accounting period with mandatory reason and audit trail
+      parameters:
+        - name: period_code
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string }
+      responses:
+        '200':
+          description: Period reopened
+        '422':
+          description: Missing reason, already open, or fiscal year closed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
   /accounting/periods/{period_code}/close:
     post:
       summary: Close an open accounting period after revalidating pre-closing health checks

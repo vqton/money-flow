@@ -152,6 +152,25 @@ export const setupApi = {
       `/api/v1/accounting/periods/${encodeURIComponent(periodCode)}/closing-entries`,
       { method: 'POST' },
     ),
+  postVatNetting: (periodCode: string) =>
+    apiFetch<{
+      period_code: string;
+      voucher: VoucherDto | null;
+      netted_amount: string;
+      replayed: boolean;
+    }>(
+      `/api/v1/accounting/periods/${encodeURIComponent(periodCode)}/vat-netting`,
+      { method: 'POST' },
+    ),
+  reopenPeriod: (periodCode: string, reason: string) =>
+    apiFetch<{
+      period_code: string;
+      is_closed: boolean;
+      reversed_vouchers: number[];
+    }>(
+      `/api/v1/accounting/periods/${encodeURIComponent(periodCode)}/reopen`,
+      { method: 'POST', body: JSON.stringify({ reason }) },
+    ),
   closePeriod: (periodCode: string) =>
     apiFetch<{
       period_code: string;

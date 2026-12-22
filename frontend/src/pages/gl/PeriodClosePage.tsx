@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   Alert,
   Button,
   Card,
+  Input,
   List,
   Popconfirm,
   Space,
@@ -63,6 +64,9 @@ export function formatCloseError(err: unknown): string {
   if (raw.includes('PERIOD_ALREADY_CLOSED')) {
     return 'Kỳ kế toán này đã được khóa sổ trước đó. Vui lòng tải lại trạng thái kỳ.';
   }
+  if (raw.includes('FISCAL_YEAR_CLOSED')) {
+    return 'Năm tài chính đã chốt sổ, không thể mở lại kỳ kế toán này.';
+  }
   return raw || 'Không thể khóa sổ kỳ kế toán. Vui lòng thử lại.';
 }
 
@@ -73,6 +77,7 @@ export function PeriodClosePage({
   onNavigate,
 }: PeriodClosePageProps) {
   const queryClient = useQueryClient();
+  const [reopenReason, setReopenReason] = useState('');
 
   const healthQuery = useQuery({
     queryKey: ['accounting', 'periods', activePeriod, 'health-check'],
@@ -86,6 +91,31 @@ export function PeriodClosePage({
       await queryClient.invalidateQueries({ queryKey: ['accounting', 'periods'] });
       onLockPeriod();
       void message.success(`Đã khóa sổ kỳ ${activePeriod}`);
+    },
+    onError: (err: Error) => void message.error(formatCloseError(err)),
+  });
+
+  const vatNettingMutation = useMutation({
+    mutationFn: () => setupApi.postVatNetting(activePeriod),
+    onSuccess: async (res) => {
+      await queryClient.invalidateQueries({ queryKey: ['accounting', 'periods'] });
+      await healthQuery.refetch();
+      void message.success(
+        res.voucher
+          ? `Đã khấu trừ thuế GTGT kỳ ${activePeriod}: ${res.netted_amount} VND`
+          : `Kỳ ${activePeriod} không có số dư thuế GTGT cần khấu trừ.`,
+      );
+    },
+    onError: (err: Error) => void message.error(formatCloseError(err)),
+  });
+
+  const reopenMutation = useMutation({
+    mutationFn: (reason: string) => setupApi.reopenPeriod(activePeriod, reason),
+    onSuccess: async () => {
+      setReopenReason('');
+      await queryClient.invalidateQueries({ queryKey: ['accounting', 'periods'] });
+      await healthQuery.refetch();
+      void message.success(`Đã mở lại kỳ ${activePeriod}`);
     },
     onError: (err: Error) => void message.error(formatCloseError(err)),
   });
@@ -273,6 +303,13 @@ export function PeriodClosePage({
       <Space wrap>
         <Button
           disabled={effectiveClosed}
+          loading={vatNettingMutation.isPending}
+          onClick={() => vatNettingMutation.mutate()}
+        >
+          Khấu trừ thuế GTGT (3331 → 1331)
+        </Button>
+        <Button
+          disabled={effectiveClosed}
           loading={closingEntriesMutation.isPending}
           onClick={() => closingEntriesMutation.mutate()}
         >
@@ -296,6 +333,23 @@ export function PeriodClosePage({
             Khóa sổ Kỳ {activePeriod}
           </Button>
         </Popconfirm>
+        {effectiveClosed && (
+          <Space>
+            <Input
+              placeholder="Lý do mở lại kỳ..."
+              value={reopenReason}
+              onChange={(e) => setReopenReason(e.target.value)}
+              style={{ width: 220 }}
+            />
+            <Button
+              disabled={!reopenReason.trim()}
+              loading={reopenMutation.isPending}
+              onClick={() => reopenMutation.mutate(reopenReason)}
+            >
+              Mở lại kỳ kế toán
+            </Button>
+          </Space>
+        )}
       </Space>
     </Card>
   );
