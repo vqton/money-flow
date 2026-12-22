@@ -90,6 +90,20 @@ export function PeriodClosePage({
     onError: (err: Error) => void message.error(formatCloseError(err)),
   });
 
+  const closingEntriesMutation = useMutation({
+    mutationFn: () => setupApi.postClosingEntries(activePeriod),
+    onSuccess: async (res) => {
+      await queryClient.invalidateQueries({ queryKey: ['accounting', 'periods'] });
+      await healthQuery.refetch();
+      void message.success(
+        res.voucher
+          ? `Đã kết chuyển lãi lỗ kỳ ${activePeriod} (Lãi/lỗ ròng: ${res.net_profit} VND)`
+          : `Kỳ ${activePeriod} không có số dư doanh thu/chi phí cần kết chuyển.`,
+      );
+    },
+    onError: (err: Error) => void message.error(formatCloseError(err)),
+  });
+
   const data = healthQuery.data;
   const effectiveClosed = isClosed || Boolean(data?.is_closed);
   const blockingChecks = (data?.checks ?? []).filter((c) => c.status === 'BLOCKED');
@@ -256,7 +270,14 @@ export function PeriodClosePage({
         )
       )}
 
-      <Space>
+      <Space wrap>
+        <Button
+          disabled={effectiveClosed}
+          loading={closingEntriesMutation.isPending}
+          onClick={() => closingEntriesMutation.mutate()}
+        >
+          Kết chuyển lãi lỗ (911 → 4212)
+        </Button>
         <Popconfirm
           title={`Xác nhận khóa sổ kỳ ${activePeriod}?`}
           description="Sau khi khóa sổ, mọi thao tác ghi sổ, sửa hoặc hủy chứng từ trong kỳ này sẽ bị chặn."

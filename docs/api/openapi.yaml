@@ -119,6 +119,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+  /accounting/periods/{period_code}/closing-entries:
+    post:
+      summary: Post period-end P&L closing entries (5xx..8xx -> 911 -> 4212)
+      parameters:
+        - name: period_code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Closing entry posted or replayed
+        '422':
+          description: Period closed (PERIOD_CLOSED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
   /accounting/periods/{period_code}/close:
     post:
       summary: Close an open accounting period after revalidating pre-closing health checks

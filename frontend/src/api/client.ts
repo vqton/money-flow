@@ -142,6 +142,16 @@ export const setupApi = {
     apiFetch<PeriodHealthCheckDto>(
       `/api/v1/accounting/periods/${encodeURIComponent(periodCode)}/health-check`,
     ),
+  postClosingEntries: (periodCode: string) =>
+    apiFetch<{
+      period_code: string;
+      voucher: VoucherDto | null;
+      net_profit: string;
+      replayed: boolean;
+    }>(
+      `/api/v1/accounting/periods/${encodeURIComponent(periodCode)}/closing-entries`,
+      { method: 'POST' },
+    ),
   closePeriod: (periodCode: string) =>
     apiFetch<{
       period_code: string;

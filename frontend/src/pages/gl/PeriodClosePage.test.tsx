@@ -104,6 +104,7 @@ describe('PeriodClosePage', () => {
     expect(html).toContain('Cảnh báo (1)');
     expect(html).toContain('Chưa hỗ trợ');
     expect(html).toContain('Xem chi tiết');
+    expect(html).toContain('Kết chuyển lãi lỗ (911 → 4212)');
   });
 
   it('renders BLOCKED state with disabled close button and blocker explanation', () => {
