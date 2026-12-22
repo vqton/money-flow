@@ -343,6 +343,69 @@ async fn wave_10_12_period_closing_readiness_and_isolation() {
         StatusCode::OK
     );
 
+    // Wave 10.13: Run P&L closing entries (5111/632 -> 911 -> 4212), verify idempotent replay & B 01-DN / B 02-DN
+    let ce1: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/accounting/periods/2026-01/closing-entries")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(ce1["replayed"], json!(false));
+    assert_eq!(
+        ce1["net_profit"]
+            .as_str()
+            .unwrap()
+            .parse::<Decimal>()
+            .unwrap(),
+        Decimal::new(20_000, 0)
+    );
+    let ce_replay: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/accounting/periods/2026-01/closing-entries")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert!(ce_replay["voucher"].is_null());
+    assert_eq!(
+        ce_replay["net_profit"]
+            .as_str()
+            .unwrap()
+            .parse::<Decimal>()
+            .unwrap(),
+        Decimal::ZERO
+    );
+
+    let bs_jan: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/reports/balance-sheet?as_of=2026-01-31")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(bs_jan["is_balanced"], json!(true));
+
+    let is_jan: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/reports/income-statement?period_code=2026-01")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(
+        is_jan["net_profit"]
+            .as_str()
+            .unwrap()
+            .parse::<Decimal>()
+            .unwrap(),
+        Decimal::new(20_000, 0)
+    );
+
     // Scenario A & I & L & N: Now 2026-01 is READY_TO_CLOSE; concurrent close requests -> 1 succeeds, 1 rejects 422
     let hc_ready: Value = test::call_and_read_body_json(
         &app,

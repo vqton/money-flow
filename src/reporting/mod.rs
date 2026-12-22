@@ -175,12 +175,20 @@ pub async fn income_statement(
                 "SELECT COALESCE(SUM(l.credit - l.debit), 0)
                  FROM voucher_lines l
                  JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-                 WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2 AND l.account_code LIKE $3"
+                 WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2 AND l.account_code LIKE $3
+                   AND NOT EXISTS (
+                       SELECT 1 FROM voucher_lines c
+                       WHERE c.voucher_id = v.id AND c.company_id = v.company_id AND c.account_code = '911'
+                   )"
             } else {
                 "SELECT COALESCE(SUM(l.debit - l.credit), 0)
                  FROM voucher_lines l
                  JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-                 WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2 AND l.account_code LIKE $3"
+                 WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2 AND l.account_code LIKE $3
+                   AND NOT EXISTS (
+                       SELECT 1 FROM voucher_lines c
+                       WHERE c.voucher_id = v.id AND c.company_id = v.company_id AND c.account_code = '911'
+                   )"
             };
             sqlx::query_scalar::<_, Decimal>(sql)
                 .bind(&company_id)
@@ -284,7 +292,7 @@ pub async fn balance_sheet(
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
          WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.posting_date <= $2
-           AND l.account_code LIKE '4%'",
+           AND (l.account_code LIKE '4%' OR l.account_code ~ '^[56789]')",
     )
     .bind(&client.company_id)
     .bind(query.as_of)

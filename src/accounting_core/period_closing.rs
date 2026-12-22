@@ -581,6 +581,46 @@ pub async fn evaluate_period_health_check(
         source: "accounting_periods + vouchers".to_string(),
     });
 
+    // 10. P&L Closing Entries (5xx..8xx -> 911 -> 4212) (BLOCKING when unclosed P&L exists)
+    let unclosed_pl_accounts: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM (
+             SELECT l.account_code
+             FROM voucher_lines l
+             JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
+             WHERE v.company_id = $1 AND v.period_code = $2 AND v.status IN ('POSTED', 'REVERSED')
+               AND l.account_code ~ '^[5678]'
+             GROUP BY l.account_code
+             HAVING COALESCE(SUM(l.debit - l.credit), 0) != 0
+         ) unclosed",
+    )
+    .bind(company_id)
+    .bind(period_code)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    checks.push(HealthCheckItem {
+        code: "CLOSING_ENTRIES".to_string(),
+        name: "Kết chuyển lãi lỗ cuối kỳ (911 → 4212)".to_string(),
+        status: if unclosed_pl_accounts > 0 {
+            HealthCheckStatus::Blocked
+        } else {
+            HealthCheckStatus::Pass
+        },
+        severity: HealthCheckSeverity::Blocking,
+        message: if unclosed_pl_accounts > 0 {
+            format!(
+                "Còn {unclosed_pl_accounts} tài khoản doanh thu/chi phí (loại 5–8) chưa kết chuyển sang 911 → 4212."
+            )
+        } else {
+            "Toàn bộ tài khoản doanh thu/chi phí trong kỳ đã được kết chuyển.".to_string()
+        },
+        affected_count: unclosed_pl_accounts,
+        amount: None,
+        action_path: Some("period-close".to_string()),
+        source: "voucher_lines (5*..8*)".to_string(),
+    });
+
     let (overall_readiness, blocking_count, warning_count, unavailable_count) =
         summarize_checks(is_closed, &checks);
 

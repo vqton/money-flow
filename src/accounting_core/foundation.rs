@@ -36,20 +36,66 @@ pub fn validate_period_dates(start: NaiveDate, end: NaiveDate) -> Result<(), Api
 pub fn default_coa_seed() -> &'static [(&'static str, &'static str, &'static str)] {
     &[
         ("1111", "Tiền Việt Nam", "DEBIT"),
-        ("1121", "Tiền gửi ngân hàng (VND)", "DEBIT"),
+        ("1112", "Ngoại tệ (Tiền mặt)", "DEBIT"),
+        ("1121", "Tiền gửi ngân hàng không kỳ hạn (VND)", "DEBIT"),
+        (
+            "1122",
+            "Tiền gửi ngân hàng không kỳ hạn (Ngoại tệ)",
+            "DEBIT",
+        ),
         ("131", "Phải thu của khách hàng", "DEBIT"),
         (
             "1331",
             "Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
             "DEBIT",
         ),
+        ("1332", "Thuế GTGT được khấu trừ của TSCĐ", "DEBIT"),
+        ("1388", "Phải thu khác", "DEBIT"),
+        ("141", "Tạm ứng", "DEBIT"),
+        ("152", "Nguyên liệu, vật liệu", "DEBIT"),
+        ("153", "Công cụ, dụng cụ", "DEBIT"),
+        ("154", "Chi phí sản xuất, kinh doanh dở dang", "DEBIT"),
+        ("155", "Thành phẩm", "DEBIT"),
         ("156", "Hàng hóa", "DEBIT"),
+        ("157", "Hàng gửi đi bán", "DEBIT"),
+        ("211", "Tài sản cố định hữu hình", "DEBIT"),
+        ("214", "Hao mòn tài sản cố định", "CREDIT"),
+        ("242", "Chi phí trả trước", "DEBIT"),
         ("331", "Phải trả cho người bán", "CREDIT"),
         ("3331", "Thuế GTGT phải nộp", "CREDIT"),
+        ("3334", "Thuế thu nhập doanh nghiệp", "CREDIT"),
+        ("3335", "Thuế thu nhập cá nhân", "CREDIT"),
+        (
+            "3338",
+            "Thuế bảo vệ môi trường và các loại thuế khác",
+            "CREDIT",
+        ),
+        ("334", "Phải trả người lao động", "CREDIT"),
+        ("3382", "Kinh phí công đoàn", "CREDIT"),
+        ("3383", "Bảo hiểm xã hội", "CREDIT"),
+        ("3384", "Bảo hiểm y tế", "CREDIT"),
+        ("3386", "Bảo hiểm thất nghiệp", "CREDIT"),
+        ("3388", "Phải trả, phải nộp khác", "CREDIT"),
+        ("341", "Vay và nợ thuê tài chính", "CREDIT"),
         ("411", "Vốn đầu tư của chủ sở hữu", "CREDIT"),
+        ("4111", "Vốn góp của chủ sở hữu", "CREDIT"),
+        (
+            "4211",
+            "Lợi nhuận sau thuế chưa phân phối năm trước",
+            "CREDIT",
+        ),
+        (
+            "4212",
+            "Lợi nhuận sau thuế chưa phân phối năm nay",
+            "CREDIT",
+        ),
         ("5111", "Doanh thu bán hàng hóa", "CREDIT"),
         ("515", "Doanh thu hoạt động tài chính", "CREDIT"),
         ("521", "Các khoản giảm trừ doanh thu", "DEBIT"),
+        ("621", "Chi phí nguyên liệu, vật liệu trực tiếp", "DEBIT"),
+        ("622", "Chi phí nhân công trực tiếp", "DEBIT"),
+        ("623", "Chi phí sử dụng máy thi công", "DEBIT"),
+        ("627", "Chi phí sản xuất chung", "DEBIT"),
         ("632", "Giá vốn hàng bán", "DEBIT"),
         ("635", "Chi phí tài chính", "DEBIT"),
         ("641", "Chi phí bán hàng", "DEBIT"),
@@ -57,6 +103,7 @@ pub fn default_coa_seed() -> &'static [(&'static str, &'static str, &'static str
         ("711", "Thu nhập khác", "CREDIT"),
         ("811", "Chi phí khác", "DEBIT"),
         ("821", "Chi phí thuế thu nhập doanh nghiệp", "DEBIT"),
+        ("911", "Xác định kết quả kinh doanh", "CREDIT"),
     ]
 }
 
@@ -499,7 +546,13 @@ mod tests {
     #[test]
     fn default_coa_seed_has_core_accounts() {
         let seed = default_coa_seed();
-        assert!(seed.iter().any(|(c, _, _)| *c == "1111"));
-        assert!(seed.iter().any(|(c, _, _)| *c == "5111"));
+        for code in [
+            "1111", "154", "211", "214", "3334", "334", "4211", "4212", "5111", "621", "911",
+        ] {
+            assert!(
+                seed.iter().any(|(c, _, _)| *c == code),
+                "missing statutory account {code}"
+            );
+        }
     }
 }

@@ -1,5 +1,6 @@
 //! Core Accounting module: pure double-entry invariants and posting primitives.
 
+pub mod closing_entries;
 pub mod context;
 pub mod foundation;
 pub mod period_closing;
