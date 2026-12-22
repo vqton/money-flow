@@ -93,6 +93,7 @@ const BREADCRUMBS: Record<RouteKey, string[]> = {
 
 export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
   const queryClient = useQueryClient();
+  const [activeCompanyId, setActiveCompanyId] = useState<string | null>(me.active_company_id);
   const [route, setRoute] = useState<RouteKey>(
     me.active_company_id ? 'ACC-DASH-001' : 'FIRM-DASH-001',
   );
@@ -108,9 +109,9 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
   });
 
   const { data: remotePeriods = [] } = useQuery({
-    queryKey: ['accounting', 'periods', me.active_company_id],
+    queryKey: ['accounting', 'periods', activeCompanyId],
     queryFn: setupApi.listPeriods,
-    enabled: Boolean(me.active_company_id),
+    enabled: Boolean(activeCompanyId),
     retry: false,
   });
 
@@ -120,8 +121,12 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
   }));
 
   useEffect(() => {
-    setExpectedClientContext(me.active_company_id);
+    setActiveCompanyId(me.active_company_id);
   }, [me.active_company_id]);
+
+  useEffect(() => {
+    setExpectedClientContext(activeCompanyId);
+  }, [activeCompanyId]);
 
   useEffect(() => {
     if (remotePeriods.length > 0 && !remotePeriods.some((p) => p.period_code === activePeriod)) {
@@ -135,6 +140,7 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
     onSuccess: async (res) => {
       await queryClient.cancelQueries();
       queryClient.clear();
+      setActiveCompanyId(res.active_company_id);
       setSelectedVoucher(undefined);
       setSelectedClientId(null);
       setActivePeriod('');
@@ -159,12 +165,12 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
     }
   };
 
-  const activeClient = clients.find((c) => c.company_id === me.active_company_id);
+  const activeClient = clients.find((c) => c.company_id === activeCompanyId);
   const detailClient = clients.find((c) => c.company_id === selectedClientId);
 
   return (
     <AppShell
-      me={me}
+      me={{ ...me, active_company_id: activeCompanyId }}
       clients={clients}
       clientsLoading={clientsLoading}
       activeRoute={route}

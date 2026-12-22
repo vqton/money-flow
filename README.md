@@ -18,7 +18,12 @@ Audit-grade double-entry accounting engine for Vietnamese statutory accounting s
 - **Phase 8:** Tax & Financial Statements (`src/reporting/`)
 - **Phase 9:** Construction & Services (`src/industries/`)
 - **Phase 10–12:** Documents, Production Hardening & Readiness (`src/ops/`)
-- **Frontend & Screen Design:** React 19 + TypeScript + Vite 6 + Ant Design 5 (`frontend/`, Waves 1–5 + OpenAPI/TS contract `docs/api/`), complete 48-screen design & audit (`docs/design/D01`–`D14`, `docs/audit/`)
+- **Waves 10.6–10.10:** API Contract Alignment, DB Immutability & Contra-Voucher Reversal (`FULL_REVERSAL`), Tenant Isolation, Trading-to-GL/AR/AP Integration, Trading/Cash Lists, Warehouse Transfers, and Cumulative Purchase Return Guard
+- **Wave 10.11:** Month-end Periodic Weighted-Average COGS Recalculation (`POST /api/v1/trading/recalculate-cost`), Company-wide Warehouse Pooling, `RETURN_OUT` `632` Variance Reconciliation, and Earlier-Period Guard
+- **Wave 10.12:** Pre-Closing Health Check (`GET /api/v1/accounting/periods/{period_code}/health-check`), Atomic Period Closing with Snapshot & Audit Trail (`POST /api/v1/accounting/periods/{period_code}/close`), and Vietnamese Accountant UI (`PeriodClosePage.tsx`)
+- **Wave 10.13:** Full Statutory `TT99_2025` COA Seed, Period-End P&L Closing Entries (`5xx..8xx → 911 → 4212`), and `B 01-DN` / `B 02-DN` Alignment
+- **Wave 10.14:** Period-End VAT Netting (`Dr 3331 / Cr 1331`) and Controlled Period Reopening (`POST /api/v1/accounting/periods/{period_code}/reopen`) with Fiscal-Year Lock
+- **Frontend & Screen Design:** React 19 + TypeScript + Vite 6 + Ant Design 5 (`frontend/`, OpenAPI/TS contract `docs/api/`), complete 48-screen design & audit (`docs/design/D01`–`D14`, `docs/audit/`)
 
 ## Verification
 ```powershell

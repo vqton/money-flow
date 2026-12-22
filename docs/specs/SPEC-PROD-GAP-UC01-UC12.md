@@ -143,3 +143,45 @@
 - **Happy Path:** Record material cost `50,000,000` → `project_costs` row + `Dr 154 50,000,000 / Cr 331 50,000,000` voucher.
 - **Exception Paths:** Closed period (`422 PERIOD_CLOSED`), invalid account (`422`).
 - **Tests:** PG test verifying `project_costs` total == `GL 154` balance.
+
+---
+
+## UC-13: Live Client Dashboard KPIs (`111/112`, `131`, `331`, `156`)
+
+- **BRD / Legal:** Circular 99/2025/TT-BTC; accountants need real-time GL control balances on workspace entry (no hardcoded `0 đ`).
+- **Business Rules:**
+  - `GET /api/v1/reports/dashboard-kpis?as_of=YYYY-MM-DD`:
+    - `cash_and_bank`: `SUM(debit - credit)` for `111*` + `112*` (`POSTED`/`REVERSED`).
+    - `ar_total`: `SUM(debit - credit)` for `131*`.
+    - `ap_total`: `SUM(credit - debit)` for `331*`.
+    - `inventory_total`: `SUM(debit - credit)` for `156*` (or `items.gl_inventory_account`).
+- **Happy Path:** Client with posted sales/purchases/receipts sees exact `Decimal` balances on `Bàn làm việc`.
+- **Exception Paths:** No active client (`400`/`403`), API error renders `Alert` (never silent `0 đ` fallback).
+- **Tests:** PG integration test + Vitest DOM test for loading/success/error states.
+
+---
+
+## UC-14: Fiscal-Year Close (`4212 → 4211` & `is_year_closed`)
+
+- **BRD / Legal:** Circular 99/2025/TT-BTC; at fiscal year-end, current-year retained earnings (`4212`) transfers to prior-year (`4211`), and all periods in that fiscal year are locked (`is_year_closed = TRUE`).
+- **Business Rules:**
+  - `POST /api/v1/accounting/fiscal-years/{year}/close`:
+    - Requires all periods of `{year}` to be closed (`is_closed = TRUE`) and `911 → 4212` completed.
+    - Posts `Dr 4212 / Cr 4211` (if profit) or `Dr 4211 / Cr 4212` (if loss) on `year-12-31` (or last period `end_date`).
+    - Sets `is_year_closed = TRUE` on all periods in `{year}` + writes `CLOSE_FISCAL_YEAR` to `audit_logs`.
+- **Happy Path:** Year `2026` closed → `4212 == 0`, `4211 == net_profit`, `reopen_period` returns `422 FISCAL_YEAR_CLOSED`.
+- **Exception Paths:** Any period in `{year}` still open (`422`), already closed (`422`).
+- **Tests:** PG test verifying `4212 → 4211` transfer + `reopen_period` blocked.
+
+---
+
+## UC-15: URL Routing & 4-Step Month-End Closing Wizard (Frontend)
+
+- **BRD / Usability:** MISA AMIS / FAST Business standard; every workspace screen has a bookmarkable URL (`/vouchers`, `/sales`, `/period-close`), and `PeriodClosePage` guides the 4 statutory steps in order:
+  1. `Tính giá xuất kho BQGQ` (`POST /trading/recalculate-cost`)
+  2. `Khấu trừ thuế GTGT (3331 → 1331)` (`POST /periods/{code}/vat-netting`)
+  3. `Kết chuyển lãi lỗ (911 → 4212)` (`POST /periods/{code}/closing-entries`)
+  4. `Khóa sổ kỳ kế toán` (`POST /periods/{code}/close`)
+- **Happy Path:** `F5` reload preserves current screen; accountant clicks Steps 1 → 2 → 3 → 4 in sequence and closes period.
+- **Exception Paths:** Any step error shows Vietnamese statutory message; Step 4 disabled if `blocking_count > 0`.
+- **Tests:** Vitest route-sync & 4-step wizard state tests + `/browser` E2E.
