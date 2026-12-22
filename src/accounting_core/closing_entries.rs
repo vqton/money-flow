@@ -220,6 +220,135 @@ pub async fn post_closing_entries(
     })))
 }
 
+/// Computes period-end VAT netting amount: `min(max(0, input_1331_debit), max(0, output_3331_credit))`.
+pub fn compute_vat_netting_amount(input_1331: Decimal, output_3331: Decimal) -> Decimal {
+    if input_1331 <= Decimal::ZERO || output_3331 <= Decimal::ZERO {
+        Decimal::ZERO
+    } else {
+        input_1331.min(output_3331)
+    }
+}
+
+/// Posts period-end VAT netting (`Dr 3331 / Cr 1331`) for `min(output_3331, input_1331)` in an open period.
+#[post("/api/v1/accounting/periods/{period_code}/vat-netting")]
+pub async fn post_vat_netting(
+    control_pool: web::Data<PgPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+    path: web::Path<String>,
+) -> Result<HttpResponse, ApiError> {
+    let period_code = path.into_inner();
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let mut tx = client
+        .pool
+        .begin()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let end_date = sqlx::query_scalar::<_, NaiveDate>(
+        "SELECT end_date FROM accounting_periods
+         WHERE company_id = $1 AND period_code = $2 FOR UPDATE",
+    )
+    .bind(&client.company_id)
+    .bind(&period_code)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?
+    .ok_or_else(|| ApiError::NotFound(format!("period {period_code} not found")))?;
+
+    ensure_open_period(&mut tx, &client.company_id, end_date).await?;
+
+    let input_1331: Decimal = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(l.debit - l.credit), 0)
+         FROM voucher_lines l
+         JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
+         WHERE v.company_id = $1 AND v.posting_date <= $2 AND v.status IN ('POSTED', 'REVERSED')
+           AND l.account_code LIKE '1331%'",
+    )
+    .bind(&client.company_id)
+    .bind(end_date)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let output_3331: Decimal = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(l.credit - l.debit), 0)
+         FROM voucher_lines l
+         JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
+         WHERE v.company_id = $1 AND v.posting_date <= $2 AND v.status IN ('POSTED', 'REVERSED')
+           AND l.account_code LIKE '3331%'",
+    )
+    .bind(&client.company_id)
+    .bind(end_date)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let net_amount = compute_vat_netting_amount(input_1331, output_3331);
+    if net_amount <= Decimal::ZERO {
+        tx.commit()
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+        return Ok(HttpResponse::Ok().json(serde_json::json!({
+            "period_code": period_code,
+            "voucher": null,
+            "netted_amount": Decimal::ZERO,
+            "replayed": false
+        })));
+    }
+
+    let lines = vec![
+        VoucherLineInput {
+            account_code: "3331".to_string(),
+            debit: net_amount,
+            credit: Decimal::ZERO,
+        },
+        VoucherLineInput {
+            account_code: "1331".to_string(),
+            debit: Decimal::ZERO,
+            credit: net_amount,
+        },
+    ];
+    let idem_key = format!("vat-net-{period_code}-{}", net_amount.normalize());
+    let desc = format!("Khấu trừ thuế GTGT cuối kỳ {period_code} (3331 → 1331)");
+    let (voucher, created) = post_voucher_with_correction_in_tx(
+        &client.pool,
+        &mut tx,
+        &client.company_id,
+        user.user_id,
+        end_date,
+        &desc,
+        &idem_key,
+        &lines,
+        Some("ADJUSTMENT"),
+    )
+    .await?;
+
+    if created {
+        sqlx::query(
+            "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id)
+             VALUES ($1, $2, 'VAT_NETTING', 'accounting_period', $3)",
+        )
+        .bind(&client.company_id)
+        .bind(user.user_id)
+        .bind(&period_code)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    }
+
+    tx.commit()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "period_code": period_code,
+        "voucher": voucher,
+        "netted_amount": net_amount,
+        "replayed": !created
+    })))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -278,5 +407,21 @@ mod tests {
         let (lines, net) = build_closing_entry_lines(&[]);
         assert!(lines.is_empty());
         assert_eq!(net, Decimal::ZERO);
+    }
+
+    #[test]
+    fn vat_netting_takes_min_of_positive_balances() {
+        assert_eq!(
+            compute_vat_netting_amount(Decimal::new(100_000, 0), Decimal::new(150_000, 0)),
+            Decimal::new(100_000, 0)
+        );
+        assert_eq!(
+            compute_vat_netting_amount(Decimal::new(200_000, 0), Decimal::new(80_000, 0)),
+            Decimal::new(80_000, 0)
+        );
+        assert_eq!(
+            compute_vat_netting_amount(Decimal::ZERO, Decimal::new(80_000, 0)),
+            Decimal::ZERO
+        );
     }
 }

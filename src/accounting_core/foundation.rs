@@ -523,6 +523,196 @@ pub async fn close_period(
     })))
 }
 
+/// Request payload to reopen a closed accounting period.
+#[derive(Debug, Deserialize)]
+pub struct ReopenPeriodRequest {
+    /// Mandatory audit reason for reopening.
+    pub reason: String,
+}
+
+/// Reopens a closed accounting period with mandatory reason, reversing any `911`/VAT closing
+/// vouchers via `FULL_REVERSAL`, unless the fiscal year is finalized (`is_year_closed`).
+#[post("/api/v1/accounting/periods/{period_code}/reopen")]
+pub async fn reopen_period(
+    control_pool: web::Data<PgPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+    path: web::Path<String>,
+    body: web::Json<ReopenPeriodRequest>,
+) -> Result<HttpResponse, ApiError> {
+    let period_code = path.into_inner();
+    let reason = body.reason.trim();
+    if reason.is_empty() {
+        return Err(ApiError::UnprocessableEntity(
+            "reopen reason must not be empty".to_string(),
+        ));
+    }
+
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let mut tx = client
+        .pool
+        .begin()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let (is_closed, is_year_closed, end_date) = sqlx::query_as::<_, (bool, bool, NaiveDate)>(
+        "SELECT is_closed, is_year_closed, end_date FROM accounting_periods
+         WHERE company_id = $1 AND period_code = $2 FOR UPDATE",
+    )
+    .bind(&client.company_id)
+    .bind(&period_code)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?
+    .ok_or_else(|| ApiError::NotFound(format!("period {period_code} not found")))?;
+
+    if !is_closed {
+        return Err(ApiError::UnprocessableEntity(
+            "PERIOD_ALREADY_OPEN".to_string(),
+        ));
+    }
+    if is_year_closed {
+        return Err(ApiError::UnprocessableEntity(
+            "FISCAL_YEAR_CLOSED".to_string(),
+        ));
+    }
+
+    // Reopen period first so FULL_REVERSAL vouchers can post into it inside the same tx.
+    sqlx::query(
+        "UPDATE accounting_periods
+         SET is_closed = FALSE, reopened_at = NOW(), reopened_by = $3, reopen_reason = $4
+         WHERE company_id = $1 AND period_code = $2",
+    )
+    .bind(&client.company_id)
+    .bind(&period_code)
+    .bind(user.user_id)
+    .bind(reason)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let closing_vouchers = sqlx::query_as::<_, (i64, String)>(
+        "SELECT id, voucher_number FROM vouchers
+         WHERE company_id = $1 AND period_code = $2 AND status = 'POSTED'
+           AND (idempotency_key LIKE 'close-911-%' OR idempotency_key LIKE 'vat-net-%')
+         ORDER BY id",
+    )
+    .bind(&client.company_id)
+    .bind(&period_code)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let mut reversed_ids = Vec::new();
+    for (orig_id, orig_num) in closing_vouchers {
+        let orig_lines =
+            sqlx::query_as::<_, (String, rust_decimal::Decimal, rust_decimal::Decimal)>(
+                "SELECT account_code, debit, credit FROM voucher_lines
+             WHERE company_id = $1 AND voucher_id = $2 ORDER BY line_no",
+            )
+            .bind(&client.company_id)
+            .bind(orig_id)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+        let contra_lines: Vec<crate::accounting_core::VoucherLineInput> = orig_lines
+            .into_iter()
+            .map(|(acc, d, c)| crate::accounting_core::VoucherLineInput {
+                account_code: acc,
+                debit: c,
+                credit: d,
+            })
+            .collect();
+
+        let rev_count = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM vouchers WHERE company_id = $1 AND period_code = $2",
+        )
+        .bind(&client.company_id)
+        .bind(&period_code)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+        let rev_num = crate::accounting_core::vouchers::format_voucher_number(
+            end_date,
+            (rev_count + 1) as u64,
+        );
+        let rev_idem = format!(
+            "reopen-rev-{orig_id}-{}",
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        );
+        let rev_desc = format!("Hủy kết chuyển khi mở lại kỳ {period_code} ({orig_num}): {reason}");
+
+        let rev_id = sqlx::query_scalar::<_, i64>(
+            "INSERT INTO vouchers (company_id, voucher_number, posting_date, period_code, description, status, idempotency_key, created_by, reversal_of_voucher_id, correction_type)
+             VALUES ($1, $2, $3, $4, $5, 'POSTED', $6, $7, $8, 'FULL_REVERSAL')
+             RETURNING id",
+        )
+        .bind(&client.company_id)
+        .bind(&rev_num)
+        .bind(end_date)
+        .bind(&period_code)
+        .bind(&rev_desc)
+        .bind(&rev_idem)
+        .bind(user.user_id)
+        .bind(orig_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+        for (idx, line) in contra_lines.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO voucher_lines (voucher_id, company_id, line_no, account_code, debit, credit)
+                 VALUES ($1, $2, $3, $4, $5, $6)",
+            )
+            .bind(rev_id)
+            .bind(&client.company_id)
+            .bind((idx + 1) as i32)
+            .bind(&line.account_code)
+            .bind(line.debit)
+            .bind(line.credit)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+        }
+
+        sqlx::query("UPDATE vouchers SET status = 'REVERSED' WHERE company_id = $1 AND id = $2")
+            .bind(&client.company_id)
+            .bind(orig_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+        reversed_ids.push(orig_id);
+    }
+
+    let details = serde_json::json!({
+        "reason": reason,
+        "reversed_vouchers": reversed_ids
+    });
+    sqlx::query(
+        "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id, details)
+         VALUES ($1, $2, 'REOPEN_PERIOD', 'accounting_period', $3, $4)",
+    )
+    .bind(&client.company_id)
+    .bind(user.user_id)
+    .bind(&period_code)
+    .bind(&details)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    tx.commit()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "period_code": period_code,
+        "is_closed": false,
+        "reversed_vouchers": reversed_ids
+    })))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

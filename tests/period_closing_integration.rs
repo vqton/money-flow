@@ -565,6 +565,101 @@ async fn wave_10_12_period_closing_readiness_and_isolation() {
             || post_r3.status() == StatusCode::UNPROCESSABLE_ENTITY
     );
 
+    // Wave 10.14: Reopen 2026-01 (reverses 911 closing voucher + writes REOPEN_PERIOD audit), test VAT netting, and block reopening when is_year_closed = TRUE
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/accounting/periods/2026-01/reopen")
+                .cookie(cookie.clone())
+                .set_json(json!({ "reason": "   " }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let reopen_res: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/accounting/periods/2026-01/reopen")
+            .cookie(cookie.clone())
+            .set_json(json!({ "reason": "Audit adjustment" }))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(reopen_res["is_closed"], json!(false));
+    assert_eq!(reopen_res["reversed_vouchers"].as_array().unwrap().len(), 1);
+
+    let reopen_audit_cnt: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_logs WHERE company_id = $1 AND action = 'REOPEN_PERIOD' AND entity_id = '2026-01'",
+    )
+    .bind(mst_a)
+    .fetch_one(&pool_a)
+    .await
+    .unwrap();
+    assert_eq!(reopen_audit_cnt, 1);
+
+    // Post VAT 1331 (100,000) and 3331 (150,000) in reopened 2026-01, then run vat-netting -> netted 100,000
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/accounting/vouchers")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "posting_date": "2026-01-25",
+                    "description": "Input & Output VAT",
+                    "idempotency_key": "w1014-vat-1",
+                    "lines": [
+                        { "account_code": "1331", "debit": "100000", "credit": "0" },
+                        { "account_code": "1111", "debit": "50000", "credit": "0" },
+                        { "account_code": "3331", "debit": "0", "credit": "150000" }
+                    ]
+                }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::CREATED
+    );
+    let vat_net: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/accounting/periods/2026-01/vat-netting")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(
+        vat_net["netted_amount"]
+            .as_str()
+            .unwrap()
+            .parse::<Decimal>()
+            .unwrap(),
+        Decimal::new(100_000, 0)
+    );
+
+    // Fiscal year lock blocks reopening
+    sqlx::query("UPDATE accounting_periods SET is_closed = TRUE, is_year_closed = TRUE WHERE company_id = $1 AND period_code = '2026-01'")
+        .bind(mst_a)
+        .execute(&pool_a)
+        .await
+        .unwrap();
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/accounting/periods/2026-01/reopen")
+                .cookie(cookie.clone())
+                .set_json(json!({ "reason": "Try after year close" }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
     // Scenario C, E, F in 2026-02: Controlled mismatch detection
     // 1. AR mismatch (Scenario E): post manual GL 131 without ar_ap_ledger
     assert_eq!(
