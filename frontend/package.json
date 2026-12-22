@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:all": "powershell -NoProfile -Command \"$env:PATH = 'D:\\rust\\cargo\\bin;' + $env:PATH; $be = Start-Process -FilePath 'cargo' -ArgumentList 'run' -WorkingDirectory '..' -PassThru -NoNewWindow; try { npx vite } finally { if ($be -and !$be.HasExited) { taskkill /F /T /PID $be.Id 2>$null | Out-Null } }\"",
     "build": "tsc -b && vite build",
     "test": "vitest run"
   },

@@ -83,6 +83,7 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(trading::post_trading_sale)
         .service(trading::sales_return::post_sales_return)
         .service(trading::list_trading_sales)
+        .service(trading::list_inventory_movements)
         .service(trading::post_warehouse_transfer)
         .service(trading::recalculate_period_cost)
         .service(trading::inventory_reconciliation)

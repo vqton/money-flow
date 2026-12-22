@@ -1937,6 +1937,133 @@ pub async fn list_trading_sales(
     Ok(HttpResponse::Ok().json(result))
 }
 
+/// Summary row for inventory movements (`GET /api/v1/trading/movements`).
+#[derive(Debug, Serialize)]
+pub struct InventoryMovementSummaryDto {
+    /// Movement ID.
+    pub id: i64,
+    /// Movement date (`YYYY-MM-DD`).
+    pub movement_date: NaiveDate,
+    /// Movement type (`RECEIPT`, `ISSUE`, `RETURN_OUT`, `RETURN_IN`, `TRANSFER_OUT`, `TRANSFER_IN`).
+    pub movement_type: String,
+    /// Linked GL voucher ID (`None` for inter-warehouse transfers).
+    pub voucher_id: Option<i64>,
+    /// Linked GL voucher number (`None` for inter-warehouse transfers).
+    pub voucher_number: Option<String>,
+    /// Warehouse ID.
+    pub warehouse_id: i64,
+    /// Warehouse name.
+    pub warehouse_name: String,
+    /// Item ID.
+    pub item_id: i64,
+    /// Item SKU.
+    pub item_sku: String,
+    /// Item name.
+    pub item_name: String,
+    /// Quantity (`Decimal`).
+    pub qty: Decimal,
+    /// Unit cost (`Decimal`).
+    pub unit_cost: Decimal,
+    /// Total movement value (`Decimal`).
+    pub total_value: Decimal,
+    /// Linked voucher status (`POSTED`, `REVERSED`, or `POSTED` for standalone transfers).
+    pub status: String,
+}
+
+/// Lists inventory movements (receipts, issues, returns, transfers) for the active client.
+#[get("/api/v1/trading/movements")]
+pub async fn list_inventory_movements(
+    control_pool: web::Data<PgPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+) -> Result<HttpResponse, ApiError> {
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let rows = sqlx::query_as::<
+        _,
+        (
+            i64,
+            NaiveDate,
+            String,
+            Option<i64>,
+            Option<String>,
+            i64,
+            String,
+            i64,
+            String,
+            String,
+            Decimal,
+            Decimal,
+            Decimal,
+            String,
+        ),
+    >(
+        "SELECT m.id,
+                m.movement_date,
+                m.movement_type,
+                m.voucher_id,
+                v.voucher_number,
+                m.warehouse_id,
+                w.name,
+                m.item_id,
+                i.sku,
+                i.name,
+                m.qty,
+                m.unit_cost,
+                m.total_cost,
+                COALESCE(v.status, 'POSTED') AS status
+         FROM inventory_movements m
+         JOIN warehouses w ON w.company_id = m.company_id AND w.id = m.warehouse_id
+         JOIN items i ON i.company_id = m.company_id AND i.id = m.item_id
+         LEFT JOIN vouchers v ON v.company_id = m.company_id AND v.id = m.voucher_id
+         WHERE m.company_id = $1
+         ORDER BY m.movement_date DESC, m.id DESC
+         LIMIT 200",
+    )
+    .bind(&client.company_id)
+    .fetch_all(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let items: Vec<InventoryMovementSummaryDto> = rows
+        .into_iter()
+        .map(
+            |(
+                id,
+                movement_date,
+                movement_type,
+                voucher_id,
+                voucher_number,
+                warehouse_id,
+                warehouse_name,
+                item_id,
+                item_sku,
+                item_name,
+                qty,
+                unit_cost,
+                total_value,
+                status,
+            )| InventoryMovementSummaryDto {
+                id,
+                movement_date,
+                movement_type,
+                voucher_id,
+                voucher_number,
+                warehouse_id,
+                warehouse_name,
+                item_id,
+                item_sku,
+                item_name,
+                qty,
+                unit_cost,
+                total_value,
+                status,
+            },
+        )
+        .collect();
+
+    Ok(HttpResponse::Ok().json(items))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

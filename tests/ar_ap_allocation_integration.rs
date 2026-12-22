@@ -634,4 +634,91 @@ async fn wave_10_16_ar_ap_allocation_and_aging() {
             .unwrap(),
         Decimal::new(35000, 0)
     );
+
+    // 11. UC-10: bank_account_id GL derivation (1121), 404 missing, 422 conflicting cash_account_code.
+    let bank: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/treasury/bank-accounts")
+            .cookie(cookie.clone())
+            .set_json(json!({
+                "account_number": "1122334455",
+                "bank_name": "Vietcombank",
+                "gl_account_code": "1121"
+            }))
+            .to_request(),
+    )
+    .await;
+    let bank_id = bank["id"].as_i64().unwrap();
+
+    let bank_rcpt = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/treasury/ar/receipts")
+            .cookie(cookie.clone())
+            .set_json(json!({
+                "customer_id": cust2_id,
+                "posting_date": "2026-03-17",
+                "amount": "5000",
+                "bank_account_id": bank_id,
+                "description": "Bank receipt UC-10",
+                "idempotency_key": "uc10-bank-rcpt-1"
+            }))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(bank_rcpt.status(), StatusCode::CREATED);
+    let bank_rcpt_body: Value = test::read_body_json(bank_rcpt).await;
+    let bank_vid = bank_rcpt_body["voucher"]["id"].as_i64().unwrap();
+    let dr_1121: Decimal = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(debit), 0) FROM voucher_lines WHERE voucher_id = $1 AND account_code = '1121'",
+    )
+    .bind(bank_vid)
+    .fetch_one(&client_pool)
+    .await
+    .unwrap();
+    assert_eq!(dr_1121, Decimal::new(5000, 0));
+
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/treasury/ar/receipts")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "customer_id": cust2_id,
+                    "posting_date": "2026-03-17",
+                    "amount": "1000",
+                    "bank_account_id": 999999,
+                    "description": "Missing bank",
+                    "idempotency_key": "uc10-bank-missing"
+                }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::NOT_FOUND
+    );
+
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/treasury/ap/payments")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "supplier_id": sup_id,
+                    "posting_date": "2026-03-17",
+                    "amount": "1000",
+                    "bank_account_id": bank_id,
+                    "cash_account_code": "1111",
+                    "description": "Conflict bank vs cash",
+                    "idempotency_key": "uc10-bank-conflict"
+                }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
 }

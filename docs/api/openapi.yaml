@@ -867,6 +867,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+  /trading/movements:
+    get:
+      summary: List inventory movements (receipts, issues, returns, transfers)
+      responses:
+        '200':
+          description: Inventory movement list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventoryMovementSummary'
   /trading/sales-returns:
     post:
       summary: Post sales return (Dr 521 + 3331 / Cr 131 and Dr 156 / Cr 632 at original issue cost)
@@ -1372,6 +1384,7 @@ components:
         posting_date: { type: string, format: date }
         amount: { type: string }
         cash_account_code: { type: [string, 'null'] }
+        bank_account_id: { type: [integer, 'null'] }
         description: { type: string }
         idempotency_key: { type: string }
         allocations:
@@ -1385,6 +1398,7 @@ components:
         posting_date: { type: string, format: date }
         amount: { type: string }
         cash_account_code: { type: [string, 'null'] }
+        bank_account_id: { type: [integer, 'null'] }
         description: { type: string }
         idempotency_key: { type: string }
         allocations:
@@ -1614,6 +1628,24 @@ components:
         inventory_gl_balance: { type: string }
         difference: { type: string }
         is_reconciled: { type: boolean }
+    InventoryMovementSummary:
+      type: object
+      required: [id, movement_date, movement_type, warehouse_id, warehouse_name, item_id, item_sku, item_name, qty, unit_cost, total_value, status]
+      properties:
+        id: { type: integer }
+        movement_date: { type: string, format: date }
+        movement_type: { type: string }
+        voucher_id: { type: [integer, 'null'] }
+        voucher_number: { type: [string, 'null'] }
+        warehouse_id: { type: integer }
+        warehouse_name: { type: string }
+        item_id: { type: integer }
+        item_sku: { type: string }
+        item_name: { type: string }
+        qty: { type: string }
+        unit_cost: { type: string }
+        total_value: { type: string }
+        status: { type: string }
     TrialBalanceRow:
       type: object
       required: [account_code, total_debit, total_credit]

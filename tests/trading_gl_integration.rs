@@ -686,6 +686,31 @@ async fn wave_10_9_trading_gl_ar_ap_reconciliation_roundtrip() {
         .status(),
         StatusCode::OK
     );
+    // Closing before P&L closing entries is blocked (Wave 10.15 CLOSING_ENTRIES).
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/accounting/periods/2026-12/close")
+                .cookie(cookie.clone())
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/accounting/periods/2026-12/closing-entries")
+                .cookie(cookie.clone())
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
     assert_eq!(
         test::call_service(
             &app,
@@ -2627,4 +2652,29 @@ async fn wave_10_16_multiline_purchase_invoice() {
             .unwrap(),
         Decimal::new(3_300_000, 0)
     );
+
+    // Wave 10.16b: GET /api/v1/trading/movements (401 unauthenticated, 200 with RECEIPT rows)
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::get()
+                .uri("/api/v1/trading/movements")
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let mvt_list: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/trading/movements")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    let mvt_arr = mvt_list.as_array().unwrap();
+    assert_eq!(mvt_arr.len(), 2);
+    assert_eq!(mvt_arr[0]["movement_type"], json!("RECEIPT"));
+    assert_eq!(mvt_arr[0]["status"], json!("POSTED"));
 }

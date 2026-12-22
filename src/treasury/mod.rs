@@ -488,6 +488,9 @@ pub struct CustomerReceiptRequest {
     pub amount: Decimal,
     /// Cash or bank GL account (`1111` or `1121`, defaults to `1111`).
     pub cash_account_code: Option<String>,
+    /// Optional bank account ID (`bank_accounts.id`); derives GL `112*` account when set.
+    #[serde(default)]
+    pub bank_account_id: Option<i64>,
     /// Description.
     pub description: String,
     /// Client-supplied idempotency key.
@@ -508,6 +511,9 @@ pub struct SupplierPaymentRequest {
     pub amount: Decimal,
     /// Cash or bank GL account (`1111` or `1121`, defaults to `1111`).
     pub cash_account_code: Option<String>,
+    /// Optional bank account ID (`bank_accounts.id`); derives GL `112*` account when set.
+    #[serde(default)]
+    pub bank_account_id: Option<i64>,
     /// Description.
     pub description: String,
     /// Client-supplied idempotency key.
@@ -531,6 +537,48 @@ fn validate_cash_or_bank_account(raw: Option<&str>) -> Result<String, ApiError> 
     }
 }
 
+fn resolve_account_choice(
+    bank_gl: Option<&str>,
+    cash_code: Option<&str>,
+) -> Result<String, ApiError> {
+    let clean_cash = cash_code.map(str::trim).filter(|s| !s.is_empty());
+    if let Some(bg) = bank_gl {
+        let valid_bg = validate_cash_or_bank_account(Some(bg))?;
+        if let Some(cc) = clean_cash
+            && cc != valid_bg
+        {
+            return Err(ApiError::UnprocessableEntity(
+                "cash_account_code conflicts with bank_account_id gl_account_code".to_string(),
+            ));
+        }
+        return Ok(valid_bg);
+    }
+    validate_cash_or_bank_account(clean_cash)
+}
+
+async fn resolve_settlement_cash_account(
+    tx: &mut sqlx::PgConnection,
+    company_id: &str,
+    bank_account_id: Option<i64>,
+    cash_account_code: Option<&str>,
+) -> Result<String, ApiError> {
+    if let Some(bank_id) = bank_account_id {
+        let bank_gl: Option<String> = sqlx::query_scalar(
+            "SELECT gl_account_code FROM bank_accounts WHERE company_id = $1 AND id = $2",
+        )
+        .bind(company_id)
+        .bind(bank_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+        let gl = bank_gl
+            .ok_or_else(|| ApiError::NotFound(format!("bank_account {bank_id} not found")))?;
+        resolve_account_choice(Some(&gl), cash_account_code)
+    } else {
+        resolve_account_choice(None, cash_account_code)
+    }
+}
+
 /// Posts a customer receipt (`Dr 111*/112*`, `Cr 131`) and decreases customer `ar_ap_ledger` atomically.
 #[post("/api/v1/treasury/ar/receipts")]
 pub async fn record_customer_receipt(
@@ -544,7 +592,6 @@ pub async fn record_customer_receipt(
             "amount must be > 0".to_string(),
         ));
     }
-    let cash_acc = validate_cash_or_bank_account(body.cash_account_code.as_deref())?;
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
 
     let mut tx = client
@@ -552,6 +599,14 @@ pub async fn record_customer_receipt(
         .begin()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let cash_acc = resolve_settlement_cash_account(
+        &mut tx,
+        &client.company_id,
+        body.bank_account_id,
+        body.cash_account_code.as_deref(),
+    )
+    .await?;
 
     let cust_exists = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM customers WHERE company_id = $1 AND id = $2",
@@ -666,7 +721,6 @@ pub async fn record_supplier_payment(
             "amount must be > 0".to_string(),
         ));
     }
-    let cash_acc = validate_cash_or_bank_account(body.cash_account_code.as_deref())?;
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
 
     let mut tx = client
@@ -674,6 +728,14 @@ pub async fn record_supplier_payment(
         .begin()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let cash_acc = resolve_settlement_cash_account(
+        &mut tx,
+        &client.company_id,
+        body.bank_account_id,
+        body.cash_account_code.as_deref(),
+    )
+    .await?;
 
     let sup_exists = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM suppliers WHERE company_id = $1 AND id = $2",
@@ -848,5 +910,17 @@ mod tests {
             Decimal::new(88_000_000, 0),
             Decimal::new(87_500_000, 0),
         ));
+    }
+
+    #[test]
+    fn resolve_account_choice_handles_bank_conflict_and_defaults() {
+        assert_eq!(resolve_account_choice(None, None).unwrap(), "1111");
+        assert_eq!(resolve_account_choice(Some("1121"), None).unwrap(), "1121");
+        assert_eq!(
+            resolve_account_choice(Some("1121"), Some("1121")).unwrap(),
+            "1121"
+        );
+        assert!(resolve_account_choice(Some("1121"), Some("1111")).is_err());
+        assert!(resolve_account_choice(Some("9999"), None).is_err());
     }
 }

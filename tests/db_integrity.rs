@@ -489,6 +489,20 @@ async fn wave_10_7_reversal_triggers_period_lock_and_concurrent_receipt() {
         StatusCode::OK
     );
 
+    // Close P&L (911 -> 4212) before period close (Wave 10.15 CLOSING_ENTRIES check).
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/accounting/periods/2026-12/closing-entries")
+                .cookie(cookie.clone())
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+
     // Transactional close_period + audit_logs + repeated close rejected (W107-03)
     assert_eq!(
         test::call_service(

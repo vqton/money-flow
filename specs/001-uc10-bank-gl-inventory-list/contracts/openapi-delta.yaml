@@ -1,0 +1,40 @@
+# OpenAPI Delta (applied to docs/api/openapi.yaml)
+paths:
+  /trading/movements:
+    get:
+      summary: List inventory movements (receipts, issues, returns, transfers)
+      responses:
+        '200':
+          description: Inventory movement list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventoryMovementSummary'
+components:
+  schemas:
+    CustomerReceiptRequest:
+      properties:
+        bank_account_id: { type: [integer, 'null'] }
+    SupplierPaymentRequest:
+      properties:
+        bank_account_id: { type: [integer, 'null'] }
+    InventoryMovementSummary:
+      type: object
+      required: [id, movement_date, movement_type, warehouse_id, warehouse_name, item_id, item_sku, item_name, qty, unit_cost, total_value, status]
+      properties:
+        id: { type: integer }
+        movement_date: { type: string, format: date }
+        movement_type: { type: string }
+        voucher_id: { type: [integer, 'null'] }
+        voucher_number: { type: [string, 'null'] }
+        warehouse_id: { type: integer }
+        warehouse_name: { type: string }
+        item_id: { type: integer }
+        item_sku: { type: string }
+        item_name: { type: string }
+        qty: { type: string }
+        unit_cost: { type: string }
+        total_value: { type: string }
+        status: { type: string }
