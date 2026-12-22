@@ -349,6 +349,170 @@ pub async fn post_vat_netting(
     })))
 }
 
+/// Finalizes a fiscal year: requires all periods in `{year}` to be closed, transfers `4212 -> 4211`,
+/// sets `is_year_closed = TRUE`, and records `CLOSE_FISCAL_YEAR` in `audit_logs` (`UC-14`).
+#[post("/api/v1/accounting/fiscal-years/{year}/close")]
+pub async fn close_fiscal_year(
+    control_pool: web::Data<PgPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+    path: web::Path<String>,
+) -> Result<HttpResponse, ApiError> {
+    let year = path.into_inner();
+    if year.len() != 4 || !year.chars().all(|c| c.is_ascii_digit()) {
+        return Err(ApiError::UnprocessableEntity(
+            "year must be a 4-digit year".to_string(),
+        ));
+    }
+
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let mut tx = client
+        .pool
+        .begin()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let periods = sqlx::query_as::<_, (String, NaiveDate, bool, bool)>(
+        "SELECT period_code, end_date, is_closed, is_year_closed
+         FROM accounting_periods
+         WHERE company_id = $1 AND period_code LIKE $2
+         ORDER BY end_date FOR UPDATE",
+    )
+    .bind(&client.company_id)
+    .bind(format!("{year}-%"))
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    if periods.is_empty() {
+        return Err(ApiError::NotFound(format!("no periods found for {year}")));
+    }
+    if periods.iter().any(|(_, _, _, yc)| *yc) {
+        return Err(ApiError::UnprocessableEntity(
+            "FISCAL_YEAR_CLOSED".to_string(),
+        ));
+    }
+    if periods.iter().any(|(_, _, closed, _)| !*closed) {
+        return Err(ApiError::UnprocessableEntity(
+            "OPEN_PERIODS_REMAIN".to_string(),
+        ));
+    }
+
+    let (last_period_code, last_end_date, _, _) = periods.last().expect("non-empty").clone();
+
+    let net_4212: Decimal = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(l.credit - l.debit), 0)
+         FROM voucher_lines l
+         JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
+         WHERE v.company_id = $1 AND v.posting_date <= $2 AND v.status IN ('POSTED', 'REVERSED')
+           AND l.account_code = '4212'",
+    )
+    .bind(&client.company_id)
+    .bind(last_end_date)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let mut voucher_id: Option<i64> = None;
+    if net_4212 != Decimal::ZERO {
+        let lines = if net_4212 > Decimal::ZERO {
+            vec![
+                VoucherLineInput {
+                    account_code: "4212".to_string(),
+                    debit: net_4212,
+                    credit: Decimal::ZERO,
+                },
+                VoucherLineInput {
+                    account_code: "4211".to_string(),
+                    debit: Decimal::ZERO,
+                    credit: net_4212,
+                },
+            ]
+        } else {
+            let loss = -net_4212;
+            vec![
+                VoucherLineInput {
+                    account_code: "4211".to_string(),
+                    debit: loss,
+                    credit: Decimal::ZERO,
+                },
+                VoucherLineInput {
+                    account_code: "4212".to_string(),
+                    debit: Decimal::ZERO,
+                    credit: loss,
+                },
+            ]
+        };
+
+        // Temporarily open last period inside locked tx to post the year-end 4212 -> 4211 entry.
+        sqlx::query(
+            "UPDATE accounting_periods SET is_closed = FALSE WHERE company_id = $1 AND period_code = $2",
+        )
+        .bind(&client.company_id)
+        .bind(&last_period_code)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+        let idem_key = format!("close-fy-{year}-{}", net_4212.normalize());
+        let desc = format!("Kết chuyển lợi nhuận năm trước {year} (4212 → 4211)");
+        let (voucher, _) = post_voucher_with_correction_in_tx(
+            &client.pool,
+            &mut tx,
+            &client.company_id,
+            user.user_id,
+            last_end_date,
+            &desc,
+            &idem_key,
+            &lines,
+            Some("ADJUSTMENT"),
+        )
+        .await?;
+        voucher_id = Some(voucher.id);
+
+        sqlx::query(
+            "UPDATE accounting_periods SET is_closed = TRUE WHERE company_id = $1 AND period_code = $2",
+        )
+        .bind(&client.company_id)
+        .bind(&last_period_code)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    }
+
+    sqlx::query(
+        "UPDATE accounting_periods SET is_year_closed = TRUE
+         WHERE company_id = $1 AND period_code LIKE $2",
+    )
+    .bind(&client.company_id)
+    .bind(format!("{year}-%"))
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    sqlx::query(
+        "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id)
+         VALUES ($1, $2, 'CLOSE_FISCAL_YEAR', 'fiscal_year', $3)",
+    )
+    .bind(&client.company_id)
+    .bind(user.user_id)
+    .bind(&year)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    tx.commit()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    Ok(HttpResponse::Ok().json(serde_json::json!({
+        "year": year,
+        "is_year_closed": true,
+        "transferred_4212_to_4211": net_4212,
+        "voucher_id": voucher_id
+    })))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

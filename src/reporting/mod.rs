@@ -312,6 +312,57 @@ pub async fn balance_sheet(
     }))
 }
 
+/// Live client dashboard KPIs (`111/112`, `131`, `331`, `156`).
+#[derive(Debug, Serialize)]
+pub struct DashboardKpisDto {
+    /// Cut-off date (`YYYY-MM-DD`).
+    pub as_of: NaiveDate,
+    /// Cash & bank balance (`111*` + `112*`).
+    pub cash_and_bank: Decimal,
+    /// Accounts receivable (`131*`).
+    pub ar_total: Decimal,
+    /// Accounts payable (`331*`).
+    pub ap_total: Decimal,
+    /// Inventory control balance (`156*`).
+    pub inventory_total: Decimal,
+}
+
+/// Returns live GL control balances for the client workspace dashboard (`UC-13`).
+#[get("/api/v1/reports/dashboard-kpis")]
+pub async fn dashboard_kpis(
+    control_pool: web::Data<PgPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+    query: web::Query<AsOfQuery>,
+) -> Result<HttpResponse, ApiError> {
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+
+    let (cash_and_bank, ar_total, ap_total, inventory_total): (Decimal, Decimal, Decimal, Decimal) =
+        sqlx::query_as(
+            "SELECT
+                COALESCE(SUM(CASE WHEN l.account_code LIKE '111%' OR l.account_code LIKE '112%' THEN l.debit - l.credit ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN l.account_code LIKE '131%' THEN l.debit - l.credit ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN l.account_code LIKE '331%' THEN l.credit - l.debit ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN l.account_code LIKE '156%' THEN l.debit - l.credit ELSE 0 END), 0)
+             FROM voucher_lines l
+             JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
+             WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.posting_date <= $2",
+        )
+        .bind(&client.company_id)
+        .bind(query.as_of)
+        .fetch_one(&client.pool)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    Ok(HttpResponse::Ok().json(DashboardKpisDto {
+        as_of: query.as_of,
+        cash_and_bank,
+        ar_total,
+        ap_total,
+        inventory_total,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

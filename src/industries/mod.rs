@@ -1,7 +1,10 @@
 //! Industry Operational Modules: Construction (projects, WIP costs) and Services (contracts).
 
 use crate::{
-    accounting_core::{context::ActiveClient, foundation::ensure_open_period},
+    accounting_core::{
+        VoucherLineInput, context::ActiveClient, foundation::ensure_open_period,
+        vouchers::post_voucher_in_tx,
+    },
     config::AppConfig,
     error::ApiError,
     firm::auth::AuthenticatedUser,
@@ -134,6 +137,8 @@ pub struct RecordProjectCostRequest {
     pub amount: Decimal,
     /// Cost date.
     pub cost_date: NaiveDate,
+    /// Optional counterpart GL account (defaults to `331`).
+    pub counterpart_account_code: Option<String>,
 }
 
 /// Records a WIP cost against a construction project.
@@ -175,6 +180,48 @@ pub async fn record_project_cost(
             "project {project_id} not found"
         )));
     }
+
+    // Ensure 154 exists idempotently for clients seeded before Wave 10.13.
+    sqlx::query(
+        "INSERT INTO chart_of_accounts (company_id, account_code, name_vi, normal_balance, is_active)
+         VALUES ($1, '154', 'Chi phí sản xuất, kinh doanh dở dang', 'DEBIT', TRUE) ON CONFLICT DO NOTHING",
+    )
+    .bind(&client.company_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let counterpart = body
+        .counterpart_account_code
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("3388");
+    let lines = vec![
+        VoucherLineInput {
+            account_code: "154".to_string(),
+            debit: body.amount,
+            credit: Decimal::ZERO,
+        },
+        VoucherLineInput {
+            account_code: counterpart.to_string(),
+            debit: Decimal::ZERO,
+            credit: body.amount,
+        },
+    ];
+    let idem_key = format!("prj-cost-{}-{}", project_id, uuid::Uuid::new_v4());
+    let desc = format!("Chi phí dở dang công trình #{project_id} ({cost_type})");
+    post_voucher_in_tx(
+        &client.pool,
+        &mut tx,
+        &client.company_id,
+        user.user_id,
+        body.cost_date,
+        &desc,
+        &idem_key,
+        &lines,
+    )
+    .await?;
 
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO project_costs (company_id, project_id, cost_type, amount, cost_date)

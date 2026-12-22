@@ -257,6 +257,8 @@ pub struct GoodsReceiptRequest {
     pub qty: Decimal,
     /// Unit cost (`>= 0`).
     pub unit_cost: Decimal,
+    /// Optional counterpart GL account (defaults to `331`).
+    pub counterpart_account_code: Option<String>,
 }
 
 /// Records a goods receipt and updates moving weighted-average inventory balance.
@@ -298,20 +300,51 @@ pub async fn post_goods_receipt(
         )));
     }
 
-    let item_exists = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM items WHERE company_id = $1 AND id = $2",
+    let gl_inv_acc = sqlx::query_scalar::<_, String>(
+        "SELECT gl_inventory_account FROM items WHERE company_id = $1 AND id = $2",
     )
     .bind(&client.company_id)
     .bind(body.item_id)
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-    if item_exists == 0 {
-        return Err(ApiError::NotFound(format!(
-            "item {} not found",
-            body.item_id
-        )));
-    }
+    .map_err(|e| ApiError::Internal(e.to_string()))?
+    .ok_or_else(|| ApiError::NotFound(format!("item {} not found", body.item_id)))?;
+
+    let voucher_id = if receipt_value > Decimal::ZERO {
+        let counterpart = body
+            .counterpart_account_code
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("3388");
+        let lines = vec![
+            VoucherLineInput {
+                account_code: gl_inv_acc,
+                debit: receipt_value,
+                credit: Decimal::ZERO,
+            },
+            VoucherLineInput {
+                account_code: counterpart.to_string(),
+                debit: Decimal::ZERO,
+                credit: receipt_value,
+            },
+        ];
+        let idem_key = format!("gr-{}", uuid::Uuid::new_v4());
+        let (voucher, _) = post_voucher_in_tx(
+            &client.pool,
+            &mut tx,
+            &client.company_id,
+            user.user_id,
+            body.movement_date,
+            "Nhập kho hàng hóa",
+            &idem_key,
+            &lines,
+        )
+        .await?;
+        Some(voucher.id)
+    } else {
+        None
+    };
 
     let (new_qty, new_val) = sqlx::query_as::<_, (Decimal, Decimal)>(
         "INSERT INTO inventory_balances (company_id, warehouse_id, item_id, qty_on_hand, total_value)
@@ -331,8 +364,8 @@ pub async fn post_goods_receipt(
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     sqlx::query(
-        "INSERT INTO inventory_movements (company_id, warehouse_id, item_id, movement_type, movement_date, qty, unit_cost, total_cost)
-         VALUES ($1, $2, $3, 'RECEIPT', $4, $5, $6, $7)",
+        "INSERT INTO inventory_movements (company_id, warehouse_id, item_id, movement_type, movement_date, qty, unit_cost, total_cost, voucher_id)
+         VALUES ($1, $2, $3, 'RECEIPT', $4, $5, $6, $7, $8)",
     )
     .bind(&client.company_id)
     .bind(body.warehouse_id)
@@ -341,6 +374,7 @@ pub async fn post_goods_receipt(
     .bind(body.qty)
     .bind(body.unit_cost)
     .bind(receipt_value)
+    .bind(voucher_id)
     .execute(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -400,20 +434,15 @@ pub async fn post_goods_issue(
         )));
     }
 
-    let item_exists = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM items WHERE company_id = $1 AND id = $2",
+    let gl_inv_acc = sqlx::query_scalar::<_, String>(
+        "SELECT gl_inventory_account FROM items WHERE company_id = $1 AND id = $2",
     )
     .bind(&client.company_id)
     .bind(body.item_id)
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-    if item_exists == 0 {
-        return Err(ApiError::NotFound(format!(
-            "item {} not found",
-            body.item_id
-        )));
-    }
+    .map_err(|e| ApiError::Internal(e.to_string()))?
+    .ok_or_else(|| ApiError::NotFound(format!("item {} not found", body.item_id)))?;
 
     let existing = sqlx::query_as::<_, (Decimal, Decimal)>(
         "SELECT qty_on_hand, total_value FROM inventory_balances
@@ -431,6 +460,36 @@ pub async fn post_goods_issue(
         compute_issue_cost(existing_qty, existing_val, body.qty)?;
     let remaining_qty = existing_qty - body.qty;
 
+    let voucher_id = if issue_cost > Decimal::ZERO {
+        let lines = vec![
+            VoucherLineInput {
+                account_code: "632".to_string(),
+                debit: issue_cost,
+                credit: Decimal::ZERO,
+            },
+            VoucherLineInput {
+                account_code: gl_inv_acc,
+                debit: Decimal::ZERO,
+                credit: issue_cost,
+            },
+        ];
+        let idem_key = format!("gi-{}", uuid::Uuid::new_v4());
+        let (voucher, _) = post_voucher_in_tx(
+            &client.pool,
+            &mut tx,
+            &client.company_id,
+            user.user_id,
+            body.movement_date,
+            "Xuất kho hàng hóa",
+            &idem_key,
+            &lines,
+        )
+        .await?;
+        Some(voucher.id)
+    } else {
+        None
+    };
+
     sqlx::query(
         "UPDATE inventory_balances SET qty_on_hand = $1, total_value = $2
          WHERE company_id = $3 AND warehouse_id = $4 AND item_id = $5",
@@ -445,8 +504,8 @@ pub async fn post_goods_issue(
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
     sqlx::query(
-        "INSERT INTO inventory_movements (company_id, warehouse_id, item_id, movement_type, movement_date, qty, unit_cost, total_cost)
-         VALUES ($1, $2, $3, 'ISSUE', $4, $5, $6, $7)",
+        "INSERT INTO inventory_movements (company_id, warehouse_id, item_id, movement_type, movement_date, qty, unit_cost, total_cost, voucher_id)
+         VALUES ($1, $2, $3, 'ISSUE', $4, $5, $6, $7, $8)",
     )
     .bind(&client.company_id)
     .bind(body.warehouse_id)
@@ -455,6 +514,7 @@ pub async fn post_goods_issue(
     .bind(body.qty)
     .bind(avg_cost)
     .bind(issue_cost)
+    .bind(voucher_id)
     .execute(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;

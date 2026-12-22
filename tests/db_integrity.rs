@@ -474,28 +474,7 @@ async fn wave_10_7_reversal_triggers_period_lock_and_concurrent_receipt() {
         StatusCode::UNPROCESSABLE_ENTITY
     );
 
-    // Reconcile standalone receipt (20,000) to GL 156 and run periodic costing so 2026-12 is ready to close
-    assert_eq!(
-        test::call_service(
-            &app,
-            test::TestRequest::post()
-                .uri("/api/v1/accounting/vouchers")
-                .cookie(cookie.clone())
-                .set_json(json!({
-                    "posting_date": "2026-12-15",
-                    "description": "GL recognition for standalone receipts",
-                    "idempotency_key": "w107-inv-gl-sync",
-                    "lines": [
-                        { "account_code": "156", "debit": "20000", "credit": "0" },
-                        { "account_code": "411", "debit": "0", "credit": "20000" }
-                    ]
-                }))
-                .to_request(),
-        )
-        .await
-        .status(),
-        StatusCode::CREATED
-    );
+    // Run periodic costing so 2026-12 is ready to close
     assert_eq!(
         test::call_service(
             &app,

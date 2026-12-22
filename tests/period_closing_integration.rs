@@ -640,6 +640,24 @@ async fn wave_10_12_period_closing_readiness_and_isolation() {
         Decimal::new(100_000, 0)
     );
 
+    // Wave 10.15: Dashboard KPIs return live GL balances (not 0)
+    let kpis: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/reports/dashboard-kpis?as_of=2026-03-31")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert!(
+        kpis["cash_and_bank"]
+            .as_str()
+            .unwrap()
+            .parse::<Decimal>()
+            .unwrap()
+            != Decimal::ZERO
+    );
+
     // Fiscal year lock blocks reopening
     sqlx::query("UPDATE accounting_periods SET is_closed = TRUE, is_year_closed = TRUE WHERE company_id = $1 AND period_code = '2026-01'")
         .bind(mst_a)
@@ -705,19 +723,21 @@ async fn wave_10_12_period_closing_readiness_and_isolation() {
         .status(),
         StatusCode::CREATED
     );
-    // 3. Inventory mismatch (Scenario C): standalone goods receipt without GL 156
+    // 3. Inventory mismatch (Scenario C): manual GL 156 without inventory_balances
     assert_eq!(
         test::call_service(
             &app,
             test::TestRequest::post()
-                .uri("/api/v1/trading/receipts")
+                .uri("/api/v1/accounting/vouchers")
                 .cookie(cookie.clone())
                 .set_json(json!({
-                    "warehouse_id": wh_id,
-                    "item_id": item_id,
-                    "movement_date": "2026-02-07",
-                    "qty": "2",
-                    "unit_cost": "10000"
+                    "posting_date": "2026-02-07",
+                    "description": "Unmatched GL 156",
+                    "idempotency_key": "w1012-inv-mis",
+                    "lines": [
+                        { "account_code": "156", "debit": "20000", "credit": "0" },
+                        { "account_code": "411", "debit": "0", "credit": "20000" }
+                    ]
                 }))
                 .to_request(),
         )
@@ -737,7 +757,7 @@ async fn wave_10_12_period_closing_readiness_and_isolation() {
     assert_eq!(hc_feb["overall_readiness"], json!("BLOCKED"));
     let feb_checks = hc_feb["checks"].as_array().unwrap();
     for (code, expected_amt) in [
-        ("INVENTORY_RECONCILIATION", Decimal::new(20_000, 0)),
+        ("INVENTORY_RECONCILIATION", Decimal::new(-20_000, 0)),
         ("AR_RECONCILIATION", Decimal::new(-50_000, 0)),
         ("AP_RECONCILIATION", Decimal::new(-30_000, 0)),
     ] {

@@ -179,6 +179,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+  /accounting/fiscal-years/{year}/close:
+    post:
+      summary: Finalize fiscal year, transfer 4212 -> 4211, and lock all periods
+      parameters:
+        - name: year
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Fiscal year closed
+        '422':
+          description: Open periods remain or fiscal year already closed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
   /accounting/periods/{period_code}/close:
     post:
       summary: Close an open accounting period after revalidating pre-closing health checks
@@ -847,6 +864,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IncomeStatement'
+  /reports/dashboard-kpis:
+    get:
+      summary: Get live GL control balances for client workspace dashboard
+      parameters:
+        - name: as_of
+          in: query
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Dashboard KPIs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [as_of, cash_and_bank, ar_total, ap_total, inventory_total]
+                properties:
+                  as_of: { type: string, format: date }
+                  cash_and_bank: { type: string }
+                  ar_total: { type: string }
+                  ap_total: { type: string }
+                  inventory_total: { type: string }
   /reports/balance-sheet:
     get:
       summary: Get Statement of Financial Position (B 01-DN) as of a cut-off date
