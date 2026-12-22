@@ -566,6 +566,65 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ArApSummary'
+  /treasury/ar-ap/open-invoices:
+    get:
+      summary: List open invoices with remaining unallocated AR/AP balances
+      parameters:
+        - in: query
+          name: partner_type
+          required: true
+          schema:
+            type: string
+            enum: [CUSTOMER, SUPPLIER]
+        - in: query
+          name: partner_id
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Open invoices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OpenInvoiceDto'
+        '422':
+          description: Invalid partner_type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /treasury/ar-ap/aging:
+    get:
+      summary: Get AR/AP aging buckets (0-30, 31-60, 61-90, >90) and unapplied credits as of cut-off date
+      parameters:
+        - in: query
+          name: partner_type
+          required: true
+          schema:
+            type: string
+            enum: [CUSTOMER, SUPPLIER]
+        - in: query
+          name: as_of
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Aging report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArApAgingResponse'
+        '422':
+          description: Invalid query parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
   /treasury/cash:
     get:
       summary: List posted AR receipts and AP payments
@@ -691,6 +750,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+  /trading/purchase-invoices:
+    post:
+      summary: Post multi-line purchase invoice with proportional VAS 02 freight allocation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseInvoiceRequest'
+      responses:
+        '201':
+          description: Multi-line purchase invoice posted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseInvoiceResponse'
+        '200':
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseInvoiceResponse'
+        '409':
+          description: Idempotency conflict or stale X-Client-Context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          description: Validation or closed-period error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
   /trading/purchase-returns/eligible:
     get:
       summary: List posted purchase receipts with cumulative returned and remaining returnable quantities
@@ -770,6 +863,40 @@ paths:
                 $ref: '#/components/schemas/ApiError'
         '422':
           description: Insufficient stock (INSUFFICIENT_STOCK), validation, or closed-period error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /trading/sales-returns:
+    post:
+      summary: Post sales return (Dr 521 + 3331 / Cr 131 and Dr 156 / Cr 632 at original issue cost)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SalesReturnRequest'
+      responses:
+        '201':
+          description: Sales return posted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesReturnResponse'
+        '200':
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesReturnResponse'
+        '409':
+          description: Idempotency conflict or stale X-Client-Context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          description: Over-return, validation, or closed-period error
           content:
             application/json:
               schema:
@@ -1247,6 +1374,9 @@ components:
         cash_account_code: { type: [string, 'null'] }
         description: { type: string }
         idempotency_key: { type: string }
+        allocations:
+          type: [array, 'null']
+          items: { $ref: '#/components/schemas/AllocationInput' }
     SupplierPaymentRequest:
       type: object
       required: [supplier_id, posting_date, amount, description, idempotency_key]
@@ -1257,6 +1387,47 @@ components:
         cash_account_code: { type: [string, 'null'] }
         description: { type: string }
         idempotency_key: { type: string }
+        allocations:
+          type: [array, 'null']
+          items: { $ref: '#/components/schemas/AllocationInput' }
+    AllocationInput:
+      type: object
+      required: [invoice_voucher_id, amount]
+      properties:
+        invoice_voucher_id: { type: integer }
+        amount: { type: string }
+    OpenInvoiceDto:
+      type: object
+      required: [voucher_id, voucher_number, partner_id, posting_date, original_amount, allocated_amount, open_amount]
+      properties:
+        voucher_id: { type: integer }
+        voucher_number: { type: string }
+        partner_id: { type: integer }
+        posting_date: { type: string, format: date }
+        original_amount: { type: string }
+        allocated_amount: { type: string }
+        open_amount: { type: string }
+    PartnerAgingRow:
+      type: object
+      required: [partner_id, bucket_0_30, bucket_31_60, bucket_61_90, bucket_over_90, unapplied_credits, net_balance]
+      properties:
+        partner_id: { type: integer }
+        bucket_0_30: { type: string }
+        bucket_31_60: { type: string }
+        bucket_61_90: { type: string }
+        bucket_over_90: { type: string }
+        unapplied_credits: { type: string }
+        net_balance: { type: string }
+    ArApAgingResponse:
+      type: object
+      required: [partner_type, as_of, total_net_balance, partners]
+      properties:
+        partner_type: { type: string, enum: [CUSTOMER, SUPPLIER] }
+        as_of: { type: string, format: date }
+        total_net_balance: { type: string }
+        partners:
+          type: array
+          items: { $ref: '#/components/schemas/PartnerAgingRow' }
     TreasurySettlementResponse:
       type: object
       required: [voucher, amount, replayed]
@@ -1288,6 +1459,62 @@ components:
         qty_on_hand: { type: string }
         total_value: { type: string }
         total_payable: { type: string }
+        replayed: { type: boolean }
+    PurchaseInvoiceLineRequest:
+      type: object
+      required: [item_id, qty, unit_cost]
+      properties:
+        item_id: { type: integer }
+        qty: { type: string }
+        unit_cost: { type: string }
+    PurchaseInvoiceRequest:
+      type: object
+      required: [supplier_id, warehouse_id, posting_date, lines, description, idempotency_key]
+      properties:
+        supplier_id: { type: integer }
+        warehouse_id: { type: integer }
+        posting_date: { type: string, format: date }
+        lines:
+          type: array
+          items: { $ref: '#/components/schemas/PurchaseInvoiceLineRequest' }
+        freight_cost: { type: [string, 'null'] }
+        vat_rate: { type: [string, 'null'] }
+        description: { type: string }
+        idempotency_key: { type: string }
+    PurchaseInvoiceResponse:
+      type: object
+      required: [voucher, replayed]
+      properties:
+        voucher: { $ref: '#/components/schemas/Voucher' }
+        total_inventory_value: { type: string }
+        vat_amount: { type: string }
+        total_payable: { type: string }
+        freight_allocations:
+          type: array
+          items: { type: string }
+        replayed: { type: boolean }
+    SalesReturnRequest:
+      type: object
+      required: [customer_id, warehouse_id, item_id, original_movement_id, posting_date, qty, unit_price, description, idempotency_key]
+      properties:
+        customer_id: { type: integer }
+        warehouse_id: { type: integer }
+        item_id: { type: integer }
+        original_movement_id: { type: integer }
+        posting_date: { type: string, format: date }
+        qty: { type: string }
+        unit_price: { type: string }
+        vat_rate: { type: [string, 'null'] }
+        description: { type: string }
+        idempotency_key: { type: string }
+    SalesReturnResponse:
+      type: object
+      required: [voucher, replayed]
+      properties:
+        voucher: { $ref: '#/components/schemas/Voucher' }
+        qty_on_hand: { type: string }
+        total_value: { type: string }
+        cogs_reversed: { type: string }
         replayed: { type: boolean }
     PurchaseReturnRequest:
       type: object

@@ -2326,3 +2326,305 @@ async fn wave_10_11_1_return_variance_and_earlier_period_guard() {
     .await;
     assert_eq!(recalc_feb.status(), StatusCode::OK);
 }
+
+#[actix_web::test]
+#[ignore = "requires local PostgreSQL on 127.0.0.1:5432 (dev/123456)"]
+async fn wave_10_16_multiline_purchase_invoice() {
+    let cfg = AppConfig::from_env();
+    let control_pool = connect_control_pool(&cfg).await.unwrap();
+    run_control_migrations(&control_pool).await.unwrap();
+
+    let app = test::init_service(
+        App::new()
+            .app_data(web::Data::new(control_pool.clone()))
+            .app_data(web::Data::new(cfg.clone()))
+            .configure(configure_routes),
+    )
+    .await;
+
+    let pw_hash = hash_password("admin123").unwrap();
+    sqlx::query(
+        "INSERT INTO provider_users (username, password_hash, full_name)
+         VALUES ('owner', $1, 'Firm Owner') ON CONFLICT (username) DO NOTHING",
+    )
+    .bind(&pw_hash)
+    .execute(&control_pool)
+    .await
+    .unwrap();
+
+    let mst = "0300000162";
+    let db_name = format!("accounting_client_{mst}");
+    sqlx::query(
+        "INSERT INTO client_companies (company_id, legal_name, status, database_name)
+         VALUES ($1, 'SYNTHETIC WAVE 10.16 PI CO', 'ACTIVE', $2)
+         ON CONFLICT (company_id) DO UPDATE SET status = 'ACTIVE'",
+    )
+    .bind(mst)
+    .bind(&db_name)
+    .execute(&control_pool)
+    .await
+    .unwrap();
+
+    let admin_pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect("postgres://dev:123456@127.0.0.1:5432/postgres")
+        .await
+        .unwrap();
+    sqlx::query(&format!(
+        r#"DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)"#
+    ))
+    .execute(&admin_pool)
+    .await
+    .unwrap();
+    sqlx::query(&format!(r#"CREATE DATABASE "{db_name}" ENCODING 'UTF8'"#))
+        .execute(&admin_pool)
+        .await
+        .unwrap();
+
+    let client_url = format!("postgres://dev:123456@127.0.0.1:5432/{db_name}");
+    let client_pool = PgPoolOptions::new()
+        .max_connections(4)
+        .connect(&client_url)
+        .await
+        .unwrap();
+    sqlx::migrate!("./migrations/client")
+        .run(&client_pool)
+        .await
+        .unwrap();
+
+    sqlx::query(
+        "INSERT INTO company_profile (company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency)
+         VALUES ($1, 'SYNTHETIC WAVE 10.16 PI CO', 'TT99_2025', 1, 'VND')",
+    )
+    .bind(mst)
+    .execute(&client_pool)
+    .await
+    .unwrap();
+
+    for (code, name, nb) in accounting::accounting_core::foundation::default_coa_seed() {
+        sqlx::query(
+            "INSERT INTO chart_of_accounts (company_id, account_code, name_vi, normal_balance, is_active)
+             VALUES ($1, $2, $3, $4, TRUE) ON CONFLICT DO NOTHING",
+        )
+        .bind(mst)
+        .bind(code)
+        .bind(name)
+        .bind(nb)
+        .execute(&client_pool)
+        .await
+        .unwrap();
+    }
+
+    sqlx::query(
+        "INSERT INTO accounting_periods (company_id, period_code, start_date, end_date, is_closed)
+         VALUES ($1, '2026-01', '2026-01-01', '2026-01-31', FALSE),
+                ($1, '2026-02', '2026-02-01', '2026-02-28', TRUE)",
+    )
+    .bind(mst)
+    .execute(&client_pool)
+    .await
+    .unwrap();
+
+    let login_res = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/auth/login")
+            .set_json(json!({ "username": "owner", "password": "admin123" }))
+            .to_request(),
+    )
+    .await;
+    let cookie = login_res.response().cookies().next().unwrap().into_owned();
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri(&format!("/api/v1/firm/clients/{mst}/switch"))
+                .cookie(cookie.clone())
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+
+    let sup: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/treasury/suppliers")
+            .cookie(cookie.clone())
+            .set_json(json!({ "code": "SUP-PI", "name": "Supplier PI" }))
+            .to_request(),
+    )
+    .await;
+    let sup_id = sup["id"].as_i64().unwrap();
+
+    let wh: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/warehouses")
+            .cookie(cookie.clone())
+            .set_json(json!({ "code": "WH-PI", "name": "Warehouse PI" }))
+            .to_request(),
+    )
+    .await;
+    let wh_id = wh["id"].as_i64().unwrap();
+
+    let item1: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/items")
+            .cookie(cookie.clone())
+            .set_json(json!({ "sku": "PI-1", "name": "Item 1", "uom": "PCS", "gl_inventory_account": "156" }))
+            .to_request(),
+    )
+    .await;
+    let item1_id = item1["id"].as_i64().unwrap();
+
+    let item2: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/items")
+            .cookie(cookie.clone())
+            .set_json(json!({ "sku": "PI-2", "name": "Item 2", "uom": "PCS", "gl_inventory_account": "156" }))
+            .to_request(),
+    )
+    .await;
+    let item2_id = item2["id"].as_i64().unwrap();
+
+    // 2 lines (1,000,000 + 2,000,000) + freight 300,000 + VAT 10% -> 3,300,000 inv + 330,000 VAT = 3,630,000 AP
+    let res = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/purchase-invoices")
+            .cookie(cookie.clone())
+            .set_json(json!({
+                "supplier_id": sup_id,
+                "warehouse_id": wh_id,
+                "posting_date": "2026-01-10",
+                "lines": [
+                    { "item_id": item1_id, "qty": "10", "unit_cost": "100000" },
+                    { "item_id": item2_id, "qty": "20", "unit_cost": "100000" }
+                ],
+                "freight_cost": "300000",
+                "vat_rate": "10",
+                "description": "Multi-line PI",
+                "idempotency_key": "w1016-pi-1"
+            }))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(res.status(), StatusCode::CREATED);
+
+    // Replay (200) and conflict (409)
+    let replay = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/purchase-invoices")
+            .cookie(cookie.clone())
+            .set_json(json!({
+                "supplier_id": sup_id,
+                "warehouse_id": wh_id,
+                "posting_date": "2026-01-10",
+                "lines": [
+                    { "item_id": item1_id, "qty": "10", "unit_cost": "100000" },
+                    { "item_id": item2_id, "qty": "20", "unit_cost": "100000" }
+                ],
+                "freight_cost": "300000",
+                "vat_rate": "10",
+                "description": "Multi-line PI",
+                "idempotency_key": "w1016-pi-1"
+            }))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(replay.status(), StatusCode::OK);
+
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/purchase-invoices")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "supplier_id": sup_id,
+                    "warehouse_id": wh_id,
+                    "posting_date": "2026-01-10",
+                    "lines": [
+                        { "item_id": item1_id, "qty": "10", "unit_cost": "100000" }
+                    ],
+                    "freight_cost": "0",
+                    "vat_rate": "10",
+                    "description": "Multi-line PI",
+                    "idempotency_key": "w1016-pi-1"
+                }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::CONFLICT
+    );
+
+    // Closed period -> 422
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/purchase-invoices")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "supplier_id": sup_id,
+                    "warehouse_id": wh_id,
+                    "posting_date": "2026-02-05",
+                    "lines": [
+                        { "item_id": item1_id, "qty": "1", "unit_cost": "10000" }
+                    ],
+                    "freight_cost": "0",
+                    "vat_rate": "0",
+                    "description": "Closed period PI",
+                    "idempotency_key": "w1016-pi-closed"
+                }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    // Verify per-item landed inventory_balances (1,100,000 and 2,200,000) and reconciliation
+    let val1: Decimal = sqlx::query_scalar(
+        "SELECT total_value FROM inventory_balances WHERE company_id = $1 AND item_id = $2",
+    )
+    .bind(mst)
+    .bind(item1_id)
+    .fetch_one(&client_pool)
+    .await
+    .unwrap();
+    let val2: Decimal = sqlx::query_scalar(
+        "SELECT total_value FROM inventory_balances WHERE company_id = $1 AND item_id = $2",
+    )
+    .bind(mst)
+    .bind(item2_id)
+    .fetch_one(&client_pool)
+    .await
+    .unwrap();
+    assert_eq!(val1, Decimal::new(1_100_000, 0));
+    assert_eq!(val2, Decimal::new(2_200_000, 0));
+
+    let inv_rec: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/trading/reconciliation")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(inv_rec["is_reconciled"], json!(true));
+    assert_eq!(
+        inv_rec["inventory_gl_balance"]
+            .as_str()
+            .unwrap()
+            .parse::<Decimal>()
+            .unwrap(),
+        Decimal::new(3_300_000, 0)
+    );
+}

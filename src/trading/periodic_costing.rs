@@ -101,7 +101,15 @@ pub fn compute_periodic_item_cost(
 
     let (weighted_avg_cost, revalued_issue_value, ending_value) = if available_qty == Decimal::ZERO
     {
-        (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO)
+        if ending_qty > Decimal::ZERO {
+            // Prior-period sales return (RETURN_IN) with zero current-period receipts/opening:
+            // preserve restocked inventory value at original issue cost so delta_cogs = 0.
+            let restock_val = -input.provisional_issue_value;
+            let avg = (restock_val / ending_qty).round_dp(4);
+            (avg, input.provisional_issue_value, restock_val)
+        } else {
+            (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO)
+        }
     } else {
         let avg = (available_value / available_qty).round_dp(4);
         if ending_qty == Decimal::ZERO {
@@ -599,14 +607,14 @@ pub(crate) async fn load_periodic_cost_inputs(
                 i.gl_inventory_account,
                 COALESCE(SUM(CASE WHEN vm.movement_date < $2 THEN
                     CASE
-                        WHEN vm.movement_type IN ('RECEIPT', 'TRANSFER_IN') THEN vm.qty
+                        WHEN vm.movement_type IN ('RECEIPT', 'TRANSFER_IN', 'RETURN_IN') THEN vm.qty
                         WHEN vm.movement_type IN ('ISSUE', 'RETURN_OUT', 'TRANSFER_OUT') THEN -vm.qty
                         ELSE 0
                     END
                 ELSE 0 END), 0) AS opening_qty,
                 COALESCE(SUM(CASE WHEN vm.movement_date < $2 THEN
                     CASE
-                        WHEN vm.movement_type = 'RECEIPT' THEN vm.total_cost
+                        WHEN vm.movement_type IN ('RECEIPT', 'RETURN_IN') THEN vm.total_cost
                         WHEN vm.movement_type IN ('ISSUE', 'RETURN_OUT') THEN -vm.total_cost
                         ELSE 0
                     END
@@ -615,8 +623,20 @@ pub(crate) async fn load_periodic_cost_inputs(
                 COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'RECEIPT' THEN vm.total_cost ELSE 0 END), 0) AS receipt_value,
                 COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'RETURN_OUT' THEN vm.qty ELSE 0 END), 0) AS return_qty,
                 COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'RETURN_OUT' THEN vm.total_cost ELSE 0 END), 0) AS return_value,
-                COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'ISSUE' THEN vm.qty ELSE 0 END), 0) AS issue_qty,
-                COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'ISSUE' THEN vm.total_cost ELSE 0 END), 0) AS provisional_issue_value,
+                COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 THEN
+                    CASE
+                        WHEN vm.movement_type = 'ISSUE' THEN vm.qty
+                        WHEN vm.movement_type = 'RETURN_IN' THEN -vm.qty
+                        ELSE 0
+                    END
+                ELSE 0 END), 0) AS issue_qty,
+                COALESCE(SUM(CASE WHEN vm.movement_date BETWEEN $2 AND $3 THEN
+                    CASE
+                        WHEN vm.movement_type = 'ISSUE' THEN vm.total_cost
+                        WHEN vm.movement_type = 'RETURN_IN' THEN -vm.total_cost
+                        ELSE 0
+                    END
+                ELSE 0 END), 0) AS provisional_issue_value,
                 COALESCE(MAX(rv.period_var), 0) AS return_variance_632,
                 COALESCE(MAX(cpa.adj_delta), 0) AS prior_adjustment_delta
          FROM items i
@@ -810,5 +830,29 @@ mod tests {
         assert_eq!(alloc[0].1, Decimal::new(333_333, 4));
         assert_eq!(alloc[1].1, Decimal::new(333_333, 4));
         assert_eq!(alloc[2].1, Decimal::new(333_334, 4));
+    }
+
+    #[test]
+    fn periodic_cost_return_in_with_zero_available_preserves_restock_value() {
+        let input = PeriodicCostInput {
+            item_id: 1,
+            sku: "SKU-RETIN".to_string(),
+            gl_inventory_account: "156".to_string(),
+            opening_qty: Decimal::ZERO,
+            opening_value: Decimal::ZERO,
+            receipt_qty: Decimal::ZERO,
+            receipt_value: Decimal::ZERO,
+            return_qty: Decimal::ZERO,
+            return_value: Decimal::ZERO,
+            issue_qty: Decimal::new(-4, 0),
+            provisional_issue_value: Decimal::new(-40_000, 0),
+            return_variance_632: Decimal::ZERO,
+            prior_adjustment_delta: Decimal::ZERO,
+        };
+        let res = compute_periodic_item_cost(&input).unwrap();
+        assert_eq!(res.ending_qty, Decimal::new(4, 0));
+        assert_eq!(res.ending_value, Decimal::new(40_000, 0));
+        assert_eq!(res.weighted_avg_cost, Decimal::new(10_000, 0));
+        assert_eq!(res.delta_cogs, Decimal::ZERO);
     }
 }

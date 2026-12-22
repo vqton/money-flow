@@ -1,5 +1,8 @@
 //! Treasury & Subledgers: Customers, Suppliers, Bank Accounts, and AR/AP reconciliation.
 
+pub mod allocation;
+pub use allocation::*;
+
 use crate::{
     accounting_core::{VoucherLineInput, context::ActiveClient, vouchers::post_voucher_in_tx},
     config::AppConfig,
@@ -489,6 +492,9 @@ pub struct CustomerReceiptRequest {
     pub description: String,
     /// Client-supplied idempotency key.
     pub idempotency_key: String,
+    /// Optional invoice-level AR allocations (UC-11).
+    #[serde(default)]
+    pub allocations: Option<Vec<AllocationInput>>,
 }
 
 /// Request payload to record a supplier cash/bank payment (reduces AP `331`).
@@ -506,6 +512,9 @@ pub struct SupplierPaymentRequest {
     pub description: String,
     /// Client-supplied idempotency key.
     pub idempotency_key: String,
+    /// Optional invoice-level AP allocations (UC-11).
+    #[serde(default)]
+    pub allocations: Option<Vec<AllocationInput>>,
 }
 
 fn validate_cash_or_bank_account(raw: Option<&str>) -> Result<String, ApiError> {
@@ -606,6 +615,19 @@ pub async fn record_customer_receipt(
     .execute(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    if let Some(allocs) = body.allocations.as_deref() {
+        apply_allocations_in_tx(
+            &mut tx,
+            &client.company_id,
+            "CUSTOMER",
+            body.customer_id,
+            voucher.id,
+            body.amount,
+            allocs,
+        )
+        .await?;
+    }
 
     sqlx::query(
         "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id, details)
@@ -715,6 +737,19 @@ pub async fn record_supplier_payment(
     .execute(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    if let Some(allocs) = body.allocations.as_deref() {
+        apply_allocations_in_tx(
+            &mut tx,
+            &client.company_id,
+            "SUPPLIER",
+            body.supplier_id,
+            voucher.id,
+            body.amount,
+            allocs,
+        )
+        .await?;
+    }
 
     sqlx::query(
         "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id, details)
