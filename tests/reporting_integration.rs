@@ -220,15 +220,207 @@ async fn reporting_endpoints_reconcile_ar_ap_vat_and_statements() {
     assert_eq!(is_dto["revenue"], json!("10000000.0000"));
     assert_eq!(is_dto["net_profit"], json!("10000000.0000"));
 
-    // 7. Verify Balance Sheet (unclosed P&L means BS is not balanced until closing transfer)
+    // 7. Verify Balance Sheet (includes unclosed P&L in 421 so BS is balanced)
     let bs: Value = test::call_and_read_body_json(
         &app,
         test::TestRequest::get()
             .uri("/api/v1/reports/balance-sheet?as_of=2026-12-31")
-            .cookie(cookie)
+            .cookie(cookie.clone())
             .to_request(),
     )
     .await;
     assert_eq!(bs["total_assets"], json!("11000000.0000"));
     assert_eq!(bs["total_liabilities"], json!("1000000.0000"));
+    assert_eq!(bs["is_balanced"], json!(true));
+    assert!(bs["lines"].as_array().unwrap().len() >= 20);
+    assert!(is_dto["prior_period"].is_object());
+
+    // 8. Chặn 1: 401 checks + Opening Balances + General Ledger + B 01-DN non-netting + B 03-DN + B 09-DN
+    for ep in [
+        "/api/v1/accounting/opening-balances",
+        "/api/v1/accounting/general-ledger?from_date=2026-12-01&to_date=2026-12-31",
+        "/api/v1/reports/cash-flow?from_date=2026-12-01&to_date=2026-12-31",
+        "/api/v1/reports/financial-notes?as_of=2026-12-31&period_code=2026-12",
+    ] {
+        assert_eq!(
+            test::call_service(&app, test::TestRequest::get().uri(ep).to_request())
+                .await
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+
+    // Seed COA and open 2026-12 period before posting opening balances & receipts via HTTP
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/accounting/accounts/seed")
+                .cookie(cookie.clone())
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+    sqlx::query(
+        "INSERT INTO accounting_periods (company_id, period_code, start_date, end_date, is_closed)
+         VALUES ($1, '2026-12', '2026-12-01', '2026-12-31', FALSE) ON CONFLICT DO NOTHING",
+    )
+    .bind(mst)
+    .execute(&client_pool)
+    .await
+    .unwrap();
+
+    // Unbalanced opening balances -> 422
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/accounting/opening-balances")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "posting_date": "2026-12-01",
+                    "rows": [
+                        { "code": "1111", "debit": "500000", "credit": "0" },
+                        { "code": "4111", "debit": "0", "credit": "400000" }
+                    ]
+                }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    // Balanced opening balances -> 201 -> 200 idempotent replay
+    let ob_payload = json!({
+        "posting_date": "2026-12-01",
+        "idempotency_key": "ob-2026-12",
+        "rows": [
+            { "code": "1111", "debit": "5000000", "credit": "0" },
+            { "code": "4111", "debit": "0", "credit": "5000000" }
+        ]
+    });
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/accounting/opening-balances")
+                .cookie(cookie.clone())
+                .set_json(ob_payload.clone())
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/accounting/opening-balances")
+                .cookie(cookie.clone())
+                .set_json(ob_payload)
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+    let ob_get: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/accounting/opening-balances")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(ob_get["rows"].as_array().unwrap().len(), 2);
+
+    // Customer 2 advance (Cr 131 = 2,000,000) -> B 01-DN must NOT net against Customer 1 (Dr 131 = 11,000,000)
+    let cust2: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/treasury/customers")
+            .cookie(cookie.clone())
+            .set_json(json!({ "code": "KH002", "name": "Khach ung truoc" }))
+            .to_request(),
+    )
+    .await;
+    let cust2_id = cust2["id"].as_i64().unwrap();
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/treasury/ar/receipts")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "customer_id": cust2_id,
+                    "posting_date": "2026-12-15",
+                    "amount": "2000000",
+                    "cash_account_code": "1111",
+                    "description": "Khach hang ung truoc",
+                    "idempotency_key": "adv-kh002"
+                }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::CREATED
+    );
+
+    let bs2: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/reports/balance-sheet?as_of=2026-12-31")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(bs2["is_balanced"], json!(true));
+    let bs_lines = bs2["lines"].as_array().unwrap();
+    let find_line = |c: &str| bs_lines.iter().find(|l| l["code"] == c).unwrap();
+    assert_eq!(find_line("131")["closing_amount"], json!("11000000.0000"));
+    assert_eq!(find_line("312")["closing_amount"], json!("2000000.0000"));
+    assert_eq!(find_line("110")["opening_amount"], json!("5000000.0000"));
+    assert_eq!(find_line("110")["closing_amount"], json!("7000000.0000"));
+
+    // General Ledger for 1111
+    let gl: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/accounting/general-ledger?account_code=1111&from_date=2026-12-01&to_date=2026-12-31")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(gl["closing_debit"], json!("7000000.0000"));
+    assert_eq!(gl["entries"].as_array().unwrap().len(), 2);
+
+    // Cash Flow B 03-DN reconciles with B 01-DN line 110
+    let cf: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/reports/cash-flow?from_date=2026-12-01&to_date=2026-12-31")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(cf["is_reconciled"], json!(true));
+    assert_eq!(cf["closing_cash"], json!("7000000.0000"));
+    assert_eq!(cf["operating_cash_flow"], json!("2000000.0000"));
+    assert_eq!(cf["financing_cash_flow"], json!("5000000.0000"));
+
+    // Financial Notes B 09-DN
+    let notes: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/reports/financial-notes?as_of=2026-12-31&period_code=2026-12")
+            .cookie(cookie)
+            .to_request(),
+    )
+    .await;
+    assert_eq!(notes["pnl_breakdown"]["revenue"], json!("10000000.0000"));
+    assert_eq!(notes["cash_breakdown"][0]["account_code"], json!("1111"));
 }

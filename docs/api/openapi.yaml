@@ -1042,6 +1042,78 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BalanceSheet'
+  /reports/cash-flow:
+    get:
+      summary: Get Cash Flow Statement (B 03-DN, Direct Method)
+      parameters:
+        - name: from_date
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: to_date
+          in: query
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Cash flow statement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CashFlowStatement'
+  /reports/financial-notes:
+    get:
+      summary: Get Financial Statement Notes (B 09-DN)
+      parameters:
+        - name: as_of
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: period_code
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Financial notes
+          content:
+            application/json:
+              schema:
+                type: object
+  /accounting/opening-balances:
+    get:
+      summary: Get posted opening balances
+      responses:
+        '200':
+          description: Opening balances
+    post:
+      summary: Post balanced opening balances
+      responses:
+        '201':
+          description: Opening balances posted
+        '200':
+          description: Idempotent replay
+        '422':
+          description: Unbalanced or closed period
+  /accounting/general-ledger:
+    get:
+      summary: Get General Ledger / General Journal entries with opening and closing balances
+      parameters:
+        - name: account_code
+          in: query
+          required: false
+          schema: { type: string }
+        - name: from_date
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: to_date
+          in: query
+          required: false
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: General ledger entries and totals
 components:
   schemas:
     LoginRequest:
@@ -1257,15 +1329,22 @@ components:
         other_expenses: { type: string }
         cit_expense: { type: string }
         net_profit: { type: string }
+        prior_period:
+          nullable: true
+          $ref: '#/components/schemas/IncomeStatement'
     BalanceSheet:
       type: object
-      required: [as_of, total_assets, total_liabilities, total_equity, is_balanced]
+      required: [as_of, fiscal_year_start, total_assets, total_liabilities, total_equity, is_balanced, lines]
       properties:
         as_of: { type: string, format: date }
+        fiscal_year_start: { type: string, format: date }
         total_assets: { type: string }
         total_liabilities: { type: string }
         total_equity: { type: string }
         is_balanced: { type: boolean }
+        lines:
+          type: array
+          items: { $ref: '#/components/schemas/BalanceSheetLine' }
     RegisterClientRequest:
       type: object
       required: [company_id, legal_name]
@@ -1686,3 +1765,34 @@ components:
           items:
             $ref: '#/components/schemas/HealthCheckItem'
         generated_at: { type: string, format: date-time }
+    BalanceSheetLine:
+      type: object
+      required: [code, name_vi, opening_amount, closing_amount]
+      properties:
+        code: { type: string }
+        name_vi: { type: string }
+        opening_amount: { type: string }
+        closing_amount: { type: string }
+    CashFlowLine:
+      type: object
+      required: [code, name_vi, amount]
+      properties:
+        code: { type: string }
+        name_vi: { type: string }
+        amount: { type: string }
+    CashFlowStatement:
+      type: object
+      required: [from_date, to_date, operating_cash_flow, investing_cash_flow, financing_cash_flow, net_cash_flow, opening_cash, closing_cash, is_reconciled, lines]
+      properties:
+        from_date: { type: string, format: date }
+        to_date: { type: string, format: date }
+        operating_cash_flow: { type: string }
+        investing_cash_flow: { type: string }
+        financing_cash_flow: { type: string }
+        net_cash_flow: { type: string }
+        opening_cash: { type: string }
+        closing_cash: { type: string }
+        is_reconciled: { type: boolean }
+        lines:
+          type: array
+          items: { $ref: '#/components/schemas/CashFlowLine' }

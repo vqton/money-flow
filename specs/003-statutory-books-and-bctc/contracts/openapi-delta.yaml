@@ -1,0 +1,15 @@
+# OpenAPI Delta (Chặn 1 -> docs/api/openapi.yaml)
+paths:
+  /accounting/opening-balances:
+    get: { summary: Get posted opening balances }
+    post: { summary: Post balanced opening balances }
+  /accounting/general-ledger:
+    get: { summary: Get General Ledger / General Journal entries with opening and closing balances }
+  /reports/cash-flow:
+    get: { summary: Get B 03-DN Cash Flow Statement (Direct Method) }
+  /reports/financial-notes:
+    get: { summary: Get B 09-DN Financial Statement Notes }
+  /reports/balance-sheet:
+    get: { summary: Updated with TT99/2025 line items, non-netting 131/331, and opening_amount }
+  /reports/income-statement:
+    get: { summary: Updated with prior_period comparison }

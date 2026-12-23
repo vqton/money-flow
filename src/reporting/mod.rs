@@ -1,4 +1,8 @@
-//! Tax & Statutory Financial Statements (`B 01-DN`, `B 02-DN`, VAT summary).
+//! Tax & Statutory Financial Statements (`B 01-DN`, `B 02-DN`, `B 03-DN`, `B 09-DN`, VAT summary).
+
+pub mod b01_dn;
+pub mod cash_flow;
+pub mod financial_notes;
 
 use crate::{
     accounting_core::context::ActiveClient, config::AppConfig, error::ApiError,
@@ -15,6 +19,9 @@ use sqlx::PgPool;
 pub struct PeriodQuery {
     /// Accounting period code (e.g. `2026-01`).
     pub period_code: String,
+    /// Optional comparison period code (defaults to prior calendar month).
+    #[serde(default)]
+    pub compare_to: Option<String>,
 }
 
 /// Query parameter for point-in-time Balance Sheet (`B 01-DN`).
@@ -77,6 +84,8 @@ pub struct IncomeStatementDto {
     pub cit_expense: Decimal,
     /// Net profit after tax (`operating_profit + other_income - other_expenses - cit_expense`, Line 60).
     pub net_profit: Decimal,
+    /// Prior/comparison period figures (`B 02-DN` comparative column).
+    pub prior_period: Option<Box<IncomeStatementDto>>,
 }
 
 /// Computes `gross_profit` and `net_profit` from revenue, COGS, and operating expenses.
@@ -90,21 +99,6 @@ pub fn compute_income_statement(
     (gross_profit, net_profit)
 }
 
-/// Statement of Financial Position (`B 01-DN`) DTO.
-#[derive(Debug, Serialize)]
-pub struct BalanceSheetDto {
-    /// Cut-off date.
-    pub as_of: NaiveDate,
-    /// Total Assets (`1*`, `2*`).
-    pub total_assets: Decimal,
-    /// Total Liabilities (`3*`).
-    pub total_liabilities: Decimal,
-    /// Total Equity (`4*`).
-    pub total_equity: Decimal,
-    /// Whether `total_assets == total_liabilities + total_equity`.
-    pub is_balanced: bool,
-}
-
 /// Checks `total_assets == total_liabilities + total_equity`.
 pub fn check_balance_sheet_equilibrium(
     total_assets: Decimal,
@@ -114,62 +108,29 @@ pub fn check_balance_sheet_equilibrium(
     total_assets == total_liabilities + total_equity
 }
 
-/// Returns VAT summary (output `3331*` vs input `1331*`) for a period.
-#[get("/api/v1/tax/vat-summary")]
-pub async fn vat_summary(
-    control_pool: web::Data<PgPool>,
-    cfg: web::Data<AppConfig>,
-    user: AuthenticatedUser,
-    query: web::Query<PeriodQuery>,
-) -> Result<HttpResponse, ApiError> {
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-
-    let output_vat = sqlx::query_scalar::<_, Decimal>(
-        "SELECT COALESCE(SUM(l.credit - l.debit), 0)
-         FROM voucher_lines l
-         JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2 AND l.account_code LIKE '3331%'",
-    )
-    .bind(&client.company_id)
-    .bind(&query.period_code)
-    .fetch_one(&client.pool)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    let input_vat = sqlx::query_scalar::<_, Decimal>(
-        "SELECT COALESCE(SUM(l.debit - l.credit), 0)
-         FROM voucher_lines l
-         JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2 AND l.account_code LIKE '1331%'",
-    )
-    .bind(&client.company_id)
-    .bind(&query.period_code)
-    .fetch_one(&client.pool)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    Ok(HttpResponse::Ok().json(VatSummaryDto {
-        period_code: query.period_code.clone(),
-        output_vat,
-        input_vat,
-        net_vat_payable: compute_vat_net(output_vat, input_vat),
-    }))
+fn previous_month_code(period_code: &str) -> Option<String> {
+    let (y_str, m_str) = period_code.split_once('-')?;
+    let y: i32 = y_str.parse().ok()?;
+    let m: u32 = m_str.parse().ok()?;
+    if !(1..=12).contains(&m) {
+        return None;
+    }
+    if m == 1 {
+        Some(format!("{:04}-12", y - 1))
+    } else {
+        Some(format!("{:04}-{:02}", y, m - 1))
+    }
 }
 
-/// Returns Income Statement (`B 02-DN`) for a period using approved Circular 99/2025/TT-BTC (D-02) mapping.
-#[get("/api/v1/reports/income-statement")]
-pub async fn income_statement(
-    control_pool: web::Data<PgPool>,
-    cfg: web::Data<AppConfig>,
-    user: AuthenticatedUser,
-    query: web::Query<PeriodQuery>,
-) -> Result<HttpResponse, ApiError> {
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-
+pub(crate) async fn compute_income_statement_for_period(
+    pool: &PgPool,
+    company_id: &str,
+    period_code: &str,
+) -> Result<IncomeStatementDto, ApiError> {
     let sum_prefix = |prefix: &'static str, credit_normal: bool| {
-        let pool = client.pool.clone();
-        let company_id = client.company_id.clone();
-        let period_code = query.period_code.clone();
+        let pool = pool.clone();
+        let company_id = company_id.to_string();
+        let period_code = period_code.to_string();
         async move {
             let sql = if credit_normal {
                 "SELECT COALESCE(SUM(l.credit - l.debit), 0)
@@ -231,8 +192,8 @@ pub async fn income_statement(
         gross_profit + financial_income - (financial_expenses + selling_expenses + admin_expenses);
     let net_profit = operating_profit + other_income - other_expenses - cit_expense;
 
-    Ok(HttpResponse::Ok().json(IncomeStatementDto {
-        period_code: query.period_code.clone(),
+    Ok(IncomeStatementDto {
+        period_code: period_code.to_string(),
         gross_revenue,
         revenue_deductions,
         revenue,
@@ -248,68 +209,77 @@ pub async fn income_statement(
         other_expenses,
         cit_expense,
         net_profit,
-    }))
+        prior_period: None,
+    })
 }
 
-/// Returns Statement of Financial Position (`B 01-DN`) as of a cut-off date.
-#[get("/api/v1/reports/balance-sheet")]
-pub async fn balance_sheet(
+/// Returns VAT summary (output `3331*` vs input `1331*`) for a period.
+#[get("/api/v1/tax/vat-summary")]
+pub async fn vat_summary(
     control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
-    query: web::Query<AsOfQuery>,
+    query: web::Query<PeriodQuery>,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
 
-    let total_assets = sqlx::query_scalar::<_, Decimal>(
+    let output_vat = sqlx::query_scalar::<_, Decimal>(
+        "SELECT COALESCE(SUM(l.credit - l.debit), 0)
+         FROM voucher_lines l
+         JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
+         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2 AND l.account_code LIKE '3331%'",
+    )
+    .bind(&client.company_id)
+    .bind(&query.period_code)
+    .fetch_one(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let input_vat = sqlx::query_scalar::<_, Decimal>(
         "SELECT COALESCE(SUM(l.debit - l.credit), 0)
          FROM voucher_lines l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.posting_date <= $2
-           AND (l.account_code LIKE '1%' OR l.account_code LIKE '2%')",
+         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.period_code = $2 AND l.account_code LIKE '1331%'",
     )
     .bind(&client.company_id)
-    .bind(query.as_of)
+    .bind(&query.period_code)
     .fetch_one(&client.pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    let total_liabilities = sqlx::query_scalar::<_, Decimal>(
-        "SELECT COALESCE(SUM(l.credit - l.debit), 0)
-         FROM voucher_lines l
-         JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.posting_date <= $2
-           AND l.account_code LIKE '3%'",
-    )
-    .bind(&client.company_id)
-    .bind(query.as_of)
-    .fetch_one(&client.pool)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    let total_equity = sqlx::query_scalar::<_, Decimal>(
-        "SELECT COALESCE(SUM(l.credit - l.debit), 0)
-         FROM voucher_lines l
-         JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
-         WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED') AND v.posting_date <= $2
-           AND (l.account_code LIKE '4%' OR l.account_code ~ '^[56789]')",
-    )
-    .bind(&client.company_id)
-    .bind(query.as_of)
-    .fetch_one(&client.pool)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    let is_balanced =
-        check_balance_sheet_equilibrium(total_assets, total_liabilities, total_equity);
-
-    Ok(HttpResponse::Ok().json(BalanceSheetDto {
-        as_of: query.as_of,
-        total_assets,
-        total_liabilities,
-        total_equity,
-        is_balanced,
+    Ok(HttpResponse::Ok().json(VatSummaryDto {
+        period_code: query.period_code.clone(),
+        output_vat,
+        input_vat,
+        net_vat_payable: compute_vat_net(output_vat, input_vat),
     }))
+}
+
+/// Returns Income Statement (`B 02-DN`) for a period using approved Circular 99/2025/TT-BTC (D-02) mapping.
+#[get("/api/v1/reports/income-statement")]
+pub async fn income_statement(
+    control_pool: web::Data<PgPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+    query: web::Query<PeriodQuery>,
+) -> Result<HttpResponse, ApiError> {
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let mut current =
+        compute_income_statement_for_period(&client.pool, &client.company_id, &query.period_code)
+            .await?;
+    let prior_code = query
+        .compare_to
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+        .or_else(|| previous_month_code(&query.period_code));
+    if let Some(pcode) = prior_code {
+        current.prior_period = Some(Box::new(
+            compute_income_statement_for_period(&client.pool, &client.company_id, &pcode).await?,
+        ));
+    }
+    Ok(HttpResponse::Ok().json(current))
 }
 
 /// Live client dashboard KPIs (`111/112`, `131`, `331`, `156`).
