@@ -42,6 +42,7 @@ export type RouteKey =
   | 'ACC-PUR-003'
   | 'ACC-SAL-001'
   | 'ACC-SAL-002'
+  | 'ACC-SAL-003'
   | 'ACC-INV-001'
   | 'ACC-INV-002'
   | 'ACC-INV-004'

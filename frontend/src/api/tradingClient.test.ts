@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cashApi, setExpectedClientContext, tradingApi, treasuryApi } from './client';
+import {
+  cashApi,
+  inventoryApi,
+  mdmApi,
+  reportingApi,
+  setExpectedClientContext,
+  setupApi,
+  tradingApi,
+  treasuryApi,
+} from './client';
 
 describe('Wave 10.9 typed tradingApi & treasuryApi', () => {
   afterEach(() => {
@@ -144,6 +153,73 @@ describe('Wave 10.9 typed tradingApi & treasuryApi', () => {
     });
     expect(fetchMock).toHaveBeenLastCalledWith(
       '/api/v1/trading/transfers',
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    await tradingApi.postPurchaseInvoice({
+      supplier_id: 1,
+      warehouse_id: 1,
+      posting_date: '2026-12-13',
+      lines: [{ item_id: 1, qty: '10', unit_cost: '50000' }],
+      freight_cost: '10000',
+      vat_rate: '10',
+      description: 'Hoa don nhieu dong',
+      idempotency_key: 'pinv-1',
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/trading/purchase-invoices',
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    await tradingApi.postSalesReturn({
+      customer_id: 2,
+      warehouse_id: 1,
+      item_id: 1,
+      original_movement_id: 7,
+      posting_date: '2026-12-14',
+      qty: '2',
+      unit_price: '25000',
+      vat_rate: '10',
+      description: 'Hang ban bi tra lai',
+      idempotency_key: 'sret-1',
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/trading/sales-returns',
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    await inventoryApi.listMovements();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/trading/movements',
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-Client-Context': '0300000099' }),
+      }),
+    );
+
+    await treasuryApi.listOpenInvoices('CUSTOMER', 2);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/treasury/ar-ap/open-invoices?partner_type=CUSTOMER&partner_id=2',
+      expect.any(Object),
+    );
+
+    await treasuryApi.arApAging('CUSTOMER', '2026-12-31');
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/treasury/ar-ap/aging?partner_type=CUSTOMER&as_of=2026-12-31',
+      expect.any(Object),
+    );
+
+    await mdmApi.listBankAccounts();
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/treasury/bank-accounts', expect.any(Object));
+
+    await reportingApi.dashboardKpis('2026-12-31');
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/reports/dashboard-kpis?as_of=2026-12-31',
+      expect.any(Object),
+    );
+
+    await setupApi.closeFiscalYear('2026');
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/accounting/fiscal-years/2026/close',
       expect.objectContaining({ method: 'POST' }),
     );
   });

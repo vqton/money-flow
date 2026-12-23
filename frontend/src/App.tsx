@@ -1,4 +1,5 @@
 import { Spin } from 'antd';
+import { BrowserRouter } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { authApi } from './api/client';
 import { LoginPage } from './pages/LoginPage';
@@ -25,12 +26,14 @@ export function App() {
   }
 
   return (
-    <WorkspacePage
-      me={me}
-      onLogout={() => {
-        queryClient.clear();
-        void refetch();
-      }}
-    />
+    <BrowserRouter>
+      <WorkspacePage
+        me={me}
+        onLogout={() => {
+          queryClient.clear();
+          void refetch();
+        }}
+      />
+    </BrowserRouter>
   );
 }

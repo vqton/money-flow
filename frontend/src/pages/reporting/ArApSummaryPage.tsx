@@ -1,12 +1,27 @@
-import { Alert, Button, Card, Space, Table, Tabs, Typography } from 'antd';
+import { useState } from 'react';
+import { Alert, Button, Card, Input, Space, Table, Tabs, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
-import { reportingApi, type PartnerBalanceDto } from '../../api/client';
+import {
+  reportingApi,
+  treasuryApi,
+  type PartnerAgingRowDto,
+  type PartnerBalanceDto,
+} from '../../api/client';
 import { formatVnd, getErrorMessage } from './format';
 
 export function ArApSummaryPage() {
+  const [asOf, setAsOf] = useState(() => new Date().toISOString().slice(0, 10));
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['reporting', 'ar-ap', 'summary'],
     queryFn: reportingApi.arApSummary,
+  });
+  const arAgingQuery = useQuery({
+    queryKey: ['treasury', 'ar-ap', 'aging', 'CUSTOMER', asOf],
+    queryFn: () => treasuryApi.arApAging('CUSTOMER', asOf),
+  });
+  const apAgingQuery = useQuery({
+    queryKey: ['treasury', 'ar-ap', 'aging', 'SUPPLIER', asOf],
+    queryFn: () => treasuryApi.arApAging('SUPPLIER', asOf),
   });
 
   const columns = (codeTitle: string, nameTitle: string) => [
@@ -81,6 +96,64 @@ export function ArApSummaryPage() {
                 locale={{ emptyText: 'Chưa có công nợ phải trả.' }}
                 columns={columns('Mã NCC', 'Tên nhà cung cấp')}
               />
+            ),
+          },
+          {
+            key: 'aging',
+            label: 'Tuổi nợ (Aging)',
+            children: (
+              <Space direction="vertical" style={{ width: '100%' }}>
+                <Space>
+                  <Typography.Text>Tính đến ngày:</Typography.Text>
+                  <Input
+                    type="date"
+                    value={asOf}
+                    onChange={(e) => setAsOf(e.target.value)}
+                    style={{ width: 160 }}
+                  />
+                </Space>
+                {(arAgingQuery.isError || apAgingQuery.isError) && (
+                  <Alert
+                    type="error"
+                    showIcon
+                    message={`Không tải được báo cáo tuổi nợ: ${getErrorMessage(arAgingQuery.error ?? apAgingQuery.error)}`}
+                  />
+                )}
+                <Typography.Title level={5}>Tuổi nợ Phải thu (131)</Typography.Title>
+                <Table<PartnerAgingRowDto>
+                  rowKey="partner_id"
+                  loading={arAgingQuery.isLoading}
+                  pagination={false}
+                  dataSource={arAgingQuery.data?.partners ?? []}
+                  locale={{ emptyText: 'Chưa có dữ liệu tuổi nợ phải thu.' }}
+                  columns={[
+                    { title: 'ID KH', dataIndex: 'partner_id', width: 90 },
+                    { title: '0–30 ngày', dataIndex: 'bucket_0_30', align: 'right', render: (v: string) => formatVnd(v) },
+                    { title: '31–60 ngày', dataIndex: 'bucket_31_60', align: 'right', render: (v: string) => formatVnd(v) },
+                    { title: '61–90 ngày', dataIndex: 'bucket_61_90', align: 'right', render: (v: string) => formatVnd(v) },
+                    { title: '> 90 ngày', dataIndex: 'bucket_over_90', align: 'right', render: (v: string) => formatVnd(v) },
+                    { title: 'Chưa đối trừ', dataIndex: 'unapplied_credits', align: 'right', render: (v: string) => formatVnd(v) },
+                    { title: 'Tổng nợ (đ)', dataIndex: 'net_balance', align: 'right', render: (v: string) => formatVnd(v) },
+                  ]}
+                />
+                <Typography.Title level={5}>Tuổi nợ Phải trả (331)</Typography.Title>
+                <Table<PartnerAgingRowDto>
+                  rowKey="partner_id"
+                  loading={apAgingQuery.isLoading}
+                  pagination={false}
+                  dataSource={apAgingQuery.data?.partners ?? []}
+                  locale={{ emptyText: 'Chưa có dữ liệu tuổi nợ phải trả.' }}
+                  columns={[
+                    { title: 'ID NCC', dataIndex: 'partner_id', width: 90 },
+                    { title: '0–30 ngày', dataIndex: 'bucket_0_30', align: 'right', render: (v: string) => formatVnd(v) },
+                    { title: '31–60 ngày', dataIndex: 'bucket_31_60', align: 'right', render: (v: string) => formatVnd(v) },
+                    { title: '61–90 ngày', dataIndex: 'bucket_61_90', align: 'right', render: (v: string) => formatVnd(v) },
+                    { title: '> 90 ngày', dataIndex: 'bucket_over_90', align: 'right', render: (v: string) => formatVnd(v) },
+                    { title: 'Chưa đối trừ', dataIndex: 'unapplied_credits', align: 'right', render: (v: string) => formatVnd(v) },
+                    { title: 'Tổng nợ (đ)', dataIndex: 'net_balance', align: 'right', render: (v: string) => formatVnd(v) },
+                  ]}
+                />
+              </Space>
             ),
           },
         ]}

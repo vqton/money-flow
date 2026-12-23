@@ -1,8 +1,16 @@
 import { useState } from 'react';
-import { Alert, Button, Card, Form, Input, InputNumber, Radio, Select, Space, Typography, message } from 'antd';
+import { Alert, Button, Card, Form, Input, InputNumber, Radio, Select, Space, Table, Typography, message } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { mdmApi, treasuryApi, type PeriodDto, type TreasurySettlementResult } from '../../api/client';
-import { parseDecimalScaled, resolvePostingPeriodStatus } from '../gl/VoucherFormPage';
+import {
+  mdmApi,
+  treasuryApi,
+  type AllocationInputDto,
+  type OpenInvoiceDto,
+  type PeriodDto,
+  type TreasurySettlementResult,
+} from '../../api/client';
+import { formatScaledDecimal, parseDecimalScaled, resolvePostingPeriodStatus } from '../gl/VoucherFormPage';
+import { formatVnd } from '../reporting/format';
 
 export interface CashBankFormPageProps {
   periods?: PeriodDto[];
@@ -16,6 +24,8 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
   const [postingDate, setPostingDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [amount, setAmount] = useState('0');
   const [selectedPartnerId, setSelectedPartnerId] = useState<number | undefined>(undefined);
+  const [selectedBankAccountId, setSelectedBankAccountId] = useState<number | undefined>(undefined);
+  const [allocMap, setAllocMap] = useState<Record<number, string>>({});
   const [idempotencyKey, setIdempotencyKey] = useState(
     () => `tr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   );
@@ -23,11 +33,28 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
 
   const customersQuery = useQuery({ queryKey: ['mdm', 'customers'], queryFn: mdmApi.listCustomers });
   const suppliersQuery = useQuery({ queryKey: ['mdm', 'suppliers'], queryFn: mdmApi.listSuppliers });
+  const bankAccountsQuery = useQuery({ queryKey: ['mdm', 'bank-accounts'], queryFn: mdmApi.listBankAccounts });
   const summaryQuery = useQuery({ queryKey: ['treasury', 'ar-ap-summary'], queryFn: treasuryApi.arApSummary });
+  const openInvoicesQuery = useQuery({
+    queryKey: ['treasury', 'open-invoices', mode, selectedPartnerId],
+    queryFn: () =>
+      treasuryApi.listOpenInvoices(
+        mode === 'AR_RECEIPT' ? 'CUSTOMER' : 'SUPPLIER',
+        selectedPartnerId,
+      ),
+    enabled: selectedPartnerId !== undefined,
+  });
   const customers = customersQuery.data ?? [];
   const suppliers = suppliersQuery.data ?? [];
+  const bankAccounts = bankAccountsQuery.data ?? [];
+  const openInvoices = openInvoicesQuery.data ?? [];
   const summary = summaryQuery.data;
-  const masterDataError = customersQuery.error ?? suppliersQuery.error ?? summaryQuery.error;
+  const masterDataError =
+    customersQuery.error ??
+    suppliersQuery.error ??
+    bankAccountsQuery.error ??
+    summaryQuery.error ??
+    openInvoicesQuery.error;
 
   const periodStatus = resolvePostingPeriodStatus(postingDate, periods);
   const partnerBalance =
@@ -40,29 +67,64 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
       if (!selectedPartnerId) {
         return Promise.reject(new Error('Vui lòng chọn đối tượng'));
       }
+      const totalScaled = parseDecimalScaled(amount);
+      if (totalScaled === null || totalScaled <= 0n) {
+        return Promise.reject(new Error('Số tiền phải hợp lệ (> 0)'));
+      }
+      const allocations: AllocationInputDto[] = [];
+      let allocSumScaled = 0n;
+      for (const inv of openInvoices) {
+        const raw = (allocMap[inv.voucher_id] ?? '').trim();
+        if (!raw || raw === '0') continue;
+        const valScaled = parseDecimalScaled(raw);
+        const openScaled = parseDecimalScaled(inv.open_amount);
+        if (valScaled === null || valScaled <= 0n) {
+          return Promise.reject(new Error(`Số tiền phân bổ cho ${inv.voucher_number} không hợp lệ`));
+        }
+        if (openScaled !== null && valScaled > openScaled) {
+          return Promise.reject(
+            new Error(`Số tiền phân bổ cho ${inv.voucher_number} vượt quá số còn nợ`),
+          );
+        }
+        allocSumScaled += valScaled;
+        allocations.push({ invoice_voucher_id: inv.voucher_id, amount: raw });
+      }
+      if (allocSumScaled > totalScaled) {
+        return Promise.reject(new Error('Tổng tiền phân bổ vượt quá số tiền thu/chi'));
+      }
+      const allocPayload = allocations.length > 0 ? allocations : undefined;
+      const bankField =
+        selectedBankAccountId !== undefined
+          ? { bank_account_id: selectedBankAccountId }
+          : { cash_account_code: values.cash_account_code };
+
       if (mode === 'AR_RECEIPT') {
         return treasuryApi.recordArReceipt({
           customer_id: selectedPartnerId,
           posting_date: postingDate,
           amount: amount.trim(),
-          cash_account_code: values.cash_account_code,
+          ...bankField,
           description: values.description,
           idempotency_key: idempotencyKey,
+          allocations: allocPayload,
         });
       }
       return treasuryApi.recordApPayment({
         supplier_id: selectedPartnerId,
         posting_date: postingDate,
         amount: amount.trim(),
-        cash_account_code: values.cash_account_code,
+        ...bankField,
         description: values.description,
         idempotency_key: idempotencyKey,
+        allocations: allocPayload,
       });
     },
     onSuccess: async (res) => {
       setPostedResult(res);
+      setAllocMap({});
       setIdempotencyKey(`tr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
       await queryClient.invalidateQueries({ queryKey: ['treasury', 'ar-ap-summary'] });
+      await queryClient.invalidateQueries({ queryKey: ['treasury', 'open-invoices'] });
       void message.success(`Đã ghi sổ chứng từ ${res.voucher.voucher_number}`);
     },
     onError: (err: Error) => void message.error(err.message),
@@ -70,6 +132,10 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
 
   const parsedAmount = parseDecimalScaled(amount);
   const isAmountValid = parsedAmount !== null && parsedAmount > 0n;
+  const allocatedTotalScaled = openInvoices.reduce((acc, inv) => {
+    const v = parseDecimalScaled((allocMap[inv.voucher_id] ?? '').trim() || '0');
+    return v !== null && v > 0n ? acc + v : acc;
+  }, 0n);
 
   return (
     <Card
@@ -127,6 +193,7 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
             onChange={(e) => {
               setMode(e.target.value);
               setSelectedPartnerId(undefined);
+              setAllocMap({});
               setIdempotencyKey(`tr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
             }}
           >
@@ -139,7 +206,10 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
             showSearch
             optionFilterProp="label"
             value={selectedPartnerId}
-            onChange={setSelectedPartnerId}
+            onChange={(v) => {
+              setSelectedPartnerId(v);
+              setAllocMap({});
+            }}
             placeholder={mode === 'AR_RECEIPT' ? 'Chọn khách hàng...' : 'Chọn nhà cung cấp...'}
             options={(mode === 'AR_RECEIPT' ? customers : suppliers).map((p) => ({
               value: p.id,
@@ -152,14 +222,62 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
             Công nợ hiện tại: <strong>{partnerBalance ?? '0'} đ</strong>
           </Typography.Paragraph>
         )}
-        <Form.Item name="cash_account_code" label="Tài khoản Tiền / Ngân hàng" rules={[{ required: true }]}>
+        <Form.Item label="Tài khoản ngân hàng công ty (UC-10 — tự động định khoản 112*)">
           <Select
-            options={[
-              { value: '1111', label: '1111 — Tiền Việt Nam (Tiền mặt)' },
-              { value: '1121', label: '1121 — Tiền gửi ngân hàng (VND)' },
-            ]}
+            allowClear
+            placeholder="Không chọn (dùng TK Tiền mặt/NH bên dưới)..."
+            value={selectedBankAccountId}
+            onChange={setSelectedBankAccountId}
+            options={bankAccounts.map((b) => ({
+              value: b.id,
+              label: `${b.bank_name} — ${b.account_number} (TK ${b.gl_account_code})`,
+            }))}
           />
         </Form.Item>
+        {selectedBankAccountId === undefined && (
+          <Form.Item name="cash_account_code" label="Tài khoản Tiền / Ngân hàng" rules={[{ required: true }]}>
+            <Select
+              options={[
+                { value: '1111', label: '1111 — Tiền Việt Nam (Tiền mặt)' },
+                { value: '1121', label: '1121 — Tiền gửi ngân hàng (VND)' },
+              ]}
+            />
+          </Form.Item>
+        )}
+        {selectedPartnerId !== undefined && openInvoices.length > 0 && (
+          <div style={{ marginBottom: 16 }}>
+            <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
+              Đối trừ hóa đơn mở (đã phân bổ: {formatScaledDecimal(allocatedTotalScaled)} đ)
+            </Typography.Text>
+            <Table<OpenInvoiceDto>
+              rowKey="voucher_id"
+              size="small"
+              pagination={false}
+              dataSource={openInvoices}
+              columns={[
+                { title: 'Số HĐ', dataIndex: 'voucher_number', width: 140 },
+                { title: 'Ngày', dataIndex: 'posting_date', width: 110 },
+                { title: 'Còn nợ (đ)', dataIndex: 'open_amount', align: 'right', render: (v: string) => formatVnd(v) },
+                {
+                  title: 'Phân bổ (đ)',
+                  key: 'alloc',
+                  width: 150,
+                  render: (_v, r) => (
+                    <InputNumber
+                      stringMode
+                      size="small"
+                      value={allocMap[r.voucher_id] ?? ''}
+                      onChange={(val) =>
+                        setAllocMap((prev) => ({ ...prev, [r.voucher_id]: val ?? '' }))
+                      }
+                      style={{ width: 130 }}
+                    />
+                  ),
+                },
+              ]}
+            />
+          </div>
+        )}
         <Form.Item label="Ngày chứng từ" required>
           <Input type="date" value={postingDate} onChange={(e) => setPostingDate(e.target.value)} />
         </Form.Item>

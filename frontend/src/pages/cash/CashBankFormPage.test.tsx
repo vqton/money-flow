@@ -29,6 +29,7 @@ describe('CashBankFormPage AR/AP settlements', () => {
     const html = renderToStaticMarkup(<CashBankFormPage onCancel={vi.fn()} onSaved={vi.fn()} />);
     expect(html).toContain('Thu tiền khách hàng (131)');
     expect(html).toContain('Chi trả nhà cung cấp (331)');
+    expect(html).toContain('Tài khoản ngân hàng công ty');
     expect(html).toContain('amount must be &gt; 0');
     expect(html).toContain('Mã chống trùng');
   });

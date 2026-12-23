@@ -87,6 +87,7 @@ describe('ArApSummaryPage behavioral states', () => {
 
     const html = renderToStaticMarkup(<ArApSummaryPage />);
     expect(html).toContain('Chưa có công nợ phải thu.');
+    expect(html).toContain('Tuổi nợ (Aging)');
   });
 
   it('renders error alert when API fails', () => {

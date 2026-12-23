@@ -23,6 +23,22 @@ vi.mock('@tanstack/react-query', () => ({
         isLoading: false,
       };
     }
+    if (queryKey[0] === 'reporting' && queryKey[1] === 'dashboard-kpis') {
+      if (queryKey[2] === '0300000099') {
+        return { isError: true, error: new Error('KPI unavailable'), isLoading: false };
+      }
+      return {
+        data: {
+          as_of: '2026-12-31',
+          cash_and_bank: '1250000',
+          ar_total: '880000',
+          ap_total: '790000',
+          inventory_total: '450000',
+        },
+        isLoading: false,
+        isError: false,
+      };
+    }
     return { data: [], isLoading: false };
   },
   useMutation: () => ({
@@ -37,7 +53,7 @@ vi.mock('@tanstack/react-query', () => ({
   }),
 }));
 
-import { WorkspacePage } from './WorkspacePage';
+import { resolveRouteFromPath, WorkspacePage } from './WorkspacePage';
 
 describe('WorkspacePage client context & cache safety', () => {
   beforeEach(() => {
@@ -63,6 +79,24 @@ describe('WorkspacePage client context & cache safety', () => {
     );
     expect(htmlB).toContain('0300000002');
     expect(htmlB).toContain('Company B');
+    expect(htmlA).toContain('1.250.000');
+    expect(htmlA).toContain('880.000');
+
+    const htmlErr = renderToStaticMarkup(
+      <WorkspacePage
+        me={{ user_id: 1, username: 'owner', full_name: 'Firm Owner', active_company_id: '0300000099' }}
+        onLogout={vi.fn()}
+      />,
+    );
+    expect(htmlErr).toContain('KPI unavailable');
+  });
+
+  it('resolves URL paths to RouteKey for F5 reload and fallback', () => {
+    expect(resolveRouteFromPath('/vouchers', true)).toBe('ACC-GL-001');
+    expect(resolveRouteFromPath('/period-close', true)).toBe('ACC-GL-006');
+    expect(resolveRouteFromPath('/sales-returns/new', true)).toBe('ACC-SAL-003');
+    expect(resolveRouteFromPath('/unknown', true)).toBe('ACC-DASH-001');
+    expect(resolveRouteFromPath('/unknown', false)).toBe('FIRM-DASH-001');
   });
 
   it('attaches X-Client-Context on client-plane requests and omits it when cleared', async () => {

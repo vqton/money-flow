@@ -1,7 +1,15 @@
-import { useEffect, useState } from 'react';
-import { Card, Col, Row, Statistic, Typography, message } from 'antd';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Card, Col, Row, Statistic, Typography, message } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { authApi, firmApi, setExpectedClientContext, setupApi, type AuthMe } from '../api/client';
+import {
+  authApi,
+  firmApi,
+  reportingApi,
+  setExpectedClientContext,
+  setupApi,
+  type AuthMe,
+} from '../api/client';
+import { formatVnd, getErrorMessage } from './reporting/format';
 import { AppShell, type RouteKey } from '../components/AppShell';
 import type { AccountingPeriodOption } from '../components/PeriodSelector';
 import { FirmDashboardPage } from './firm/FirmDashboardPage';
@@ -28,6 +36,7 @@ import { PurchaseFormPage } from './trading/PurchaseFormPage';
 import { PurchaseReturnFormPage } from './trading/PurchaseReturnFormPage';
 import { SalesListPage } from './trading/SalesListPage';
 import { SalesFormPage } from './trading/SalesFormPage';
+import { SalesReturnFormPage } from './trading/SalesReturnFormPage';
 import { InventoryListPage } from './inventory/InventoryListPage';
 import { InventoryFormPage } from './inventory/InventoryFormPage';
 import { InventoryValuationPage } from './inventory/InventoryValuationPage';
@@ -75,6 +84,7 @@ const BREADCRUMBS: Record<RouteKey, string[]> = {
   'ACC-PUR-003': ['Khách hàng', 'Mua hàng', 'Trả lại Hàng mua'],
   'ACC-SAL-001': ['Khách hàng', 'Bán hàng'],
   'ACC-SAL-002': ['Khách hàng', 'Bán hàng', 'Lập Hóa đơn Bán'],
+  'ACC-SAL-003': ['Khách hàng', 'Bán hàng', 'Trả lại Hàng bán (521)'],
   'ACC-INV-001': ['Khách hàng', 'Kho', 'Nhập / Xuất / Chuyển'],
   'ACC-INV-002': ['Khách hàng', 'Kho', 'Lập Phiếu Kho'],
   'ACC-INV-004': ['Khách hàng', 'Kho', 'Tính giá BQGQ & Đối chiếu'],
@@ -91,12 +101,74 @@ const BREADCRUMBS: Record<RouteKey, string[]> = {
   'ACC-SVC-001': ['Khách hàng', 'Dịch vụ'],
 };
 
+export const ROUTE_PATHS: Record<RouteKey, string> = {
+  'FIRM-DASH-001': '/firm',
+  'FIRM-CLI-001': '/firm/clients',
+  'FIRM-CLI-002': '/firm/clients/detail',
+  'FIRM-ONB-001': '/firm/clients/new',
+  'FIRM-OPS-001': '/firm/db-health',
+  'FIRM-AUD-001': '/firm/audit',
+  'FIRM-SET-001': '/firm/settings',
+  'AUTH-002': '/profile',
+  'ACC-DASH-001': '/',
+  'ACC-SET-001': '/setup/company',
+  'ACC-SET-002': '/setup/periods',
+  'ACC-SET-003': '/setup/accounts',
+  'ACC-SET-004': '/setup/opening-balances',
+  'ACC-MDM-001': '/mdm/partners',
+  'ACC-MDM-002': '/mdm/items',
+  'ACC-MDM-003': '/mdm/warehouses',
+  'ACC-GL-001': '/vouchers',
+  'ACC-GL-002': '/vouchers/new',
+  'ACC-GL-003': '/vouchers/detail',
+  'ACC-GL-004': '/general-ledger',
+  'ACC-GL-005': '/trial-balance',
+  'ACC-GL-006': '/period-close',
+  'ACC-CASH-001': '/cash-bank',
+  'ACC-CASH-002': '/cash-bank/new',
+  'ACC-PUR-001': '/purchases',
+  'ACC-PUR-002': '/purchases/new',
+  'ACC-PUR-003': '/purchase-returns/new',
+  'ACC-SAL-001': '/sales',
+  'ACC-SAL-002': '/sales/new',
+  'ACC-SAL-003': '/sales-returns/new',
+  'ACC-INV-001': '/inventory',
+  'ACC-INV-002': '/inventory/new',
+  'ACC-INV-004': '/inventory/valuation',
+  'ACC-ARAP-001': '/ar-ap',
+  'ACC-TAX-001': '/tax/vat',
+  'ACC-REP-001': '/reports',
+  'ACC-DOC-001': '/documents',
+  'ACC-AUD-001': '/audit',
+  'ACC-CON-001': '/construction',
+  'ACC-SVC-001': '/services',
+};
+
+export function resolveRouteFromPath(pathname: string, hasActiveClient: boolean): RouteKey {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  const matched = (Object.entries(ROUTE_PATHS) as Array<[RouteKey, string]>).find(
+    ([, path]) => path === clean,
+  );
+  if (matched) return matched[0];
+  return hasActiveClient ? 'ACC-DASH-001' : 'FIRM-DASH-001';
+}
+
 export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
   const queryClient = useQueryClient();
   const [activeCompanyId, setActiveCompanyId] = useState<string | null>(me.active_company_id);
-  const [route, setRoute] = useState<RouteKey>(
-    me.active_company_id ? 'ACC-DASH-001' : 'FIRM-DASH-001',
-  );
+  const [route, setRouteState] = useState<RouteKey>(() => {
+    const initialPath = typeof window !== 'undefined' ? window.location.pathname : '/';
+    return resolveRouteFromPath(initialPath, Boolean(me.active_company_id));
+  });
+  const setRoute = useCallback((next: RouteKey) => {
+    setRouteState(next);
+    if (typeof window !== 'undefined') {
+      const targetPath = ROUTE_PATHS[next] ?? '/';
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({ route: next }, '', targetPath);
+      }
+    }
+  }, []);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [selectedVoucher, setSelectedVoucher] = useState<VoucherSummary | undefined>(undefined);
   const [activePeriod, setActivePeriod] = useState('2026-12');
@@ -114,6 +186,22 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
     enabled: Boolean(activeCompanyId),
     retry: false,
   });
+
+  const kpisQuery = useQuery({
+    queryKey: ['reporting', 'dashboard-kpis', activeCompanyId],
+    queryFn: () => reportingApi.dashboardKpis(),
+    enabled: Boolean(activeCompanyId) && route === 'ACC-DASH-001',
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      setRouteState(resolveRouteFromPath(window.location.pathname, Boolean(activeCompanyId)));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [activeCompanyId]);
 
   const periods: AccountingPeriodOption[] = remotePeriods.map((p) => ({
     period_code: p.period_code,
@@ -137,6 +225,9 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
 
   const switchMutation = useMutation({
     mutationFn: firmApi.switchClient,
+    onMutate: async () => {
+      await queryClient.cancelQueries();
+    },
     onSuccess: async (res) => {
       await queryClient.cancelQueries();
       queryClient.clear();
@@ -222,18 +313,54 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
           <Typography.Title level={4} style={{ marginBottom: 16 }}>
             Bàn làm việc — {activeClient?.legal_name ?? 'Chưa chọn khách hàng'}
           </Typography.Title>
+          {kpisQuery.isError && (
+            <Alert
+              type="error"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message={`Không tải được chỉ số tổng quan: ${getErrorMessage(kpisQuery.error)}`}
+            />
+          )}
           <Row gutter={16}>
             <Col span={6}>
-              <Card><Statistic title="Tiền mặt & Ngân hàng" value={0} suffix="đ" /></Card>
+              <Card loading={kpisQuery.isLoading}>
+                <Statistic
+                  title="Tiền mặt & Ngân hàng"
+                  value={kpisQuery.data ? formatVnd(kpisQuery.data.cash_and_bank) : '—'}
+                  formatter={(v) => String(v)}
+                  suffix={kpisQuery.data ? 'đ' : undefined}
+                />
+              </Card>
             </Col>
             <Col span={6}>
-              <Card><Statistic title="Phải thu (131)" value={0} suffix="đ" /></Card>
+              <Card loading={kpisQuery.isLoading}>
+                <Statistic
+                  title="Phải thu (131)"
+                  value={kpisQuery.data ? formatVnd(kpisQuery.data.ar_total) : '—'}
+                  formatter={(v) => String(v)}
+                  suffix={kpisQuery.data ? 'đ' : undefined}
+                />
+              </Card>
             </Col>
             <Col span={6}>
-              <Card><Statistic title="Phải trả (331)" value={0} suffix="đ" /></Card>
+              <Card loading={kpisQuery.isLoading}>
+                <Statistic
+                  title="Phải trả (331)"
+                  value={kpisQuery.data ? formatVnd(kpisQuery.data.ap_total) : '—'}
+                  formatter={(v) => String(v)}
+                  suffix={kpisQuery.data ? 'đ' : undefined}
+                />
+              </Card>
             </Col>
             <Col span={6}>
-              <Card><Statistic title="Tồn kho (156)" value={0} suffix="đ" /></Card>
+              <Card loading={kpisQuery.isLoading}>
+                <Statistic
+                  title="Tồn kho (156)"
+                  value={kpisQuery.data ? formatVnd(kpisQuery.data.inventory_total) : '—'}
+                  formatter={(v) => String(v)}
+                  suffix={kpisQuery.data ? 'đ' : undefined}
+                />
+              </Card>
             </Col>
           </Row>
         </div>
@@ -314,8 +441,14 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       )}
       {route === 'ACC-PUR-002' && <PurchaseFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-PUR-001')} onSaved={() => setRoute('ACC-PUR-001')} />}
       {route === 'ACC-PUR-003' && <PurchaseReturnFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-PUR-001')} onSaved={() => setRoute('ACC-PUR-001')} />}
-      {route === 'ACC-SAL-001' && <SalesListPage onCreateNew={() => setRoute('ACC-SAL-002')} />}
+      {route === 'ACC-SAL-001' && (
+        <SalesListPage
+          onCreateNew={() => setRoute('ACC-SAL-002')}
+          onSalesReturn={() => setRoute('ACC-SAL-003')}
+        />
+      )}
       {route === 'ACC-SAL-002' && <SalesFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-SAL-001')} onSaved={() => setRoute('ACC-SAL-001')} />}
+      {route === 'ACC-SAL-003' && <SalesReturnFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-SAL-001')} onSaved={() => setRoute('ACC-SAL-001')} />}
       {route === 'ACC-INV-001' && <InventoryListPage onCreateNew={() => setRoute('ACC-INV-002')} />}
       {route === 'ACC-INV-002' && <InventoryFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-INV-001')} onSaved={() => setRoute('ACC-INV-001')} />}
       {route === 'ACC-INV-004' && (

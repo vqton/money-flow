@@ -1,10 +1,16 @@
-import { Alert, Button, Card, Table, Typography } from 'antd';
+import { Alert, Button, Card, Space, Table, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { tradingApi } from '../../api/client';
 import { StatusBadge } from '../../components/StatusBadge';
 
-export function SalesListPage({ onCreateNew }: { onCreateNew: () => void }) {
+export function SalesListPage({
+  onCreateNew,
+  onSalesReturn,
+}: {
+  onCreateNew: () => void;
+  onSalesReturn?: () => void;
+}) {
   const { data: remote, isLoading, isError, error } = useQuery({
     queryKey: ['trading', 'sales'],
     queryFn: tradingApi.listSales,
@@ -26,9 +32,14 @@ export function SalesListPage({ onCreateNew }: { onCreateNew: () => void }) {
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Danh sách Hóa đơn Bán hàng</Typography.Title>}
       extra={
-        <Button type="primary" icon={<PlusOutlined />} onClick={onCreateNew}>
-          Lập Hóa đơn Bán
-        </Button>
+        <Space>
+          {onSalesReturn && (
+            <Button onClick={onSalesReturn}>Hàng bán bị trả lại (521)</Button>
+          )}
+          <Button type="primary" icon={<PlusOutlined />} onClick={onCreateNew}>
+            Lập Hóa đơn Bán
+          </Button>
+        </Space>
       }
     >
       {isError && (

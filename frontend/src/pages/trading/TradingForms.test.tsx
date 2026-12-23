@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { PurchaseFormPage, computePurchasePreviewScaled } from './PurchaseFormPage';
+import {
+  PurchaseFormPage,
+  computePurchaseLinesPreviewScaled,
+  computePurchasePreviewScaled,
+} from './PurchaseFormPage';
 import { PurchaseListPage } from './PurchaseListPage';
 import { PurchaseReturnFormPage, computePurchaseReturnPreviewScaled } from './PurchaseReturnFormPage';
 import { SalesFormPage, computeSalePreviewScaled } from './SalesFormPage';
 import { SalesListPage } from './SalesListPage';
+import { SalesReturnFormPage, computeSalesReturnPreviewScaled } from './SalesReturnFormPage';
+import { InventoryListPage } from '../inventory/InventoryListPage';
 
 vi.mock('@tanstack/react-query', async () => {
   const actual = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
@@ -84,5 +90,57 @@ describe('PurchaseFormPage & SalesFormPage', () => {
     const pretHtml = renderToStaticMarkup(<PurchaseReturnFormPage onCancel={vi.fn()} onSaved={vi.fn()} />);
     expect(pretHtml).toContain('RETURN_QTY_EXCEEDS_RECEIPT');
     expect(pretHtml).toContain('Trả lại Hàng mua');
+  });
+
+  it('supports multi-line purchase preview, SalesReturnFormPage 521, and InventoryListPage', () => {
+    expect(
+      computePurchaseLinesPreviewScaled(
+        [
+          { qty: '2', unit_cost: '10000' },
+          { qty: '3', unit_cost: '20000' },
+        ],
+        '10000',
+        '10',
+      ),
+    ).toBe(990_000_000n);
+    expect(computeSalesReturnPreviewScaled('2', '25000', '10')).toBe(550_000_000n);
+
+    mockedUseQuery.mockReturnValue({
+      data: [
+        {
+          id: 7,
+          movement_date: '2026-12-10',
+          movement_type: 'ISSUE',
+          voucher_id: 2,
+          voucher_number: 'JV-202612-000002',
+          warehouse_id: 1,
+          warehouse_name: 'Kho 1',
+          item_id: 1,
+          item_sku: 'SP01',
+          item_name: 'Sản phẩm 1',
+          qty: '5',
+          unit_cost: '10000',
+          total_value: '50000',
+          status: 'POSTED',
+        },
+      ],
+      isLoading: false,
+      isError: false,
+      error: null,
+    } as unknown as ReturnType<typeof useQuery>);
+    mockedUseMutation.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+      isError: false,
+      error: null,
+    } as unknown as ReturnType<typeof useMutation>);
+
+    const sretHtml = renderToStaticMarkup(<SalesReturnFormPage onCancel={vi.fn()} onSaved={vi.fn()} />);
+    expect(sretHtml).toContain('Hàng bán bị trả lại');
+    expect(sretHtml).toContain('521');
+
+    const invHtml = renderToStaticMarkup(<InventoryListPage onCreateNew={vi.fn()} />);
+    expect(invHtml).toContain('JV-202612-000002');
+    expect(invHtml).toContain('SP01');
   });
 });

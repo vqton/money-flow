@@ -194,6 +194,8 @@ describe('PeriodClosePage', () => {
     expect(closedHtml).toContain('Kỳ 2026-01 đã được khóa sổ.');
     expect(closedHtml).toContain('2026-01-31T23:59:00Z');
     expect(closedHtml).toContain('Mở lại kỳ kế toán');
+    expect(closedHtml).toContain('Quy trình Khóa sổ Cuối kỳ');
+    expect(closedHtml).toContain('Khóa sổ Năm tài chính 2026');
   });
 
   it('maps technical close error codes to clear Vietnamese explanations', () => {

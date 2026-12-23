@@ -3,11 +3,13 @@ import {
   Alert,
   Button,
   Card,
+  Divider,
   Input,
   List,
   Popconfirm,
   Space,
   Spin,
+  Steps,
   Tag,
   Typography,
   message,
@@ -21,7 +23,7 @@ import {
   ReloadOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type HealthCheckItemDto, setupApi } from '../../api/client';
+import { type HealthCheckItemDto, setupApi, tradingApi } from '../../api/client';
 
 export interface PeriodClosePageProps {
   activePeriod: string;
@@ -134,6 +136,34 @@ export function PeriodClosePage({
     onError: (err: Error) => void message.error(formatCloseError(err)),
   });
 
+  const recalcCostMutation = useMutation({
+    mutationFn: () => {
+      const endDate = data?.end_date ?? `${activePeriod}-28`;
+      return tradingApi.recalculateCost(endDate);
+    },
+    onSuccess: async (res) => {
+      await queryClient.invalidateQueries({ queryKey: ['trading', 'reconciliation'] });
+      await healthQuery.refetch();
+      void message.success(
+        `Đã tính giá xuất kho BQGQ kỳ ${res.period_code} (Chênh lệch giá vốn: ${res.total_cogs_delta} VND)`,
+      );
+    },
+    onError: (err: Error) => void message.error(formatCloseError(err)),
+  });
+
+  const fiscalYear = activePeriod.slice(0, 4);
+  const closeFiscalYearMutation = useMutation({
+    mutationFn: () => setupApi.closeFiscalYear(fiscalYear),
+    onSuccess: async (res) => {
+      await queryClient.invalidateQueries({ queryKey: ['accounting', 'periods'] });
+      await healthQuery.refetch();
+      void message.success(
+        `Đã khóa sổ năm tài chính ${res.year} (Kết chuyển 4212 → 4211: ${res.transferred_4212_to_4211} VND)`,
+      );
+    },
+    onError: (err: Error) => void message.error(formatCloseError(err)),
+  });
+
   const data = healthQuery.data;
   const effectiveClosed = isClosed || Boolean(data?.is_closed);
   const blockingChecks = (data?.checks ?? []).filter((c) => c.status === 'BLOCKED');
@@ -142,6 +172,15 @@ export function PeriodClosePage({
     (c) => c.status === 'PASS' || c.status === 'NOT_AVAILABLE',
   );
   const canClose = !effectiveClosed && Boolean(data) && (data?.blocking_count ?? 1) === 0;
+  const costingCheck = (data?.checks ?? []).find((c) => c.code === 'PERIODIC_COSTING');
+  const closingCheck = (data?.checks ?? []).find((c) => c.code === 'CLOSING_ENTRIES');
+  const currentWizardStep = effectiveClosed
+    ? 4
+    : costingCheck?.status === 'BLOCKED'
+      ? 0
+      : closingCheck?.status === 'BLOCKED'
+        ? 2
+        : 3;
 
   const readinessTag = effectiveClosed ? (
     <Tag color="default">Đã khóa sổ</Tag>
@@ -300,41 +339,67 @@ export function PeriodClosePage({
         )
       )}
 
-      <Space wrap>
-        <Button
-          disabled={effectiveClosed}
-          loading={vatNettingMutation.isPending}
-          onClick={() => vatNettingMutation.mutate()}
-        >
-          Khấu trừ thuế GTGT (3331 → 1331)
-        </Button>
-        <Button
-          disabled={effectiveClosed}
-          loading={closingEntriesMutation.isPending}
-          onClick={() => closingEntriesMutation.mutate()}
-        >
-          Kết chuyển lãi lỗ (911 → 4212)
-        </Button>
-        <Popconfirm
-          title={`Xác nhận khóa sổ kỳ ${activePeriod}?`}
-          description="Sau khi khóa sổ, mọi thao tác ghi sổ, sửa hoặc hủy chứng từ trong kỳ này sẽ bị chặn."
-          okText="Khóa sổ"
-          cancelText="Hủy"
-          disabled={!canClose}
-          onConfirm={() => closeMutation.mutate()}
-        >
+      <Card size="small" style={{ marginBottom: 16, background: '#f8fafc' }}>
+        <Typography.Text strong style={{ display: 'block', marginBottom: 12 }}>
+          Quy trình Khóa sổ Cuối kỳ (4 bước chuẩn TT99/2025)
+        </Typography.Text>
+        <Steps
+          size="small"
+          current={currentWizardStep}
+          style={{ marginBottom: 16 }}
+          items={[
+            { title: '1. Tính giá BQGQ' },
+            { title: '2. Khấu trừ GTGT (3331→1331)' },
+            { title: '3. Kết chuyển Lãi lỗ (911→4212)' },
+            { title: '4. Khóa sổ kỳ' },
+          ]}
+        />
+        <Space wrap>
           <Button
-            type="primary"
-            danger
-            icon={<LockOutlined />}
-            disabled={!canClose}
-            loading={closeMutation.isPending}
+            disabled={effectiveClosed}
+            loading={recalcCostMutation.isPending}
+            onClick={() => recalcCostMutation.mutate()}
           >
-            Khóa sổ Kỳ {activePeriod}
+            Bước 1: Tính giá xuất kho BQGQ
           </Button>
-        </Popconfirm>
+          <Button
+            disabled={effectiveClosed}
+            loading={vatNettingMutation.isPending}
+            onClick={() => vatNettingMutation.mutate()}
+          >
+            Bước 2: Khấu trừ thuế GTGT (3331 → 1331)
+          </Button>
+          <Button
+            disabled={effectiveClosed}
+            loading={closingEntriesMutation.isPending}
+            onClick={() => closingEntriesMutation.mutate()}
+          >
+            Bước 3: Kết chuyển lãi lỗ (911 → 4212)
+          </Button>
+          <Popconfirm
+            title={`Xác nhận khóa sổ kỳ ${activePeriod}?`}
+            description="Sau khi khóa sổ, mọi thao tác ghi sổ, sửa hoặc hủy chứng từ trong kỳ này sẽ bị chặn."
+            okText="Khóa sổ"
+            cancelText="Hủy"
+            disabled={!canClose}
+            onConfirm={() => closeMutation.mutate()}
+          >
+            <Button
+              type="primary"
+              danger
+              icon={<LockOutlined />}
+              disabled={!canClose}
+              loading={closeMutation.isPending}
+            >
+              Bước 4: Khóa sổ Kỳ {activePeriod}
+            </Button>
+          </Popconfirm>
+        </Space>
+      </Card>
+
+      <Space wrap>
         {effectiveClosed && (
-          <Space>
+          <Space wrap>
             <Input
               placeholder="Lý do mở lại kỳ..."
               value={reopenReason}
@@ -350,6 +415,22 @@ export function PeriodClosePage({
             </Button>
           </Space>
         )}
+      </Space>
+
+      <Divider />
+      <Space wrap align="center">
+        <Typography.Text strong>Khóa sổ Năm tài chính {fiscalYear} (4212 → 4211):</Typography.Text>
+        <Popconfirm
+          title={`Xác nhận khóa sổ năm tài chính ${fiscalYear}?`}
+          description="Thao tác này kết chuyển lãi/lỗ chưa phân phối (4212 → 4211) và khóa vĩnh viễn toàn bộ các kỳ trong năm."
+          okText="Khóa năm tài chính"
+          cancelText="Hủy"
+          onConfirm={() => closeFiscalYearMutation.mutate()}
+        >
+          <Button danger loading={closeFiscalYearMutation.isPending}>
+            Khóa sổ Năm tài chính {fiscalYear}
+          </Button>
+        </Popconfirm>
       </Space>
     </Card>
   );

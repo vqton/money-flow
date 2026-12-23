@@ -182,6 +182,16 @@ export const setupApi = {
       `/api/v1/accounting/periods/${encodeURIComponent(periodCode)}/close`,
       { method: 'POST' },
     ),
+  closeFiscalYear: (year: string) =>
+    apiFetch<{
+      year: string;
+      is_year_closed: boolean;
+      transferred_4212_to_4211: string;
+      voucher_id: number | null;
+    }>(
+      `/api/v1/accounting/fiscal-years/${encodeURIComponent(year)}/close`,
+      { method: 'POST' },
+    ),
   listAccounts: () => apiFetch<AccountDto[]>('/api/v1/accounting/accounts'),
   saveOpeningBalances: (rows: Array<{ code: string; debit: string; credit: string }>) =>
     apiFetch<void>('/api/v1/accounting/opening-balances', {
@@ -205,7 +215,15 @@ export const mdmApi = {
     apiFetch<WarehouseDto>('/api/v1/trading/warehouses', { method: 'POST', body: JSON.stringify(payload) }),
   listUoms: () =>
     apiFetch<Array<{ code: string; name: string; is_active: boolean }>>('/api/v1/accounting/uoms'),
+  listBankAccounts: () => apiFetch<BankAccountDto[]>('/api/v1/treasury/bank-accounts'),
 };
+
+export interface BankAccountDto {
+  id: number;
+  account_number: string;
+  bank_name: string;
+  gl_account_code: string;
+}
 
 export const glApi = {
   listVouchers: () => apiFetch<VoucherDto[]>('/api/v1/accounting/vouchers'),
@@ -290,13 +308,47 @@ export interface TradingReconciliationDto {
   is_reconciled: boolean;
 }
 
+export interface AllocationInputDto {
+  invoice_voucher_id: number;
+  amount: string;
+}
+
+export interface OpenInvoiceDto {
+  voucher_id: number;
+  voucher_number: string;
+  partner_id: number;
+  posting_date: string;
+  original_amount: string;
+  allocated_amount: string;
+  open_amount: string;
+}
+
+export interface PartnerAgingRowDto {
+  partner_id: number;
+  bucket_0_30: string;
+  bucket_31_60: string;
+  bucket_61_90: string;
+  bucket_over_90: string;
+  unapplied_credits: string;
+  net_balance: string;
+}
+
+export interface ArApAgingResponseDto {
+  partner_type: 'CUSTOMER' | 'SUPPLIER';
+  as_of: string;
+  total_net_balance: string;
+  partners: PartnerAgingRowDto[];
+}
+
 export interface CustomerReceiptPayload {
   customer_id: number;
   posting_date: string;
   amount: string;
   cash_account_code?: string;
+  bank_account_id?: number;
   description: string;
   idempotency_key: string;
+  allocations?: AllocationInputDto[];
 }
 
 export interface SupplierPaymentPayload {
@@ -304,8 +356,10 @@ export interface SupplierPaymentPayload {
   posting_date: string;
   amount: string;
   cash_account_code?: string;
+  bank_account_id?: number;
   description: string;
   idempotency_key: string;
+  allocations?: AllocationInputDto[];
 }
 
 export interface TreasurySettlementResult {
@@ -328,6 +382,17 @@ export const treasuryApi = {
       body: JSON.stringify(payload),
     }),
   arApSummary: () => apiFetch<ArApSummaryDto>('/api/v1/treasury/ar-ap/summary'),
+  listOpenInvoices: (partnerType: 'CUSTOMER' | 'SUPPLIER', partnerId?: number) => {
+    const params = new URLSearchParams({ partner_type: partnerType });
+    if (partnerId !== undefined) {
+      params.set('partner_id', String(partnerId));
+    }
+    return apiFetch<OpenInvoiceDto[]>(`/api/v1/treasury/ar-ap/open-invoices?${params.toString()}`);
+  },
+  arApAging: (partnerType: 'CUSTOMER' | 'SUPPLIER', asOf: string) =>
+    apiFetch<ArApAgingResponseDto>(
+      `/api/v1/treasury/ar-ap/aging?partner_type=${encodeURIComponent(partnerType)}&as_of=${encodeURIComponent(asOf)}`,
+    ),
 };
 
 export interface TradingPurchaseListItem {
@@ -411,12 +476,81 @@ export interface WarehouseTransferResult {
   replayed?: boolean;
 }
 
+export interface PurchaseInvoiceLinePayload {
+  item_id: number;
+  qty: string;
+  unit_cost: string;
+}
+
+export interface PurchaseInvoicePayload {
+  supplier_id: number;
+  warehouse_id: number;
+  posting_date: string;
+  lines: PurchaseInvoiceLinePayload[];
+  freight_cost?: string;
+  vat_rate?: string;
+  description: string;
+  idempotency_key: string;
+}
+
+export interface PurchaseInvoiceResult {
+  voucher: VoucherDto;
+  total_inventory_value?: string;
+  vat_amount?: string;
+  total_payable?: string;
+  freight_allocations?: string[];
+  replayed: boolean;
+}
+
+export interface SalesReturnPayload {
+  customer_id: number;
+  warehouse_id: number;
+  item_id: number;
+  original_movement_id: number;
+  posting_date: string;
+  qty: string;
+  unit_price: string;
+  vat_rate?: string;
+  description: string;
+  idempotency_key: string;
+}
+
+export interface SalesReturnResult {
+  voucher: VoucherDto;
+  qty_on_hand?: string;
+  total_value?: string;
+  cogs_reversed?: string;
+  replayed: boolean;
+}
+
+export interface InventoryMovementSummaryDto {
+  id: number;
+  movement_date: string;
+  movement_type: string;
+  voucher_id: number | null;
+  voucher_number: string | null;
+  warehouse_id: number;
+  warehouse_name: string;
+  item_id: number;
+  item_sku: string;
+  item_name: string;
+  qty: string;
+  unit_cost: string;
+  total_value: string;
+  status: string;
+}
+
 export const tradingApi = {
   listPurchases: () => apiFetch<TradingPurchaseListItem[]>('/api/v1/trading/purchases'),
   listReturnableReceipts: () =>
     apiFetch<ReturnableReceiptItem[]>('/api/v1/trading/purchase-returns/eligible'),
   createPurchase: (payload: TradingPurchasePayload) =>
     apiFetch<TradingPurchaseResult>('/api/v1/trading/purchases', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  postPurchaseInvoice: (payload: PurchaseInvoicePayload) =>
+    apiFetch<PurchaseInvoiceResult>('/api/v1/trading/purchase-invoices', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -431,16 +565,27 @@ export const tradingApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  postSalesReturn: (payload: SalesReturnPayload) =>
+    apiFetch<SalesReturnResult>('/api/v1/trading/sales-returns', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listMovements: () => apiFetch<InventoryMovementSummaryDto[]>('/api/v1/trading/movements'),
   createTransfer: (payload: WarehouseTransferPayload) =>
     apiFetch<WarehouseTransferResult>('/api/v1/trading/transfers', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  recalculateCost: (postingDate: string) =>
+    apiFetch<{ period_code: string; run_no: number; total_cogs_delta: string; replayed: boolean }>(
+      '/api/v1/trading/recalculate-cost',
+      { method: 'POST', body: JSON.stringify({ posting_date: postingDate }) },
+    ),
   reconciliation: () => apiFetch<TradingReconciliationDto>('/api/v1/trading/reconciliation'),
 };
 
 export const inventoryApi = {
-  listMovements: () => apiFetch<Array<{ id: string; date: string; doc_no: string; kind: string; warehouse: string; status: 'DRAFT' | 'POSTED' | 'REVERSED' }>>('/api/v1/accounting/inventory'),
+  listMovements: () => apiFetch<InventoryMovementSummaryDto[]>('/api/v1/trading/movements'),
   createMovement: (payload: Record<string, unknown>) =>
     apiFetch<void>('/api/v1/accounting/inventory', { method: 'POST', body: JSON.stringify(payload) }),
   runValuation: (period: string) =>
@@ -454,7 +599,21 @@ export type VatSummaryDto = components['schemas']['VatSummary'];
 export type IncomeStatementDto = components['schemas']['IncomeStatement'];
 export type BalanceSheetDto = components['schemas']['BalanceSheet'];
 
+export interface DashboardKpisDto {
+  as_of: string;
+  cash_and_bank: string;
+  ar_total: string;
+  ap_total: string;
+  inventory_total: string;
+}
+
 export const reportingApi = {
+  dashboardKpis: (asOf?: string) => {
+    const target = asOf ?? new Date().toISOString().slice(0, 10);
+    return apiFetch<DashboardKpisDto>(
+      `/api/v1/reports/dashboard-kpis?as_of=${encodeURIComponent(target)}`,
+    );
+  },
   arApReconciliation: () =>
     apiFetch<ArApReconciliationDto>('/api/v1/treasury/ar-ap/reconciliation'),
   arApSummary: () =>
