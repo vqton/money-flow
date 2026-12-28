@@ -26,6 +26,8 @@ env:
   # and a smaller cache. The test profile inherits from dev.
   # Trade-off: panic backtraces show function names but not line numbers.
   CARGO_PROFILE_DEV_DEBUG: 0
+  # rust-lld links faster than MSVC link.exe. Only affects the Windows target.
+  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
 
 jobs:
   # Decides whether the Rust jobs are needed.
@@ -114,7 +116,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -127,6 +129,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           # Only main writes the cache; pull requests restore it and never evict it.
+          # Keep the compiled dependencies even when the job fails.
+          cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Run Clippy
@@ -139,7 +143,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -149,6 +153,8 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
+          # Keep the compiled dependencies even when the job fails.
+          cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Run workspace tests
@@ -156,8 +162,8 @@ jobs:
 
   # The one check to require in branch protection. It passes when every job
   # passed or was legitimately skipped, and fails on any failure or cancel.
-  # Requiring the individual jobs instead would be fragile: matrix check names
-  # change with the matrix, and a skipped matrix job does not expand them.
+  # Requiring the individual jobs instead would be fragile: skipped jobs may
+  # never report the status that branch protection waits for.
   ci-ok:
     name: CI passed
     if: always()
