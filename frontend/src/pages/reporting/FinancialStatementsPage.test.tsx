@@ -52,6 +52,8 @@ describe('FinancialStatementsPage behavioral states', () => {
     expect(html).toContain('1.000.000.000');
     expect(html).toContain('Cân đối: Tổng Tài sản = Nợ phải trả + Vốn chủ sở hữu');
     expect(html).toContain('Lưu chuyển Tiền tệ (Sắp có)');
+    expect(html).toContain('Thuyết minh BCTC (B 09-DN)');
+    expect(html).toContain('Xuất XML HTKK BCTC');
   });
 
   it('renders unbalanced warning when B 01-DN equilibrium fails', () => {

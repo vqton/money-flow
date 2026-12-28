@@ -64,6 +64,23 @@ pub struct PostVoucherLineRequest {
     pub credit: Decimal,
 }
 
+/// Optional statutory e-invoice metadata (ND 123/2020/ND-CP & TT 78/2021/TT-BTC).
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct EInvoiceMeta {
+    /// E-invoice serial (e.g. `1C26TAA`).
+    #[serde(default)]
+    pub invoice_serial: Option<String>,
+    /// E-invoice number (e.g. `0000123`).
+    #[serde(default)]
+    pub invoice_no: Option<String>,
+    /// E-invoice issue date (`YYYY-MM-DD`).
+    #[serde(default)]
+    pub invoice_date: Option<NaiveDate>,
+    /// Counterparty tax code (MST).
+    #[serde(default)]
+    pub partner_tax_code: Option<String>,
+}
+
 /// Request payload to post a balanced double-entry voucher.
 #[derive(Debug, Deserialize)]
 pub struct PostVoucherRequest {
@@ -75,6 +92,18 @@ pub struct PostVoucherRequest {
     pub idempotency_key: String,
     /// Journal lines (`>= 2`).
     pub lines: Vec<PostVoucherLineRequest>,
+    /// Optional e-invoice serial.
+    #[serde(default)]
+    pub invoice_serial: Option<String>,
+    /// Optional e-invoice number.
+    #[serde(default)]
+    pub invoice_no: Option<String>,
+    /// Optional e-invoice date.
+    #[serde(default)]
+    pub invoice_date: Option<NaiveDate>,
+    /// Optional counterparty tax code (MST).
+    #[serde(default)]
+    pub partner_tax_code: Option<String>,
 }
 
 /// Voucher summary DTO.
@@ -234,6 +263,62 @@ pub async fn post_voucher_with_correction_in_tx(
     lines: &[VoucherLineInput],
     correction_type: Option<&str>,
 ) -> Result<(VoucherDto, bool), ApiError> {
+    post_voucher_core_in_tx(
+        pool,
+        tx,
+        company_id,
+        user_id,
+        posting_date,
+        description,
+        idempotency_key,
+        lines,
+        correction_type,
+        None,
+    )
+    .await
+}
+
+/// Shared transactional journal posting helper with optional statutory e-invoice metadata.
+#[allow(clippy::too_many_arguments)]
+pub async fn post_voucher_with_einvoice_in_tx(
+    pool: &PgPool,
+    tx: &mut sqlx::PgConnection,
+    company_id: &str,
+    user_id: i64,
+    posting_date: NaiveDate,
+    description: &str,
+    idempotency_key: &str,
+    lines: &[VoucherLineInput],
+    einvoice: Option<&EInvoiceMeta>,
+) -> Result<(VoucherDto, bool), ApiError> {
+    post_voucher_core_in_tx(
+        pool,
+        tx,
+        company_id,
+        user_id,
+        posting_date,
+        description,
+        idempotency_key,
+        lines,
+        None,
+        einvoice,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn post_voucher_core_in_tx(
+    pool: &PgPool,
+    tx: &mut sqlx::PgConnection,
+    company_id: &str,
+    user_id: i64,
+    posting_date: NaiveDate,
+    description: &str,
+    idempotency_key: &str,
+    lines: &[VoucherLineInput],
+    correction_type: Option<&str>,
+    einvoice: Option<&EInvoiceMeta>,
+) -> Result<(VoucherDto, bool), ApiError> {
     let key = idempotency_key.trim();
     if key.is_empty() {
         return Err(ApiError::UnprocessableEntity(
@@ -280,9 +365,23 @@ pub async fn post_voucher_with_correction_in_tx(
     .map_err(|e| ApiError::Internal(e.to_string()))?;
     let voucher_number = format_voucher_number(posting_date, (count + 1) as u64);
 
+    let invoice_serial = einvoice
+        .and_then(|e| e.invoice_serial.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let invoice_no = einvoice
+        .and_then(|e| e.invoice_no.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let invoice_date = einvoice.and_then(|e| e.invoice_date);
+    let partner_tax_code = einvoice
+        .and_then(|e| e.partner_tax_code.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
     let voucher_id = match sqlx::query_scalar::<_, i64>(
-        "INSERT INTO vouchers (company_id, voucher_number, posting_date, period_code, description, status, idempotency_key, created_by, correction_type)
-         VALUES ($1, $2, $3, $4, $5, 'POSTED', $6, $7, $8)
+        "INSERT INTO vouchers (company_id, voucher_number, posting_date, period_code, description, status, idempotency_key, created_by, correction_type, invoice_serial, invoice_no, invoice_date, partner_tax_code)
+         VALUES ($1, $2, $3, $4, $5, 'POSTED', $6, $7, $8, $9, $10, $11, $12)
          RETURNING id",
     )
     .bind(company_id)
@@ -293,6 +392,10 @@ pub async fn post_voucher_with_correction_in_tx(
     .bind(key)
     .bind(user_id)
     .bind(correction_type)
+    .bind(invoice_serial)
+    .bind(invoice_no)
+    .bind(invoice_date)
+    .bind(partner_tax_code)
     .fetch_one(&mut *tx)
     .await
     {
@@ -393,7 +496,13 @@ pub async fn post_voucher(
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    let (dto, created) = post_voucher_in_tx(
+    let einvoice = EInvoiceMeta {
+        invoice_serial: body.invoice_serial.clone(),
+        invoice_no: body.invoice_no.clone(),
+        invoice_date: body.invoice_date,
+        partner_tax_code: body.partner_tax_code.clone(),
+    };
+    let (dto, created) = post_voucher_with_einvoice_in_tx(
         &client.pool,
         &mut tx,
         &client.company_id,
@@ -402,6 +511,7 @@ pub async fn post_voucher(
         &body.description,
         &body.idempotency_key,
         &domain_lines,
+        Some(&einvoice),
     )
     .await?;
 

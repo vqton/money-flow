@@ -52,6 +52,9 @@ import { ClientAuditPage } from './ops/ClientAuditPage';
 import { FirmSettingsPage } from './firm/FirmSettingsPage';
 import { ConstructionProjectsPage } from './industries/ConstructionProjectsPage';
 import { ServiceContractsPage } from './industries/ServiceContractsPage';
+import { AssetsPrepaidPage } from './assets/AssetsPrepaidPage';
+import { PayrollPage } from './payroll/PayrollPage';
+import { FxRevaluationPage } from './gl/FxRevaluationPage';
 
 interface WorkspacePageProps {
   me: AuthMe;
@@ -77,6 +80,9 @@ const BREADCRUMBS: Record<RouteKey, string[]> = {
   'ACC-GL-004': ['Khách hàng', 'Kế toán Tổng hợp', 'Sổ cái & NKC'],
   'ACC-GL-005': ['Khách hàng', 'Kế toán Tổng hợp', 'Bảng cân đối TK'],
   'ACC-GL-006': ['Khách hàng', 'Kế toán Tổng hợp', 'Khóa sổ cuối kỳ'],
+  'ACC-GL-007': ['Khách hàng', 'Kế toán Tổng hợp', 'Tỷ giá & Đánh giá lại'],
+  'ACC-AST-001': ['Khách hàng', 'TSCĐ & CP trả trước'],
+  'ACC-PAY-001': ['Khách hàng', 'Tiền lương & BHXH'],
   'ACC-CASH-001': ['Khách hàng', 'Tiền mặt & Ngân hàng'],
   'ACC-CASH-002': ['Khách hàng', 'Tiền mặt & Ngân hàng', 'Lập Phiếu'],
   'ACC-PUR-001': ['Khách hàng', 'Mua hàng'],
@@ -124,6 +130,9 @@ export const ROUTE_PATHS: Record<RouteKey, string> = {
   'ACC-GL-004': '/general-ledger',
   'ACC-GL-005': '/trial-balance',
   'ACC-GL-006': '/period-close',
+  'ACC-GL-007': '/fx-revaluation',
+  'ACC-AST-001': '/assets',
+  'ACC-PAY-001': '/payroll',
   'ACC-CASH-001': '/cash-bank',
   'ACC-CASH-002': '/cash-bank/new',
   'ACC-PUR-001': '/purchases',
@@ -468,6 +477,9 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       {route === 'FIRM-SET-001' && <FirmSettingsPage />}
       {route === 'ACC-CON-001' && <ConstructionProjectsPage />}
       {route === 'ACC-SVC-001' && <ServiceContractsPage />}
+      {route === 'ACC-AST-001' && <AssetsPrepaidPage activePeriod={activePeriod} />}
+      {route === 'ACC-PAY-001' && <PayrollPage activePeriod={activePeriod} />}
+      {route === 'ACC-GL-007' && <FxRevaluationPage activePeriod={activePeriod} />}
     </AppShell>
   );
 }

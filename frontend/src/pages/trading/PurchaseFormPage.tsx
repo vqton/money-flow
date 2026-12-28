@@ -1,8 +1,14 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, Button, Card, Form, Input, InputNumber, Select, Space, Typography, message } from 'antd';
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import { DeleteOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { mdmApi, tradingApi, type PeriodDto, type PurchaseInvoiceResult } from '../../api/client';
+import {
+  mdmApi,
+  tradingApi,
+  type ParsedEInvoiceDto,
+  type PeriodDto,
+  type PurchaseInvoiceResult,
+} from '../../api/client';
 import { formatScaledDecimal, parseDecimalScaled, resolvePostingPeriodStatus } from '../gl/VoucherFormPage';
 
 export interface PurchaseFormPageProps {
@@ -50,6 +56,9 @@ export function computePurchaseLinesPreviewScaled(
 
 export function PurchaseFormPage({ periods = [], onCancel }: PurchaseFormPageProps) {
   const queryClient = useQueryClient();
+  const [form] = Form.useForm();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [parsedInvoice, setParsedInvoice] = useState<ParsedEInvoiceDto | null>(null);
   const [postingDate, setPostingDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [lines, setLines] = useState<PurchaseLineDraft[]>([{ key: 1, qty: '1', unit_cost: '0' }]);
   const [nextLineKey, setNextLineKey] = useState(2);
@@ -71,6 +80,35 @@ export function PurchaseFormPage({ periods = [], onCancel }: PurchaseFormPagePro
   const periodStatus = resolvePostingPeriodStatus(postingDate, periods);
   const previewTotal = computePurchaseLinesPreviewScaled(lines, freightCost, vatRate);
 
+  const parseXmlMutation = useMutation({
+    mutationFn: (xmlContent: string) => tradingApi.parseEInvoiceXml('INPUT', xmlContent),
+    onSuccess: (parsed) => {
+      setParsedInvoice(parsed);
+      setPostingDate(parsed.invoice_date);
+      const firstRate = parsed.lines[0]?.vat_rate;
+      if (firstRate === '0.10') setVatRate('10');
+      else if (firstRate === '0.08') setVatRate('8');
+      else if (firstRate === '0.05') setVatRate('5');
+      else if (firstRate === '0' || firstRate === 'KCT') setVatRate('0');
+      if (parsed.lines.length > 0) {
+        setLines(
+          parsed.lines.map((l, idx) => ({
+            key: idx + 1,
+            qty: l.qty || '1',
+            unit_cost: l.unit_price || '0',
+          })),
+        );
+        setNextLineKey(parsed.lines.length + 1);
+      }
+      form.setFieldsValue({
+        ...(parsed.matched_partner_id ? { supplier_id: parsed.matched_partner_id } : {}),
+        description: `Mua hàng HĐ ${parsed.invoice_serial}-${parsed.invoice_no} (${parsed.seller.name})`,
+      });
+      void message.success(`Đã đọc HĐĐT ${parsed.invoice_serial}-${parsed.invoice_no}`);
+    },
+    onError: (err: Error) => void message.error(err.message),
+  });
+
   const createMutation = useMutation({
     mutationFn: (values: { supplier_id: number; warehouse_id: number; description: string }) => {
       const missingItem = lines.some((l) => !l.item_id);
@@ -90,6 +128,14 @@ export function PurchaseFormPage({ periods = [], onCancel }: PurchaseFormPagePro
         vat_rate: vatRate,
         description: values.description,
         idempotency_key: idempotencyKey,
+        ...(parsedInvoice
+          ? {
+              invoice_serial: parsedInvoice.invoice_serial,
+              invoice_no: parsedInvoice.invoice_no,
+              invoice_date: parsedInvoice.invoice_date,
+              partner_tax_code: parsedInvoice.seller.tax_code || undefined,
+            }
+          : {}),
       });
     },
     onSuccess: async (res) => {
@@ -106,8 +152,50 @@ export function PurchaseFormPage({ periods = [], onCancel }: PurchaseFormPagePro
   return (
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Lập Hóa đơn Mua hàng Nhiều dòng (VAS 02 & Công nợ 331)</Typography.Title>}
-      extra={<Button onClick={onCancel}>Quay lại</Button>}
+      extra={
+        <Space>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xml,text/xml,application/xml"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              void file
+                .text()
+                .then((txt) => parseXmlMutation.mutate(txt))
+                .catch((err) => message.error((err as Error).message));
+              e.target.value = '';
+            }}
+          />
+          <Button
+            icon={<UploadOutlined />}
+            loading={parseXmlMutation.isPending}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Nhập HĐĐT XML
+          </Button>
+          <Button onClick={onCancel}>Quay lại</Button>
+        </Space>
+      }
     >
+      {parsedInvoice?.duplicate_voucher_number && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={`Cảnh báo trùng hóa đơn: ${parsedInvoice.invoice_serial}-${parsedInvoice.invoice_no} đã tồn tại ở chứng từ ${parsedInvoice.duplicate_voucher_number}`}
+        />
+      )}
+      {parsedInvoice && !parsedInvoice.partner_matched && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={`Chưa tìm thấy NCC có MST ${parsedInvoice.seller.tax_code} (${parsedInvoice.seller.name}). Vui lòng chọn hoặc tạo NCC.`}
+        />
+      )}
       {masterDataError && (
         <Alert
           type="error"
@@ -137,6 +225,7 @@ export function PurchaseFormPage({ periods = [], onCancel }: PurchaseFormPagePro
         />
       )}
       <Form
+        form={form}
         layout="vertical"
         style={{ maxWidth: 760 }}
         initialValues={{ description: 'Mua hàng nhập kho', idempotency_key: idempotencyKey }}
@@ -230,7 +319,12 @@ export function PurchaseFormPage({ periods = [], onCancel }: PurchaseFormPagePro
               value={vatRate}
               onChange={setVatRate}
               style={{ width: 120 }}
-              options={[{ value: '0', label: '0%' }, { value: '8', label: '8%' }, { value: '10', label: '10%' }]}
+              options={[
+                { value: '0', label: '0%' },
+                { value: '5', label: '5%' },
+                { value: '8', label: '8%' },
+                { value: '10', label: '10%' },
+              ]}
             />
           </Form.Item>
         </Space>

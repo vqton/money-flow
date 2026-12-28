@@ -28,6 +28,9 @@ function isClientPlanePath(path: string): boolean {
     path.startsWith('/api/v1/tax/') ||
     path.startsWith('/api/v1/construction/') ||
     path.startsWith('/api/v1/services/') ||
+    path.startsWith('/api/v1/assets/') ||
+    path.startsWith('/api/v1/payroll/') ||
+    path.startsWith('/api/v1/mdm/') ||
     path.startsWith('/api/v1/documents')
   );
 }
@@ -64,6 +67,38 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     return undefined as T;
   }
   return (await res.json()) as T;
+}
+
+export async function downloadClientXml(path: string, fallbackFilename: string): Promise<void> {
+  const contextHeaders: Record<string, string> =
+    expectedClientContext && isClientPlanePath(path)
+      ? { 'X-Client-Context': expectedClientContext }
+      : {};
+  const res = await fetch(path, {
+    credentials: 'include',
+    headers: contextHeaders,
+  });
+  if (!res.ok) {
+    let code = 'HTTP_ERROR';
+    let message = res.statusText;
+    try {
+      const body = (await res.json()) as ApiErrorBody;
+      code = body.code ?? code;
+      message = body.message ?? message;
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new ApiClientError(res.status, code, message);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fallbackFilename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 export type AuthMe = components['schemas']['AuthMe'];
@@ -288,6 +323,10 @@ export interface TradingSalePayload {
   vat_rate?: string;
   description: string;
   idempotency_key: string;
+  invoice_serial?: string;
+  invoice_no?: string;
+  invoice_date?: string;
+  partner_tax_code?: string;
 }
 
 export interface TradingSaleResult {
@@ -491,6 +530,10 @@ export interface PurchaseInvoicePayload {
   vat_rate?: string;
   description: string;
   idempotency_key: string;
+  invoice_serial?: string;
+  invoice_no?: string;
+  invoice_date?: string;
+  partner_tax_code?: string;
 }
 
 export interface PurchaseInvoiceResult {
@@ -540,7 +583,48 @@ export interface InventoryMovementSummaryDto {
   status: string;
 }
 
+export interface EInvoicePartyDto {
+  tax_code: string;
+  name: string;
+  address: string;
+}
+
+export interface EInvoiceLineDto {
+  line_no: number;
+  item_name: string;
+  uom: string;
+  qty: string;
+  unit_price: string;
+  vat_rate: string;
+  net_amount: string;
+  vat_amount: string;
+}
+
+export interface ParsedEInvoiceDto {
+  mode: 'INPUT' | 'OUTPUT';
+  invoice_serial: string;
+  invoice_no: string;
+  invoice_date: string;
+  currency_code: string;
+  seller: EInvoicePartyDto;
+  buyer: EInvoicePartyDto;
+  partner_matched: boolean;
+  matched_partner_id: number | null;
+  matched_partner_name: string | null;
+  duplicate_voucher_id: number | null;
+  duplicate_voucher_number: string | null;
+  lines: EInvoiceLineDto[];
+  total_net: string;
+  total_vat: string;
+  total_gross: string;
+}
+
 export const tradingApi = {
+  parseEInvoiceXml: (mode: 'INPUT' | 'OUTPUT', xml_content: string) =>
+    apiFetch<ParsedEInvoiceDto>('/api/v1/trading/einvoice/parse', {
+      method: 'POST',
+      body: JSON.stringify({ mode, xml_content }),
+    }),
   listPurchases: () => apiFetch<TradingPurchaseListItem[]>('/api/v1/trading/purchases'),
   listReturnableReceipts: () =>
     apiFetch<ReturnableReceiptItem[]>('/api/v1/trading/purchase-returns/eligible'),
@@ -629,5 +713,281 @@ export const reportingApi = {
   balanceSheet: (asOf: string) =>
     apiFetch<BalanceSheetDto>(
       `/api/v1/reports/balance-sheet?as_of=${encodeURIComponent(asOf)}`,
+    ),
+  financialNotes: (asOf: string, periodCode: string) =>
+    apiFetch<FinancialNotesDto>(
+      `/api/v1/reports/financial-notes?as_of=${encodeURIComponent(asOf)}&period_code=${encodeURIComponent(periodCode)}`,
+    ),
+  downloadHtkkBctcXml: (asOf: string, periodCode: string) =>
+    downloadClientXml(
+      `/api/v1/reports/htkk/bctc?as_of=${encodeURIComponent(asOf)}&period_code=${encodeURIComponent(periodCode)}`,
+      `BCTC_${asOf}.xml`,
+    ),
+};
+
+export interface FixedAssetDto {
+  id: number;
+  code: string;
+  name: string;
+  asset_account: string;
+  accum_account: string;
+  expense_account: string;
+  original_cost: string;
+  accumulated_depreciation: string;
+  remaining_nbv: string;
+  useful_life_months: number;
+  start_date: string;
+  is_active: boolean;
+}
+
+export interface CreateFixedAssetPayload {
+  code: string;
+  name: string;
+  asset_account?: string;
+  accum_account?: string;
+  expense_account?: string;
+  original_cost: string;
+  useful_life_months: number;
+  start_date: string;
+}
+
+export interface PrepaidExpenseDto {
+  id: number;
+  code: string;
+  name: string;
+  prepaid_account: string;
+  expense_account: string;
+  total_amount: string;
+  amortized_amount: string;
+  remaining_amount: string;
+  useful_life_months: number;
+  start_date: string;
+  is_active: boolean;
+}
+
+export interface CreatePrepaidExpensePayload {
+  code: string;
+  name: string;
+  prepaid_account?: string;
+  expense_account?: string;
+  total_amount: string;
+  useful_life_months: number;
+  start_date: string;
+}
+
+export interface PeriodRunResponseDto {
+  period_code: string;
+  total_amount: string;
+  voucher_id: number | null;
+  item_count: number;
+  replayed: boolean;
+}
+
+export const assetsApi = {
+  listFixedAssets: () => apiFetch<FixedAssetDto[]>('/api/v1/assets/fixed-assets'),
+  createFixedAsset: (payload: CreateFixedAssetPayload) =>
+    apiFetch<FixedAssetDto>('/api/v1/assets/fixed-assets', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  depreciatePeriod: (period_code: string, idempotency_key: string) =>
+    apiFetch<PeriodRunResponseDto>('/api/v1/assets/depreciate-period', {
+      method: 'POST',
+      body: JSON.stringify({ period_code, idempotency_key }),
+    }),
+  listPrepaidExpenses: () => apiFetch<PrepaidExpenseDto[]>('/api/v1/assets/prepaid'),
+  createPrepaidExpense: (payload: CreatePrepaidExpensePayload) =>
+    apiFetch<PrepaidExpenseDto>('/api/v1/assets/prepaid', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  amortizePeriod: (period_code: string, idempotency_key: string) =>
+    apiFetch<PeriodRunResponseDto>('/api/v1/assets/amortize-period', {
+      method: 'POST',
+      body: JSON.stringify({ period_code, idempotency_key }),
+    }),
+};
+
+export interface DepartmentDto {
+  id: number;
+  code: string;
+  name: string;
+  default_expense_account: string;
+  is_active: boolean;
+}
+
+export interface EmployeeDto {
+  id: number;
+  code: string;
+  full_name: string;
+  department_id: number | null;
+  base_salary: string;
+  insurance_salary: string;
+  dependents_count: number;
+  is_active: boolean;
+}
+
+export interface PayrollRunDto {
+  id: number;
+  period_code: string;
+  voucher_id: number;
+  total_gross: string;
+  total_employer_ins: string;
+  total_employee_ins: string;
+  total_pit: string;
+  total_net: string;
+}
+
+export interface RunPayrollResponseDto {
+  run: PayrollRunDto;
+  replayed: boolean;
+}
+
+export const payrollApi = {
+  listRuns: (periodCode?: string) => {
+    const qs = periodCode ? `?period_code=${encodeURIComponent(periodCode)}` : '';
+    return apiFetch<PayrollRunDto[]>(`/api/v1/payroll/runs${qs}`);
+  },
+  runPayroll: (period_code: string, idempotency_key: string) =>
+    apiFetch<RunPayrollResponseDto>('/api/v1/payroll/runs', {
+      method: 'POST',
+      body: JSON.stringify({ period_code, idempotency_key }),
+    }),
+  listDepartments: () => apiFetch<DepartmentDto[]>('/api/v1/mdm/departments'),
+  createDepartment: (payload: { code: string; name: string; default_expense_account?: string }) =>
+    apiFetch<DepartmentDto>('/api/v1/mdm/departments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listEmployees: () => apiFetch<EmployeeDto[]>('/api/v1/mdm/employees'),
+  createEmployee: (payload: {
+    code: string;
+    full_name: string;
+    department_id?: number | null;
+    base_salary: string;
+    insurance_salary: string;
+    dependents_count: number;
+  }) =>
+    apiFetch<EmployeeDto>('/api/v1/mdm/employees', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
+
+export interface ExchangeRateDto {
+  id: number;
+  currency_code: string;
+  rate_date: string;
+  rate: string;
+}
+
+export interface FxMonetaryItemPayload {
+  account_code: string;
+  is_asset: boolean;
+  foreign_amount: string;
+  book_vnd_amount: string;
+}
+
+export interface FxRevaluationDto {
+  period_code: string;
+  currency_code: string;
+  closing_rate: string;
+  net_fx_diff: string;
+  voucher_id: number | null;
+  replayed: boolean;
+}
+
+export const fxApi = {
+  listRates: () => apiFetch<ExchangeRateDto[]>('/api/v1/accounting/exchange-rates'),
+  upsertRate: (payload: { currency_code: string; rate_date: string; rate: string }) =>
+    apiFetch<ExchangeRateDto>('/api/v1/accounting/exchange-rates', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  revaluePeriod: (
+    periodCode: string,
+    payload: {
+      currency_code: string;
+      closing_rate: string;
+      monetary_items: FxMonetaryItemPayload[];
+      idempotency_key: string;
+    },
+  ) =>
+    apiFetch<FxRevaluationDto>(
+      `/api/v1/accounting/periods/${encodeURIComponent(periodCode)}/fx-revaluation`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+};
+
+export interface VatLedgerRowDto {
+  voucher_id: number;
+  voucher_number: string;
+  posting_date: string;
+  direction: 'INPUT' | 'OUTPUT';
+  invoice_serial: string | null;
+  invoice_no: string | null;
+  invoice_date: string | null;
+  partner_tax_code: string | null;
+  description: string;
+  vat_amount: string;
+}
+
+export interface CitProvisionDto {
+  period_code: string;
+  accounting_profit: string;
+  non_deductible_expenses: string;
+  loss_carryforward: string;
+  tax_rate: string;
+  cit_amount: string;
+  voucher_id: number | null;
+  replayed: boolean;
+}
+
+export interface NoteAccountBalanceDto {
+  account_code: string;
+  name_vi: string;
+  balance: string;
+}
+
+export interface FinancialNotesDto {
+  as_of: string;
+  period_code: string;
+  company: {
+    company_id: string;
+    legal_name: string;
+    regime_code: string;
+    fiscal_year_start_month: number;
+    functional_currency: string;
+  } | null;
+  cash_breakdown: NoteAccountBalanceDto[];
+  fixed_assets: NoteAccountBalanceDto[];
+  inventory_summary: Array<{ sku: string; name: string; qty_on_hand: string; total_value: string }>;
+  taxes: NoteAccountBalanceDto[];
+  equity: NoteAccountBalanceDto[];
+  pnl_breakdown: IncomeStatementDto;
+}
+
+export const taxApi = {
+  vatLedger: (periodCode: string, direction?: 'INPUT' | 'OUTPUT') => {
+    const dir = direction ? `&direction=${direction}` : '';
+    return apiFetch<VatLedgerRowDto[]>(
+      `/api/v1/tax/vat-ledger?period_code=${encodeURIComponent(periodCode)}${dir}`,
+    );
+  },
+  postCitProvision: (payload: {
+    period_code: string;
+    non_deductible_expenses: string;
+    loss_carryforward: string;
+    tax_rate?: string;
+    idempotency_key: string;
+  }) =>
+    apiFetch<CitProvisionDto>('/api/v1/tax/cit-provision', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  downloadHtkkVatXml: (periodCode: string) =>
+    downloadClientXml(
+      `/api/v1/tax/htkk/vat-01gtgt?period_code=${encodeURIComponent(periodCode)}`,
+      `01_GTGT_${periodCode}.xml`,
     ),
 };

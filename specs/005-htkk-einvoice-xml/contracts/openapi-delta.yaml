@@ -1,0 +1,59 @@
+# API Contracts Delta: 005-htkk-einvoice-xml
+
+paths:
+  /api/v1/tax/htkk/vat-01gtgt:
+    get:
+      summary: Export HTKK 01/GTGT XML (monthly YYYY-MM or quarterly YYYY-QN)
+      parameters:
+        - name: period_code
+          in: query
+          required: true
+          schema: { type: string, example: "2026-12" }
+      responses:
+        "200":
+          description: UTF-8 HTKK XML attachment
+          content:
+            application/xml:
+              schema: { type: string }
+        "422":
+          description: Invalid period_code format
+
+  /api/v1/reports/htkk/bctc:
+    get:
+      summary: Export HTKK BCTC XML (B 01-DN, B 02-DN, B 03-DN)
+      parameters:
+        - name: as_of
+          in: query
+          required: true
+          schema: { type: string, format: date, example: "2026-12-31" }
+        - name: period_code
+          in: query
+          required: true
+          schema: { type: string, example: "2026-12" }
+      responses:
+        "200":
+          description: UTF-8 HTKK BCTC XML attachment
+          content:
+            application/xml:
+              schema: { type: string }
+        "422":
+          description: Unbalanced B 01-DN or invalid date/period
+
+  /api/v1/trading/einvoice/parse:
+    post:
+      summary: Parse Vietnamese TT 78/2021 <HDon> XML and check partner/duplicate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode, xml_content]
+              properties:
+                mode: { type: string, enum: [INPUT, OUTPUT] }
+                xml_content: { type: string }
+      responses:
+        "200":
+          description: ParsedEInvoiceDto preview
+        "422":
+          description: Malformed XML, missing <HDon> tags, or > 5 MiB payload

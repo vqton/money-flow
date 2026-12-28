@@ -95,6 +95,9 @@ describe('WorkspacePage client context & cache safety', () => {
     expect(resolveRouteFromPath('/vouchers', true)).toBe('ACC-GL-001');
     expect(resolveRouteFromPath('/period-close', true)).toBe('ACC-GL-006');
     expect(resolveRouteFromPath('/sales-returns/new', true)).toBe('ACC-SAL-003');
+    expect(resolveRouteFromPath('/assets', true)).toBe('ACC-AST-001');
+    expect(resolveRouteFromPath('/payroll', true)).toBe('ACC-PAY-001');
+    expect(resolveRouteFromPath('/fx-revaluation', true)).toBe('ACC-GL-007');
     expect(resolveRouteFromPath('/unknown', true)).toBe('ACC-DASH-001');
     expect(resolveRouteFromPath('/unknown', false)).toBe('FIRM-DASH-001');
   });

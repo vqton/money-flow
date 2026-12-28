@@ -35,6 +35,9 @@ export type RouteKey =
   | 'ACC-GL-004'
   | 'ACC-GL-005'
   | 'ACC-GL-006'
+  | 'ACC-GL-007'
+  | 'ACC-AST-001'
+  | 'ACC-PAY-001'
   | 'ACC-CASH-001'
   | 'ACC-CASH-002'
   | 'ACC-PUR-001'
@@ -124,8 +127,11 @@ export function AppShell({
             { key: 'ACC-GL-004', label: 'Sổ cái & NKC' },
             { key: 'ACC-GL-005', label: 'Bảng cân đối TK' },
             { key: 'ACC-GL-006', label: 'Khóa sổ cuối kỳ' },
+            { key: 'ACC-GL-007', label: 'Tỷ giá & Đánh giá lại' },
           ],
         },
+        { key: 'ACC-AST-001', icon: <BookOutlined />, label: 'TSCĐ & CP trả trước' },
+        { key: 'ACC-PAY-001', icon: <TeamOutlined />, label: 'Tiền lương & BHXH' },
         { key: 'ACC-CASH-001', icon: <BankOutlined />, label: 'Tiền mặt & Ngân hàng' },
         { key: 'ACC-PUR-001', icon: <BookOutlined />, label: 'Mua hàng' },
         { key: 'ACC-SAL-001', icon: <BookOutlined />, label: 'Bán hàng' },

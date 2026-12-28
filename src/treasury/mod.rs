@@ -1,7 +1,9 @@
 //! Treasury & Subledgers: Customers, Suppliers, Bank Accounts, and AR/AP reconciliation.
 
 pub mod allocation;
+pub mod master_data;
 pub use allocation::*;
+pub use master_data::*;
 
 use crate::{
     accounting_core::{VoucherLineInput, context::ActiveClient, vouchers::post_voucher_in_tx},

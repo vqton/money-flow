@@ -172,20 +172,18 @@ pub fn aggregate_cash_flow_lines(
     buckets
 }
 
-/// Returns Cash Flow Statement (`B 03-DN`, Direct Method) for `[from_date, to_date]`.
-#[get("/api/v1/reports/cash-flow")]
-pub async fn cash_flow_statement(
-    control_pool: web::Data<PgPool>,
-    cfg: web::Data<AppConfig>,
-    user: AuthenticatedUser,
-    query: web::Query<CashFlowQuery>,
-) -> Result<HttpResponse, ApiError> {
-    if query.from_date > query.to_date {
+/// Computes Cash Flow Statement (`B 03-DN`, Direct Method) for `[from_date, to_date]`.
+pub async fn compute_cash_flow_for_range(
+    pool: &PgPool,
+    company_id: &str,
+    from_date: NaiveDate,
+    to_date: NaiveDate,
+) -> Result<CashFlowStatementDto, ApiError> {
+    if from_date > to_date {
         return Err(ApiError::UnprocessableEntity(
             "from_date must be <= to_date".to_string(),
         ));
     }
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
 
     let opening_cash: Decimal = sqlx::query_scalar(
         "SELECT COALESCE(SUM(l.debit - l.credit), 0)
@@ -195,9 +193,9 @@ pub async fn cash_flow_statement(
            AND v.posting_date < $2
            AND (l.account_code LIKE '111%' OR l.account_code LIKE '112%' OR l.account_code LIKE '113%')",
     )
-    .bind(&client.company_id)
-    .bind(query.from_date)
-    .fetch_one(&client.pool)
+    .bind(company_id)
+    .bind(from_date)
+    .fetch_one(pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
@@ -209,9 +207,9 @@ pub async fn cash_flow_statement(
            AND v.posting_date <= $2
            AND (l.account_code LIKE '111%' OR l.account_code LIKE '112%' OR l.account_code LIKE '113%')",
     )
-    .bind(&client.company_id)
-    .bind(query.to_date)
-    .fetch_one(&client.pool)
+    .bind(company_id)
+    .bind(to_date)
+    .fetch_one(pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
@@ -229,10 +227,10 @@ pub async fn cash_flow_statement(
            )
          ORDER BY l.voucher_id ASC, l.line_no ASC",
     )
-    .bind(&client.company_id)
-    .bind(query.from_date)
-    .bind(query.to_date)
-    .fetch_all(&client.pool)
+    .bind(company_id)
+    .bind(from_date)
+    .bind(to_date)
+    .fetch_all(pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
@@ -353,9 +351,9 @@ pub async fn cash_flow_statement(
         },
     ];
 
-    Ok(HttpResponse::Ok().json(CashFlowStatementDto {
-        from_date: query.from_date,
-        to_date: query.to_date,
+    Ok(CashFlowStatementDto {
+        from_date,
+        to_date,
         operating_cash_flow: op,
         investing_cash_flow: inv,
         financing_cash_flow: fin,
@@ -364,7 +362,26 @@ pub async fn cash_flow_statement(
         closing_cash,
         is_reconciled,
         lines,
-    }))
+    })
+}
+
+/// Returns Cash Flow Statement (`B 03-DN`, Direct Method) for `[from_date, to_date]`.
+#[get("/api/v1/reports/cash-flow")]
+pub async fn cash_flow_statement(
+    control_pool: web::Data<PgPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+    query: web::Query<CashFlowQuery>,
+) -> Result<HttpResponse, ApiError> {
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let dto = compute_cash_flow_for_range(
+        &client.pool,
+        &client.company_id,
+        query.from_date,
+        query.to_date,
+    )
+    .await?;
+    Ok(HttpResponse::Ok().json(dto))
 }
 
 #[cfg(test)]

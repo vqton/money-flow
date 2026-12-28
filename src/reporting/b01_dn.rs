@@ -243,34 +243,25 @@ fn line(code: &str, name_vi: &str, opening: Decimal, closing: Decimal) -> Balanc
     }
 }
 
-/// Returns Statement of Financial Position (`B 01-DN`) as of a cut-off date per TT99/2025.
-#[get("/api/v1/reports/balance-sheet")]
-pub async fn balance_sheet(
-    control_pool: web::Data<PgPool>,
-    cfg: web::Data<AppConfig>,
-    user: AuthenticatedUser,
-    query: web::Query<AsOfQuery>,
-) -> Result<HttpResponse, ApiError> {
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-
+/// Computes Statement of Financial Position (`B 01-DN`) as of a cut-off date.
+pub async fn compute_balance_sheet_for_date(
+    pool: &PgPool,
+    company_id: &str,
+    as_of: NaiveDate,
+) -> Result<BalanceSheetDto, ApiError> {
     let start_month: i16 = sqlx::query_scalar(
         "SELECT fiscal_year_start_month FROM company_profile WHERE company_id = $1",
     )
-    .bind(&client.company_id)
-    .fetch_optional(&client.pool)
+    .bind(company_id)
+    .fetch_optional(pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?
     .unwrap_or(1);
 
-    let fy_start = fiscal_year_start_for(query.as_of, start_month);
+    let fy_start = fiscal_year_start_for(as_of, start_month);
     let (open, close) = tokio::try_join!(
-        load_b01_snapshot(
-            &client.pool,
-            &client.company_id,
-            fy_start,
-            Some(query.as_of)
-        ),
-        load_b01_snapshot(&client.pool, &client.company_id, query.as_of, None),
+        load_b01_snapshot(pool, company_id, fy_start, Some(as_of)),
+        load_b01_snapshot(pool, company_id, as_of, None),
     )?;
 
     let open_short = open.cash_110
@@ -437,15 +428,28 @@ pub async fn balance_sheet(
         close.total_equity,
     );
 
-    Ok(HttpResponse::Ok().json(BalanceSheetDto {
-        as_of: query.as_of,
+    Ok(BalanceSheetDto {
+        as_of,
         fiscal_year_start: fy_start,
         total_assets: close.total_assets,
         total_liabilities: close.total_liabilities,
         total_equity: close.total_equity,
         is_balanced,
         lines,
-    }))
+    })
+}
+
+/// Returns Statement of Financial Position (`B 01-DN`) as of a cut-off date per TT99/2025.
+#[get("/api/v1/reports/balance-sheet")]
+pub async fn balance_sheet(
+    control_pool: web::Data<PgPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+    query: web::Query<AsOfQuery>,
+) -> Result<HttpResponse, ApiError> {
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let dto = compute_balance_sheet_for_date(&client.pool, &client.company_id, query.as_of).await?;
+    Ok(HttpResponse::Ok().json(dto))
 }
 
 #[cfg(test)]

@@ -1,0 +1,15 @@
+# OpenAPI Delta (Chặn 2 -> docs/api/openapi.yaml)
+paths:
+  /accounting/uoms: [get, post]
+  /mdm/employees: [get, post]
+  /mdm/departments: [get, post]
+  /accounting/exchange-rates: [get, post]
+  /accounting/periods/{period_code}/fx-revaluation: [post]
+  /treasury/cash/transactions: [post]
+  /tax/vat-ledger: [get]
+  /tax/cit-provision: [post]
+  /assets/fixed-assets: [get, post]
+  /assets/depreciate-period: [post]
+  /assets/prepaid: [get, post]
+  /assets/amortize-period: [post]
+  /payroll/runs: [get, post]

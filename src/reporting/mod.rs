@@ -3,6 +3,8 @@
 pub mod b01_dn;
 pub mod cash_flow;
 pub mod financial_notes;
+pub mod htkk_xml;
+pub mod tax_ledger;
 
 use crate::{
     accounting_core::context::ActiveClient, config::AppConfig, error::ApiError,
@@ -194,6 +196,100 @@ pub(crate) async fn compute_income_statement_for_period(
 
     Ok(IncomeStatementDto {
         period_code: period_code.to_string(),
+        gross_revenue,
+        revenue_deductions,
+        revenue,
+        cogs,
+        gross_profit,
+        financial_income,
+        financial_expenses,
+        selling_expenses,
+        admin_expenses,
+        operating_expenses,
+        operating_profit,
+        other_income,
+        other_expenses,
+        cit_expense,
+        net_profit,
+        prior_period: None,
+    })
+}
+
+pub(crate) async fn compute_income_statement_for_range(
+    pool: &PgPool,
+    company_id: &str,
+    from_date: NaiveDate,
+    to_date: NaiveDate,
+) -> Result<IncomeStatementDto, ApiError> {
+    let sum_prefix = |prefix: &'static str, credit_normal: bool| {
+        let pool = pool.clone();
+        let company_id = company_id.to_string();
+        async move {
+            let sql = if credit_normal {
+                "SELECT COALESCE(SUM(l.credit - l.debit), 0)
+                 FROM voucher_lines l
+                 JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
+                 WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED')
+                   AND v.posting_date BETWEEN $2 AND $3 AND l.account_code LIKE $4
+                   AND NOT EXISTS (
+                       SELECT 1 FROM voucher_lines c
+                       WHERE c.voucher_id = v.id AND c.company_id = v.company_id AND c.account_code = '911'
+                   )"
+            } else {
+                "SELECT COALESCE(SUM(l.debit - l.credit), 0)
+                 FROM voucher_lines l
+                 JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
+                 WHERE l.company_id = $1 AND v.status IN ('POSTED', 'REVERSED')
+                   AND v.posting_date BETWEEN $2 AND $3 AND l.account_code LIKE $4
+                   AND NOT EXISTS (
+                       SELECT 1 FROM voucher_lines c
+                       WHERE c.voucher_id = v.id AND c.company_id = v.company_id AND c.account_code = '911'
+                   )"
+            };
+            sqlx::query_scalar::<_, Decimal>(sql)
+                .bind(&company_id)
+                .bind(from_date)
+                .bind(to_date)
+                .bind(format!("{prefix}%"))
+                .fetch_one(&pool)
+                .await
+                .map_err(|e| ApiError::Internal(e.to_string()))
+        }
+    };
+
+    let (
+        gross_revenue,
+        revenue_deductions,
+        cogs,
+        financial_income,
+        financial_expenses,
+        selling_expenses,
+        admin_expenses,
+        other_income,
+        other_expenses,
+        cit_expense,
+    ) = tokio::try_join!(
+        sum_prefix("511", true),
+        sum_prefix("521", false),
+        sum_prefix("632", false),
+        sum_prefix("515", true),
+        sum_prefix("635", false),
+        sum_prefix("641", false),
+        sum_prefix("642", false),
+        sum_prefix("711", true),
+        sum_prefix("811", false),
+        sum_prefix("821", false),
+    )?;
+
+    let revenue = gross_revenue - revenue_deductions;
+    let gross_profit = revenue - cogs;
+    let operating_expenses = selling_expenses + admin_expenses;
+    let operating_profit =
+        gross_profit + financial_income - (financial_expenses + selling_expenses + admin_expenses);
+    let net_profit = operating_profit + other_income - other_expenses - cit_expense;
+
+    Ok(IncomeStatementDto {
+        period_code: format!("{from_date}..{to_date}"),
         gross_revenue,
         revenue_deductions,
         revenue,

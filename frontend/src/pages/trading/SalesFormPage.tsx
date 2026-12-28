@@ -1,7 +1,14 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, Button, Card, Form, Input, InputNumber, Select, Space, Typography, message } from 'antd';
+import { UploadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { mdmApi, tradingApi, type PeriodDto, type TradingSaleResult } from '../../api/client';
+import {
+  mdmApi,
+  tradingApi,
+  type ParsedEInvoiceDto,
+  type PeriodDto,
+  type TradingSaleResult,
+} from '../../api/client';
 import { formatScaledDecimal, parseDecimalScaled, resolvePostingPeriodStatus } from '../gl/VoucherFormPage';
 
 export interface SalesFormPageProps {
@@ -28,6 +35,9 @@ export function computeSalePreviewScaled(
 
 export function SalesFormPage({ periods = [], onCancel }: SalesFormPageProps) {
   const queryClient = useQueryClient();
+  const [form] = Form.useForm();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [parsedInvoice, setParsedInvoice] = useState<ParsedEInvoiceDto | null>(null);
   const [postingDate, setPostingDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [qty, setQty] = useState('1');
   const [unitPrice, setUnitPrice] = useState('0');
@@ -48,6 +58,34 @@ export function SalesFormPage({ periods = [], onCancel }: SalesFormPageProps) {
   const periodStatus = resolvePostingPeriodStatus(postingDate, periods);
   const previewTotal = computeSalePreviewScaled(qty, unitPrice, vatRate);
 
+  const parseXmlMutation = useMutation({
+    mutationFn: (xmlContent: string) => tradingApi.parseEInvoiceXml('OUTPUT', xmlContent),
+    onSuccess: (parsed) => {
+      setParsedInvoice(parsed);
+      setPostingDate(parsed.invoice_date);
+      const firstLine = parsed.lines[0];
+      if (firstLine) {
+        setQty(firstLine.qty || '1');
+        setUnitPrice(firstLine.unit_price || '0');
+        if (firstLine.vat_rate === '0.10') setVatRate('10');
+        else if (firstLine.vat_rate === '0.08') setVatRate('8');
+        else if (firstLine.vat_rate === '0.05') setVatRate('5');
+        else if (firstLine.vat_rate === '0' || firstLine.vat_rate === 'KCT') setVatRate('0');
+      }
+      form.setFieldsValue({
+        ...(parsed.matched_partner_id ? { customer_id: parsed.matched_partner_id } : {}),
+        description: `Bán hàng HĐ ${parsed.invoice_serial}-${parsed.invoice_no} (${parsed.buyer.name})`,
+      });
+      if (parsed.lines.length > 1) {
+        void message.warning(
+          `Hóa đơn có ${parsed.lines.length} dòng; biểu mẫu bán hàng hiện điền dòng 1 (${parsed.lines[0].item_name}).`,
+        );
+      }
+      void message.success(`Đã đọc HĐĐT ${parsed.invoice_serial}-${parsed.invoice_no}`);
+    },
+    onError: (err: Error) => void message.error(err.message),
+  });
+
   const createMutation = useMutation({
     mutationFn: (values: {
       customer_id: number;
@@ -65,6 +103,14 @@ export function SalesFormPage({ periods = [], onCancel }: SalesFormPageProps) {
         vat_rate: vatRate,
         description: values.description,
         idempotency_key: idempotencyKey,
+        ...(parsedInvoice
+          ? {
+              invoice_serial: parsedInvoice.invoice_serial,
+              invoice_no: parsedInvoice.invoice_no,
+              invoice_date: parsedInvoice.invoice_date,
+              partner_tax_code: parsedInvoice.buyer.tax_code || undefined,
+            }
+          : {}),
       }),
     onSuccess: async (res) => {
       setPostedResult(res);
@@ -79,8 +125,50 @@ export function SalesFormPage({ periods = [], onCancel }: SalesFormPageProps) {
   return (
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Lập Hóa đơn Bán hàng (Doanh thu 511, Giá vốn 632 & Phải thu 131)</Typography.Title>}
-      extra={<Button onClick={onCancel}>Quay lại</Button>}
+      extra={
+        <Space>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xml,text/xml,application/xml"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              void file
+                .text()
+                .then((txt) => parseXmlMutation.mutate(txt))
+                .catch((err) => message.error((err as Error).message));
+              e.target.value = '';
+            }}
+          />
+          <Button
+            icon={<UploadOutlined />}
+            loading={parseXmlMutation.isPending}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Nhập HĐĐT XML
+          </Button>
+          <Button onClick={onCancel}>Quay lại</Button>
+        </Space>
+      }
     >
+      {parsedInvoice?.duplicate_voucher_number && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={`Cảnh báo trùng hóa đơn: ${parsedInvoice.invoice_serial}-${parsedInvoice.invoice_no} đã tồn tại ở chứng từ ${parsedInvoice.duplicate_voucher_number}`}
+        />
+      )}
+      {parsedInvoice && !parsedInvoice.partner_matched && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={`Chưa tìm thấy KH có MST ${parsedInvoice.buyer.tax_code} (${parsedInvoice.buyer.name}). Vui lòng chọn hoặc tạo KH.`}
+        />
+      )}
       {masterDataError && (
         <Alert
           type="error"
@@ -115,6 +203,7 @@ export function SalesFormPage({ periods = [], onCancel }: SalesFormPageProps) {
         />
       )}
       <Form
+        form={form}
         layout="vertical"
         style={{ maxWidth: 560 }}
         initialValues={{ description: 'Bán hàng hóa', idempotency_key: idempotencyKey }}
@@ -163,7 +252,12 @@ export function SalesFormPage({ periods = [], onCancel }: SalesFormPageProps) {
           <Select
             value={vatRate}
             onChange={setVatRate}
-            options={[{ value: '0', label: '0%' }, { value: '8', label: '8%' }, { value: '10', label: '10%' }]}
+            options={[
+              { value: '0', label: '0%' },
+              { value: '5', label: '5%' },
+              { value: '8', label: '8%' },
+              { value: '10', label: '10%' },
+            ]}
           />
         </Form.Item>
         <Form.Item name="description" label="Diễn giải" rules={[{ required: true }]}>

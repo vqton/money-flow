@@ -4,6 +4,7 @@ pub mod books;
 pub mod closing_entries;
 pub mod context;
 pub mod foundation;
+pub mod fx;
 pub mod period_closing;
 pub mod vouchers;
 

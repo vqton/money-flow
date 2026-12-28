@@ -1,7 +1,11 @@
 //! Multi-line Purchase Invoice with proportional VAS 02 freight allocation (Wave 10.16, UC-08).
 
 use crate::{
-    accounting_core::{VoucherLineInput, context::ActiveClient, vouchers::post_voucher_in_tx},
+    accounting_core::{
+        VoucherLineInput,
+        context::ActiveClient,
+        vouchers::{EInvoiceMeta, post_voucher_with_einvoice_in_tx},
+    },
     config::AppConfig,
     error::ApiError,
     firm::auth::AuthenticatedUser,
@@ -84,6 +88,18 @@ pub struct PurchaseInvoiceRequest {
     pub description: String,
     /// Client-supplied idempotency key.
     pub idempotency_key: String,
+    /// Optional e-invoice serial (`Ký hiệu`).
+    #[serde(default)]
+    pub invoice_serial: Option<String>,
+    /// Optional e-invoice number (`Số hóa đơn`).
+    #[serde(default)]
+    pub invoice_no: Option<String>,
+    /// Optional e-invoice issue date.
+    #[serde(default)]
+    pub invoice_date: Option<NaiveDate>,
+    /// Optional counterparty tax code (`MST`).
+    #[serde(default)]
+    pub partner_tax_code: Option<String>,
 }
 
 /// Posts a multi-line purchase invoice atomically: allocates freight by value,
@@ -202,7 +218,13 @@ pub async fn post_purchase_invoice(
         credit: total_payable,
     });
 
-    let (voucher, created) = post_voucher_in_tx(
+    let einvoice = EInvoiceMeta {
+        invoice_serial: body.invoice_serial.clone(),
+        invoice_no: body.invoice_no.clone(),
+        invoice_date: body.invoice_date,
+        partner_tax_code: body.partner_tax_code.clone(),
+    };
+    let (voucher, created) = post_voucher_with_einvoice_in_tx(
         &client.pool,
         &mut tx,
         &client.company_id,
@@ -211,6 +233,7 @@ pub async fn post_purchase_invoice(
         &body.description,
         &body.idempotency_key,
         &voucher_lines,
+        Some(&einvoice),
     )
     .await?;
 

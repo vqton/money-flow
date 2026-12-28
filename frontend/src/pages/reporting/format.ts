@@ -47,3 +47,17 @@ export function getErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message) return error.message;
   return String(error ?? 'Lỗi không xác định');
 }
+
+export const DECIMAL_RE = /^\d{1,14}(\.\d{1,4})?$/;
+
+export function makeIdempotencyKey(): string {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+export function isPositiveDecimal(raw: string): boolean {
+  const s = raw.trim();
+  if (!DECIMAL_RE.test(s)) return false;
+  return /[1-9]/.test(s);
+}

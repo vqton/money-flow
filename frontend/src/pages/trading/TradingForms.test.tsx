@@ -67,6 +67,7 @@ describe('PurchaseFormPage & SalesFormPage', () => {
 
     const html = renderToStaticMarkup(<SalesFormPage onCancel={vi.fn()} onSaved={vi.fn()} />);
     expect(html).toContain('INSUFFICIENT_STOCK');
+    expect(html).toContain('Nhập HĐĐT XML');
     expect(html).toContain('disabled');
   });
 

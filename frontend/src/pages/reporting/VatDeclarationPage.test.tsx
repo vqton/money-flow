@@ -5,7 +5,7 @@ import { VatDeclarationPage } from './VatDeclarationPage';
 
 vi.mock('@tanstack/react-query', async () => {
   const actual = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
-  return { ...actual, useQuery: vi.fn() };
+  return { ...actual, useQuery: vi.fn(), useMutation: vi.fn(() => ({ mutate: vi.fn(), isPending: false })) };
 });
 
 const mockedUseQuery = vi.mocked(useQuery);
@@ -65,5 +65,43 @@ describe('VatDeclarationPage behavioral states', () => {
 
     const html = renderToStaticMarkup(<VatDeclarationPage activePeriod="12/2026" />);
     expect(html).toContain('Không tải được dữ liệu thuế GTGT: 500 Server Error');
+  });
+
+  it('renders Bảng kê 01/GTGT and CIT provision tabs', () => {
+    mockedUseQuery.mockImplementation((opts) => {
+      const key = (opts as { queryKey: string[] }).queryKey;
+      if (key[1] === 'vat-ledger') {
+        return {
+          data: [
+            {
+              voucher_id: 10,
+              voucher_number: 'PKT-0010',
+              posting_date: '2026-12-15',
+              direction: 'OUTPUT',
+              invoice_serial: '1C26TAA',
+              invoice_no: '0000123',
+              invoice_date: '2026-12-15',
+              partner_tax_code: '0101234567',
+              description: 'Bán hàng',
+              vat_amount: '2500000',
+            },
+          ],
+          isLoading: false,
+          isError: false,
+          error: null,
+        } as unknown as ReturnType<typeof useQuery>;
+      }
+      return {
+        data: undefined,
+        isLoading: false,
+        isError: false,
+        error: null,
+      } as unknown as ReturnType<typeof useQuery>;
+    });
+
+    const html = renderToStaticMarkup(<VatDeclarationPage activePeriod="12/2026" />);
+    expect(html).toContain('Bảng kê 01/GTGT');
+    expect(html).toContain('Thuế TNDN tạm tính (8211/3334)');
+    expect(html).toContain('Xuất XML HTKK (01/GTGT)');
   });
 });

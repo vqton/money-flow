@@ -1,16 +1,20 @@
 //! Trading Operations: warehouses, items, periodic weighted-average costing, and inventory-to-GL reconciliation.
 
+pub mod einvoice_xml;
 pub mod periodic_costing;
 pub mod purchase_invoice;
 pub mod sales_return;
+pub use einvoice_xml::*;
 pub use periodic_costing::*;
 pub use purchase_invoice::*;
 pub use sales_return::*;
 
 use crate::{
     accounting_core::{
-        VoucherLineInput, context::ActiveClient, foundation::ensure_open_period,
-        vouchers::post_voucher_in_tx,
+        VoucherLineInput,
+        context::ActiveClient,
+        foundation::ensure_open_period,
+        vouchers::{EInvoiceMeta, post_voucher_in_tx, post_voucher_with_einvoice_in_tx},
     },
     config::AppConfig,
     error::ApiError,
@@ -599,6 +603,18 @@ pub struct TradingPurchaseRequest {
     pub description: String,
     /// Client-supplied idempotency key.
     pub idempotency_key: String,
+    /// Optional e-invoice serial (`Ký hiệu`).
+    #[serde(default)]
+    pub invoice_serial: Option<String>,
+    /// Optional e-invoice number (`Số hóa đơn`).
+    #[serde(default)]
+    pub invoice_no: Option<String>,
+    /// Optional e-invoice issue date.
+    #[serde(default)]
+    pub invoice_date: Option<NaiveDate>,
+    /// Optional counterparty tax code (`MST`).
+    #[serde(default)]
+    pub partner_tax_code: Option<String>,
 }
 
 /// Posts a trading purchase atomically: GL voucher (`Dr 156 + 1331 / Cr 331`), inventory balance/movement, AP subledger, and audit log.
@@ -695,7 +711,13 @@ pub async fn post_trading_purchase(
         credit: total_payable,
     });
 
-    let (voucher, created) = post_voucher_in_tx(
+    let einvoice = EInvoiceMeta {
+        invoice_serial: body.invoice_serial.clone(),
+        invoice_no: body.invoice_no.clone(),
+        invoice_date: body.invoice_date,
+        partner_tax_code: body.partner_tax_code.clone(),
+    };
+    let (voucher, created) = post_voucher_with_einvoice_in_tx(
         &client.pool,
         &mut tx,
         &client.company_id,
@@ -704,6 +726,7 @@ pub async fn post_trading_purchase(
         &body.description,
         &body.idempotency_key,
         &lines,
+        Some(&einvoice),
     )
     .await?;
 
@@ -1199,6 +1222,18 @@ pub struct TradingSaleRequest {
     pub description: String,
     /// Client-supplied idempotency key.
     pub idempotency_key: String,
+    /// Optional e-invoice serial (`Ký hiệu`).
+    #[serde(default)]
+    pub invoice_serial: Option<String>,
+    /// Optional e-invoice number (`Số hóa đơn`).
+    #[serde(default)]
+    pub invoice_no: Option<String>,
+    /// Optional e-invoice issue date.
+    #[serde(default)]
+    pub invoice_date: Option<NaiveDate>,
+    /// Optional counterparty tax code (`MST`).
+    #[serde(default)]
+    pub partner_tax_code: Option<String>,
 }
 
 /// Posts a trading sale atomically: GL revenue + VAT + COGS, inventory issue (blocking negative stock), AR subledger, and audit log.
@@ -1346,7 +1381,13 @@ pub async fn post_trading_sale(
         });
     }
 
-    let (voucher, created) = post_voucher_in_tx(
+    let einvoice = EInvoiceMeta {
+        invoice_serial: body.invoice_serial.clone(),
+        invoice_no: body.invoice_no.clone(),
+        invoice_date: body.invoice_date,
+        partner_tax_code: body.partner_tax_code.clone(),
+    };
+    let (voucher, created) = post_voucher_with_einvoice_in_tx(
         &client.pool,
         &mut tx,
         &client.company_id,
@@ -1355,6 +1396,7 @@ pub async fn post_trading_sale(
         &body.description,
         &body.idempotency_key,
         &lines,
+        Some(&einvoice),
     )
     .await?;
 

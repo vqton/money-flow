@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Spin, Table, Tabs, Typography } from 'antd';
+import { Alert, Button, Card, Spin, Table, Tabs, Typography, message } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { reportingApi } from '../../api/client';
 import { formatVnd, getErrorMessage, periodEndDate, toPeriodCode } from './format';
@@ -16,6 +16,11 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
     queryKey: ['reporting', 'income-statement', periodCode],
     queryFn: () => reportingApi.incomeStatement(periodCode),
     enabled: Boolean(periodCode),
+  });
+  const notesQuery = useQuery({
+    queryKey: ['reporting', 'financial-notes', asOf, periodCode],
+    queryFn: () => reportingApi.financialNotes(asOf, periodCode),
+    enabled: Boolean(asOf) && Boolean(periodCode),
   });
 
   const bsRows = bsQuery.data
@@ -52,8 +57,17 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Báo cáo Tài chính ({periodCode})</Typography.Title>}
       extra={
-        <Button disabled title="Tính năng xuất PDF/Excel sẽ được triển khai ở giai đoạn sau">
-          Xuất PDF / Excel (Sắp có)
+        <Button
+          type="primary"
+          disabled={!bsQuery.data?.is_balanced}
+          onClick={() => {
+            void reportingApi
+              .downloadHtkkBctcXml(asOf, periodCode)
+              .then(() => message.success(`Đã xuất XML HTKK BCTC (${asOf})`))
+              .catch((err) => message.error(getErrorMessage(err)));
+          }}
+        >
+          Xuất XML HTKK BCTC
         </Button>
       }
     >
@@ -121,6 +135,50 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
                     locale={{ emptyText: 'Chưa có số liệu Báo cáo KQ hoạt động kinh doanh.' }}
                     columns={valueColumns}
                   />
+                )}
+              </>
+            ),
+          },
+          {
+            key: 'notes',
+            label: 'Thuyết minh BCTC (B 09-DN)',
+            children: (
+              <>
+                {notesQuery.isError && (
+                  <Alert
+                    type="error"
+                    showIcon
+                    style={{ marginBottom: 16 }}
+                    message={`Không tải được B 09-DN: ${getErrorMessage(notesQuery.error)}`}
+                  />
+                )}
+                {notesQuery.isLoading ? (
+                  <Spin />
+                ) : notesQuery.data ? (
+                  <Table
+                    rowKey={(r) => `${r.group}-${r.account_code}`}
+                    size="small"
+                    pagination={false}
+                    dataSource={[
+                      ...notesQuery.data.cash_breakdown.map((x) => ({ group: 'Tiền & Tương đương tiền', ...x })),
+                      ...notesQuery.data.fixed_assets.map((x) => ({ group: 'Tài sản cố định', ...x })),
+                      ...notesQuery.data.taxes.map((x) => ({ group: 'Thuế & Các khoản nộp NSNN', ...x })),
+                      ...notesQuery.data.equity.map((x) => ({ group: 'Vốn chủ sở hữu', ...x })),
+                    ]}
+                    columns={[
+                      { title: 'Nhóm chỉ tiêu', dataIndex: 'group', width: 220 },
+                      { title: 'TK', dataIndex: 'account_code', width: 90 },
+                      { title: 'Diễn giải', dataIndex: 'name_vi' },
+                      {
+                        title: 'Số dư (VND)',
+                        dataIndex: 'balance',
+                        align: 'right' as const,
+                        render: (v: string) => formatVnd(v),
+                      },
+                    ]}
+                  />
+                ) : (
+                  <Typography.Text type="secondary">Chưa có dữ liệu Thuyết minh BCTC.</Typography.Text>
                 )}
               </>
             ),

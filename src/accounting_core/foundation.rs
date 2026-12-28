@@ -79,6 +79,7 @@ pub fn default_coa_seed() -> &'static [(&'static str, &'static str, &'static str
         ("341", "Vay và nợ thuê tài chính", "CREDIT"),
         ("411", "Vốn đầu tư của chủ sở hữu", "CREDIT"),
         ("4111", "Vốn góp của chủ sở hữu", "CREDIT"),
+        ("413", "Chênh lệch tỷ giá hối đoái", "CREDIT"),
         (
             "4211",
             "Lợi nhuận sau thuế chưa phân phối năm trước",
@@ -103,8 +104,29 @@ pub fn default_coa_seed() -> &'static [(&'static str, &'static str, &'static str
         ("711", "Thu nhập khác", "CREDIT"),
         ("811", "Chi phí khác", "DEBIT"),
         ("821", "Chi phí thuế thu nhập doanh nghiệp", "DEBIT"),
+        ("8211", "Chi phí thuế TNDN hiện hành", "DEBIT"),
         ("911", "Xác định kết quả kinh doanh", "CREDIT"),
     ]
+}
+
+/// Returns the statutory Chart of Accounts filtered for the company's accounting regime
+/// (`TT99_2025` vs `TT133_2016`).
+pub fn default_coa_seed_for_regime(
+    regime_code: &str,
+) -> Vec<(&'static str, &'static str, &'static str)> {
+    let base = default_coa_seed();
+    if regime_code.eq_ignore_ascii_case("TT133_2016") {
+        let mut out: Vec<(&'static str, &'static str, &'static str)> = base
+            .iter()
+            .copied()
+            .filter(|(code, _, _)| !matches!(*code, "521" | "621" | "622" | "623" | "627" | "641"))
+            .collect();
+        out.push(("6421", "Chi phí bán hàng", "DEBIT"));
+        out.push(("6422", "Chi phí quản lý kinh doanh", "DEBIT"));
+        out
+    } else {
+        base.to_vec()
+    }
 }
 
 /// Company profile DTO.
@@ -260,8 +282,16 @@ pub async fn seed_accounts(
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
+    let regime_code: String =
+        sqlx::query_scalar("SELECT regime_code FROM company_profile WHERE company_id = $1")
+            .bind(&client.company_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?
+            .unwrap_or_else(|| "TT99_2025".to_string());
+
     let mut seeded_count: u64 = 0;
-    for (code, name_vi, normal_balance) in default_coa_seed() {
+    for (code, name_vi, normal_balance) in default_coa_seed_for_regime(&regime_code) {
         let res = sqlx::query(
             "INSERT INTO chart_of_accounts (account_code, company_id, name_vi, normal_balance, is_active)
              VALUES ($1, $2, $3, $4, TRUE)
@@ -737,12 +767,23 @@ mod tests {
     fn default_coa_seed_has_core_accounts() {
         let seed = default_coa_seed();
         for code in [
-            "1111", "154", "211", "214", "3334", "334", "4211", "4212", "5111", "621", "911",
+            "1111", "154", "211", "214", "3334", "334", "413", "4211", "4212", "5111", "621",
+            "8211", "911",
         ] {
             assert!(
                 seed.iter().any(|(c, _, _)| *c == code),
                 "missing statutory account {code}"
             );
         }
+    }
+
+    #[test]
+    fn coa_seed_respects_tt133_regime() {
+        let tt133 = default_coa_seed_for_regime("TT133_2016");
+        assert!(!tt133.iter().any(|(c, _, _)| *c == "621"));
+        assert!(!tt133.iter().any(|(c, _, _)| *c == "641"));
+        assert!(!tt133.iter().any(|(c, _, _)| *c == "521"));
+        assert!(tt133.iter().any(|(c, _, _)| *c == "6421"));
+        assert!(tt133.iter().any(|(c, _, _)| *c == "6422"));
     }
 }

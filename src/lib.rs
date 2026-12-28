@@ -1,11 +1,13 @@
 //! `accounting` — Unified Modular Monolith for Vietnamese Accounting Service Providers.
 
 pub mod accounting_core;
+pub mod assets;
 pub mod config;
 pub mod error;
 pub mod firm;
 pub mod industries;
 pub mod ops;
+pub mod payroll;
 pub mod reporting;
 pub mod trading;
 pub mod treasury;
@@ -54,6 +56,9 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(accounting_core::closing_entries::close_fiscal_year)
         .service(accounting_core::foundation::close_period)
         .service(accounting_core::foundation::reopen_period)
+        .service(accounting_core::fx::list_exchange_rates)
+        .service(accounting_core::fx::upsert_exchange_rate)
+        .service(accounting_core::fx::revalue_period_fx)
         .service(accounting_core::vouchers::post_voucher)
         .service(accounting_core::vouchers::void_voucher)
         .service(accounting_core::vouchers::adjust_voucher)
@@ -72,6 +77,13 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(treasury::record_customer_receipt)
         .service(treasury::record_supplier_payment)
         .service(treasury::list_cash_transactions)
+        .service(treasury::list_uoms)
+        .service(treasury::create_uom)
+        .service(treasury::list_departments)
+        .service(treasury::create_department)
+        .service(treasury::list_employees)
+        .service(treasury::create_employee)
+        .service(treasury::post_direct_cash_transaction)
         .service(trading::create_warehouse)
         .service(trading::list_warehouses)
         .service(trading::create_item)
@@ -85,17 +97,30 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(trading::post_purchase_return)
         .service(trading::post_trading_sale)
         .service(trading::sales_return::post_sales_return)
+        .service(trading::einvoice_xml::parse_einvoice)
         .service(trading::list_trading_sales)
         .service(trading::list_inventory_movements)
         .service(trading::post_warehouse_transfer)
         .service(trading::recalculate_period_cost)
         .service(trading::inventory_reconciliation)
         .service(reporting::vat_summary)
+        .service(reporting::tax_ledger::vat_ledger)
+        .service(reporting::tax_ledger::post_cit_provision)
+        .service(reporting::htkk_xml::export_htkk_vat_01gtgt)
+        .service(reporting::htkk_xml::export_htkk_bctc)
         .service(reporting::income_statement)
         .service(reporting::b01_dn::balance_sheet)
         .service(reporting::cash_flow::cash_flow_statement)
         .service(reporting::financial_notes::financial_notes)
         .service(reporting::dashboard_kpis)
+        .service(assets::list_fixed_assets)
+        .service(assets::create_fixed_asset)
+        .service(assets::depreciate_period)
+        .service(assets::list_prepaid_expenses)
+        .service(assets::create_prepaid_expense)
+        .service(assets::amortize_period)
+        .service(payroll::list_payroll_runs)
+        .service(payroll::run_payroll)
         .service(industries::create_project)
         .service(industries::list_projects)
         .service(industries::record_project_cost)

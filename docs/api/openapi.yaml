@@ -987,6 +987,126 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VatSummary'
+  /tax/vat-ledger:
+    get:
+      summary: Get itemized statutory VAT invoice ledger (Bảng kê 01/GTGT)
+      parameters:
+        - name: period_code
+          in: query
+          required: true
+          schema: { type: string }
+        - name: direction
+          in: query
+          required: false
+          schema: { type: string, enum: [INPUT, OUTPUT] }
+      responses:
+        '200':
+          description: Itemized VAT invoice rows
+  /tax/cit-provision:
+    post:
+      summary: Calculate and post quarterly/annual CIT provision (8211/3334)
+      responses:
+        '201': { description: CIT provision posted }
+        '200': { description: Idempotent replay }
+        '422': { description: Closed period or invalid input }
+  /accounting/uoms:
+    get:
+      summary: List Units of Measure
+      responses:
+        '200': { description: UOM list }
+    post:
+      summary: Create Unit of Measure
+      responses:
+        '201': { description: UOM created }
+  /mdm/departments:
+    get:
+      summary: List departments
+      responses:
+        '200': { description: Department list }
+    post:
+      summary: Create department
+      responses:
+        '201': { description: Department created }
+  /mdm/employees:
+    get:
+      summary: List employees
+      responses:
+        '200': { description: Employee list }
+    post:
+      summary: Create employee
+      responses:
+        '201': { description: Employee created }
+  /accounting/exchange-rates:
+    get:
+      summary: List exchange rates
+      responses:
+        '200': { description: Exchange rate list }
+    post:
+      summary: Upsert exchange rate
+      responses:
+        '201': { description: Exchange rate saved }
+  /accounting/periods/{period_code}/fx-revaluation:
+    post:
+      summary: Run period-end monetary FX revaluation (413, VAS 10)
+      parameters:
+        - name: period_code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '201': { description: FX revaluation posted }
+        '200': { description: Idempotent replay }
+        '422': { description: Closed period or invalid input }
+  /treasury/cash/transactions:
+    post:
+      summary: Post direct cash/bank receipt or payment voucher (CASH_IN/CASH_OUT/BANK_IN/BANK_OUT)
+      responses:
+        '201': { description: Direct cash/bank voucher posted }
+        '200': { description: Idempotent replay }
+        '422': { description: Validation or closed period error }
+  /assets/fixed-assets:
+    get:
+      summary: List fixed assets (211/214)
+      responses:
+        '200': { description: Fixed assets list }
+    post:
+      summary: Register fixed asset
+      responses:
+        '201': { description: Fixed asset created }
+  /assets/depreciate-period:
+    post:
+      summary: Run monthly fixed asset depreciation (Dr expense / Cr 214)
+      responses:
+        '201': { description: Depreciation run posted }
+        '200': { description: Idempotent replay }
+        '422': { description: Closed period error }
+  /assets/prepaid:
+    get:
+      summary: List prepaid expenses (242)
+      responses:
+        '200': { description: Prepaid expenses list }
+    post:
+      summary: Register prepaid expense
+      responses:
+        '201': { description: Prepaid expense created }
+  /assets/amortize-period:
+    post:
+      summary: Run monthly prepaid expense amortization (Dr expense / Cr 242)
+      responses:
+        '201': { description: Amortization run posted }
+        '200': { description: Idempotent replay }
+        '422': { description: Closed period error }
+  /payroll/runs:
+    get:
+      summary: List payroll runs
+      responses:
+        '200': { description: Payroll runs list }
+    post:
+      summary: Run monthly payroll & social insurance (334/338/3335)
+      responses:
+        '201': { description: Payroll run posted }
+        '200': { description: Idempotent replay }
+        '422': { description: Closed period or no active employees }
   /reports/income-statement:
     get:
       summary: Get Income Statement (B 02-DN) for a period
