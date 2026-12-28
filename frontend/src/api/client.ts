@@ -778,6 +778,35 @@ export const firmSettingsApi = {
     }),
 };
 
+export interface StatutoryPolicyParamDto {
+  id: number;
+  param_key: string;
+  param_value: string;
+  effective_from: string;
+  effective_to: string | null;
+  legal_basis: string;
+  description: string;
+}
+
+export const policyParamsApi = {
+  list: (asOf?: string) => {
+    const qs = asOf ? `?as_of=${encodeURIComponent(asOf)}` : '';
+    return apiFetch<StatutoryPolicyParamDto[]>(`/api/v1/firm/policy-params${qs}`);
+  },
+  create: (payload: {
+    param_key: string;
+    param_value: string;
+    effective_from: string;
+    effective_to?: string | null;
+    legal_basis: string;
+    description: string;
+  }) =>
+    apiFetch<StatutoryPolicyParamDto>('/api/v1/firm/policy-params', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
+
 export interface StoredDocumentDto {
   id: number;
   doc_type: 'INVOICE' | 'RECEIPT' | 'CONTRACT' | 'OTHER';

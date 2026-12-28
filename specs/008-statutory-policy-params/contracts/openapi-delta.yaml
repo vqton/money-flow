@@ -1,0 +1,18 @@
+# API Contracts Delta: 008-statutory-policy-params
+
+paths:
+  /api/v1/firm/policy-params:
+    get:
+      summary: List statutory policy parameters (optional ?as_of=YYYY-MM-DD filter)
+      parameters:
+        - name: as_of
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        "200": { description: Array of StatutoryPolicyParamDto }
+    post:
+      summary: Add new effective-dated statutory policy parameter (ADMIN only)
+      responses:
+        "201": { description: StatutoryPolicyParamDto }
+        "403": { description: Non-ADMIN rejected }
+        "422": { description: Overlapping effective date range or invalid value }

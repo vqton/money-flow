@@ -46,6 +46,8 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(firm::users_settings::update_firm_user)
         .service(firm::users_settings::get_firm_settings)
         .service(firm::users_settings::update_firm_settings)
+        .service(firm::policy_params::list_policy_params)
+        .service(firm::policy_params::create_policy_param)
         .service(accounting_core::foundation::get_company_profile)
         .service(accounting_core::foundation::list_accounts)
         .service(accounting_core::foundation::upsert_account)

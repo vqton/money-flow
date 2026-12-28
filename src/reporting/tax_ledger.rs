@@ -179,10 +179,10 @@ pub async fn post_cit_provision(
             "period_code and idempotency_key must not be empty".to_string(),
         ));
     }
-    let tax_rate = body.tax_rate.unwrap_or_else(|| Decimal::new(20, 2));
+    let explicit_rate = body.tax_rate;
     if body.non_deductible_expenses < Decimal::ZERO
         || body.loss_carryforward < Decimal::ZERO
-        || tax_rate < Decimal::ZERO
+        || explicit_rate.is_some_and(|r| r < Decimal::ZERO)
     {
         return Err(ApiError::UnprocessableEntity(
             "CIT parameters must be non-negative".to_string(),
@@ -205,6 +205,18 @@ pub async fn post_cit_provision(
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?
     .ok_or_else(|| ApiError::NotFound(format!("period {period_code} not found")))?;
+
+    let tax_rate = match explicit_rate {
+        Some(r) => r,
+        None => {
+            crate::firm::policy_params::resolve_policy_value(
+                control_pool.get_ref(),
+                "CIT_STANDARD_RATE",
+                period_end,
+            )
+            .await?
+        }
+    };
 
     if let Some((voucher_id, accounting_profit, non_ded, loss_cf, rate, cit_amount, existing_key)) =
         sqlx::query_as::<_, (Option<i64>, Decimal, Decimal, Decimal, Decimal, Decimal, String)>(

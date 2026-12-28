@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Card,
+  DatePicker,
   Form,
   Input,
   Modal,
@@ -19,11 +20,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   firmSettingsApi,
   firmUsersApi,
+  policyParamsApi,
   type FirmSettingsDto,
   type ProviderRole,
   type ProviderUserDto,
+  type StatutoryPolicyParamDto,
 } from '../../api/client';
-import { getErrorMessage } from '../reporting/format';
+import { DECIMAL_RE, formatVnd, getErrorMessage } from '../reporting/format';
 
 const ROLE_LABELS: Record<ProviderRole, { label: string; color: string }> = {
   ADMIN: { label: 'Quản trị viên (ADMIN)', color: 'red' },
@@ -35,7 +38,9 @@ export function FirmSettingsPage() {
   const queryClient = useQueryClient();
   const [settingsForm] = Form.useForm<FirmSettingsDto>();
   const [userForm] = Form.useForm();
+  const [policyForm] = Form.useForm();
   const [userModalOpen, setUserModalOpen] = useState(false);
+  const [policyModalOpen, setPolicyModalOpen] = useState(false);
 
   const settingsQuery = useQuery({
     queryKey: ['firm', 'settings'],
@@ -45,6 +50,11 @@ export function FirmSettingsPage() {
   const usersQuery = useQuery({
     queryKey: ['firm', 'users'],
     queryFn: firmUsersApi.list,
+  });
+
+  const policyQuery = useQuery({
+    queryKey: ['firm', 'policy-params'],
+    queryFn: () => policyParamsApi.list(),
   });
 
   useEffect(() => {
@@ -80,6 +90,24 @@ export function FirmSettingsPage() {
     onSuccess: () => {
       void message.success('Đã cập nhật phân quyền');
       void queryClient.invalidateQueries({ queryKey: ['firm', 'users'] });
+    },
+    onError: (err) => void message.error(getErrorMessage(err)),
+  });
+
+  const createPolicyMutation = useMutation({
+    mutationFn: (payload: {
+      param_key: string;
+      param_value: string;
+      effective_from: string;
+      effective_to?: string | null;
+      legal_basis: string;
+      description: string;
+    }) => policyParamsApi.create(payload),
+    onSuccess: () => {
+      void message.success('Đã thêm tham số pháp lý');
+      setPolicyModalOpen(false);
+      policyForm.resetFields();
+      void queryClient.invalidateQueries({ queryKey: ['firm', 'policy-params'] });
     },
     onError: (err) => void message.error(getErrorMessage(err)),
   });
@@ -186,6 +214,45 @@ export function FirmSettingsPage() {
               </>
             ),
           },
+          {
+            key: 'policy',
+            label: 'Tham số Pháp lý',
+            children: (
+              <>
+                <Button type="primary" style={{ marginBottom: 16 }} onClick={() => setPolicyModalOpen(true)}>
+                  Thêm tham số mới
+                </Button>
+                {policyQuery.isError && (
+                  <Alert type="error" showIcon style={{ marginBottom: 16 }} message={getErrorMessage(policyQuery.error)} />
+                )}
+                <Table<StatutoryPolicyParamDto>
+                  rowKey="id"
+                  size="small"
+                  loading={policyQuery.isLoading}
+                  dataSource={policyQuery.data ?? []}
+                  columns={[
+                    { title: 'Mã tham số', dataIndex: 'param_key', width: 210 },
+                    {
+                      title: 'Giá trị',
+                      dataIndex: 'param_value',
+                      align: 'right',
+                      width: 140,
+                      render: (v: string) => formatVnd(v),
+                    },
+                    { title: 'Hiệu lực từ', dataIndex: 'effective_from', width: 115 },
+                    {
+                      title: 'Đến ngày',
+                      dataIndex: 'effective_to',
+                      width: 115,
+                      render: (v: string | null) => v ?? 'Không giới hạn',
+                    },
+                    { title: 'Căn cứ pháp lý', dataIndex: 'legal_basis', width: 190 },
+                    { title: 'Mô tả', dataIndex: 'description' },
+                  ]}
+                />
+              </>
+            ),
+          },
         ]}
       />
 
@@ -219,6 +286,68 @@ export function FirmSettingsPage() {
                 { value: 'ADMIN', label: 'Quản trị viên (ADMIN)' },
               ]}
             />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="Thêm Tham số Pháp lý"
+        open={policyModalOpen}
+        onCancel={() => setPolicyModalOpen(false)}
+        onOk={() => policyForm.submit()}
+        confirmLoading={createPolicyMutation.isPending}
+      >
+        <Form
+          form={policyForm}
+          layout="vertical"
+          onFinish={(vals: {
+            param_key: string;
+            param_value: string;
+            effective_from: { format: (f: string) => string };
+            effective_to?: { format: (f: string) => string } | null;
+            legal_basis: string;
+            description: string;
+          }) => {
+            createPolicyMutation.mutate({
+              param_key: vals.param_key,
+              param_value: vals.param_value.trim(),
+              effective_from: vals.effective_from.format('YYYY-MM-DD'),
+              effective_to: vals.effective_to ? vals.effective_to.format('YYYY-MM-DD') : null,
+              legal_basis: vals.legal_basis.trim(),
+              description: vals.description.trim(),
+            });
+          }}
+        >
+          <Form.Item name="param_key" label="Mã tham số" rules={[{ required: true }]}>
+            <Select
+              options={[
+                { value: 'PIT_PERSONAL_DEDUCTION', label: 'PIT_PERSONAL_DEDUCTION (Giảm trừ bản thân)' },
+                { value: 'PIT_DEPENDENT_DEDUCTION', label: 'PIT_DEPENDENT_DEDUCTION (Giảm trừ NPT)' },
+                { value: 'VAT_REDUCED_RATE', label: 'VAT_REDUCED_RATE (Thuế suất GTGT giảm)' },
+                { value: 'CIT_STANDARD_RATE', label: 'CIT_STANDARD_RATE (Thuế suất TNDN)' },
+                { value: 'INSURANCE_BASE_REF_SALARY', label: 'INSURANCE_BASE_REF_SALARY (Lương tham chiếu BHXH)' },
+                { value: 'INSURANCE_CAP_MULTIPLIER', label: 'INSURANCE_CAP_MULTIPLIER (Hệ số trần BHXH)' },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item
+            name="param_value"
+            label="Giá trị (Decimal)"
+            rules={[{ required: true }, { pattern: DECIMAL_RE, message: 'Giá trị số không hợp lệ' }]}
+          >
+            <Input placeholder="15500000" />
+          </Form.Item>
+          <Form.Item name="effective_from" label="Hiệu lực từ ngày" rules={[{ required: true }]}>
+            <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" />
+          </Form.Item>
+          <Form.Item name="effective_to" label="Đến ngày (bỏ trống nếu không giới hạn)">
+            <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" />
+          </Form.Item>
+          <Form.Item name="legal_basis" label="Căn cứ pháp lý" rules={[{ required: true }]}>
+            <Input placeholder="NQ .../2027/QH15" />
+          </Form.Item>
+          <Form.Item name="description" label="Mô tả" rules={[{ required: true }]}>
+            <Input />
           </Form.Item>
         </Form>
       </Modal>

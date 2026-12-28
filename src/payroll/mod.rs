@@ -86,27 +86,79 @@ pub fn compute_progressive_pit(taxable_income: Decimal) -> Decimal {
     tax.round_dp(0)
 }
 
-/// Computes statutory Vietnamese payroll deductions & employer contributions for one employee.
-pub fn calculate_employee_payroll(
+/// 2026 statutory PIT personal deduction (VND/month).
+pub const PIT_PERSONAL_DEDUCTION_2026: i64 = 15_500_000;
+/// 2026 statutory PIT dependent deduction (VND/month).
+pub const PIT_DEPENDENT_DEDUCTION_2026: i64 = 6_200_000;
+
+/// Effective-dated payroll policy parameters resolved for a period end date.
+#[derive(Debug, Clone, Copy)]
+pub struct PayrollPolicy {
+    /// Monthly personal deduction (e.g. `15,500,000` in 2026, `11,000,000` in 2025).
+    pub personal_deduction: Decimal,
+    /// Monthly dependent deduction (e.g. `6,200,000` in 2026, `4,400,000` in 2025).
+    pub dependent_deduction: Decimal,
+    /// Maximum social insurance contribution base (`20 * INSURANCE_BASE_REF_SALARY`).
+    pub insurance_cap: Decimal,
+}
+
+impl Default for PayrollPolicy {
+    fn default() -> Self {
+        Self {
+            personal_deduction: Decimal::new(PIT_PERSONAL_DEDUCTION_2026, 0),
+            dependent_deduction: Decimal::new(PIT_DEPENDENT_DEDUCTION_2026, 0),
+            insurance_cap: Decimal::new(46_800_000, 0),
+        }
+    }
+}
+
+/// Loads `PayrollPolicy` effective on `as_of` from Control Plane `statutory_policy_params`.
+pub async fn load_payroll_policy_for_date(
+    control_pool: &PgPool,
+    as_of: NaiveDate,
+) -> Result<PayrollPolicy, ApiError> {
+    use crate::firm::policy_params::resolve_policy_value;
+    let (personal_deduction, dependent_deduction, ref_salary, cap_mult) = tokio::try_join!(
+        resolve_policy_value(control_pool, "PIT_PERSONAL_DEDUCTION", as_of),
+        resolve_policy_value(control_pool, "PIT_DEPENDENT_DEDUCTION", as_of),
+        resolve_policy_value(control_pool, "INSURANCE_BASE_REF_SALARY", as_of),
+        resolve_policy_value(control_pool, "INSURANCE_CAP_MULTIPLIER", as_of),
+    )?;
+    Ok(PayrollPolicy {
+        personal_deduction,
+        dependent_deduction,
+        insurance_cap: (ref_salary * cap_mult).round_dp(0),
+    })
+}
+
+/// Computes statutory Vietnamese payroll deductions & employer contributions using an explicit `PayrollPolicy`.
+pub fn calculate_employee_payroll_with_policy(
     gross: Decimal,
     insurance_base: Decimal,
     dependents_count: i32,
+    policy: PayrollPolicy,
 ) -> EmployeePayrollCalc {
     let pct = |num: i64, scale: u32| Decimal::new(num, scale);
+    let capped_ins_base =
+        if policy.insurance_cap > Decimal::ZERO && insurance_base > policy.insurance_cap {
+            policy.insurance_cap
+        } else {
+            insurance_base
+        };
 
-    let emp_bhxh = (insurance_base * pct(8, 2)).round_dp(0);
-    let emp_bhyt = (insurance_base * pct(15, 3)).round_dp(0);
-    let emp_bhtn = (insurance_base * pct(1, 2)).round_dp(0);
+    let emp_bhxh = (capped_ins_base * pct(8, 2)).round_dp(0);
+    let emp_bhyt = (capped_ins_base * pct(15, 3)).round_dp(0);
+    let emp_bhtn = (capped_ins_base * pct(1, 2)).round_dp(0);
 
-    let er_bhxh = (insurance_base * pct(175, 3)).round_dp(0);
-    let er_bhyt = (insurance_base * pct(3, 2)).round_dp(0);
-    let er_bhtn = (insurance_base * pct(1, 2)).round_dp(0);
-    let er_kpcd = (insurance_base * pct(2, 2)).round_dp(0);
+    let er_bhxh = (capped_ins_base * pct(175, 3)).round_dp(0);
+    let er_bhyt = (capped_ins_base * pct(3, 2)).round_dp(0);
+    let er_bhtn = (capped_ins_base * pct(1, 2)).round_dp(0);
+    let er_kpcd = (capped_ins_base * pct(2, 2)).round_dp(0);
 
     let emp_ins = emp_bhxh + emp_bhyt + emp_bhtn;
-    let personal_deduction = Decimal::new(11_000_000, 0);
-    let dependent_deduction = Decimal::new(4_400_000, 0) * Decimal::from(dependents_count.max(0));
-    let taxable = (gross - emp_ins - personal_deduction - dependent_deduction).max(Decimal::ZERO);
+    let dependent_deduction = policy.dependent_deduction * Decimal::from(dependents_count.max(0));
+    let taxable =
+        (gross - emp_ins - policy.personal_deduction - dependent_deduction).max(Decimal::ZERO);
     let pit = compute_progressive_pit(taxable);
     let net = (gross - emp_ins - pit).max(Decimal::ZERO);
 
@@ -122,6 +174,20 @@ pub fn calculate_employee_payroll(
         pit,
         net,
     }
+}
+
+/// Computes statutory Vietnamese payroll deductions & employer contributions using 2026 default policy.
+pub fn calculate_employee_payroll(
+    gross: Decimal,
+    insurance_base: Decimal,
+    dependents_count: i32,
+) -> EmployeePayrollCalc {
+    calculate_employee_payroll_with_policy(
+        gross,
+        insurance_base,
+        dependents_count,
+        PayrollPolicy::default(),
+    )
 }
 
 /// Request payload to run monthly payroll (`334`/`338`/`3335`).
@@ -279,9 +345,11 @@ pub async fn run_payroll(
     let mut sum_3386 = Decimal::ZERO;
     let mut sum_3382 = Decimal::ZERO;
 
+    let policy = load_payroll_policy_for_date(control_pool.get_ref(), period_end).await?;
+
     let mut computed_lines = Vec::with_capacity(employees.len());
     for (emp_id, base_sal, ins_sal, deps, exp_acc) in employees {
-        let calc = calculate_employee_payroll(base_sal, ins_sal, deps);
+        let calc = calculate_employee_payroll_with_policy(base_sal, ins_sal, deps, policy);
         if calc.total_employee_ins() + calc.pit > calc.gross {
             return Err(ApiError::UnprocessableEntity(format!(
                 "employee {emp_id} statutory deductions exceed gross salary"
@@ -396,15 +464,42 @@ mod tests {
     #[test]
     fn payroll_calculation_balances_zero_sum() {
         let calc =
-            calculate_employee_payroll(Decimal::new(20_000_000, 0), Decimal::new(20_000_000, 0), 1);
-        // Employee ins: 10.5% * 20M = 2.1M; Taxable: 20M - 2.1M - 11M - 4.4M = 2.5M; PIT = 5% * 2.5M = 125k
+            calculate_employee_payroll(Decimal::new(30_000_000, 0), Decimal::new(20_000_000, 0), 1);
+        // Employee ins: 10.5% * 20M = 2.1M; Taxable: 30M - 2.1M - 15.5M - 6.2M = 6.2M;
+        // PIT = 5% * 5M + 10% * 1.2M = 250k + 120k = 370k
         assert_eq!(calc.total_employee_ins(), Decimal::new(2_100_000, 0));
         assert_eq!(calc.total_employer_ins(), Decimal::new(4_700_000, 0));
-        assert_eq!(calc.pit, Decimal::new(125_000, 0));
-        assert_eq!(calc.net, Decimal::new(17_775_000, 0));
+        assert_eq!(calc.pit, Decimal::new(370_000, 0));
+        assert_eq!(calc.net, Decimal::new(27_530_000, 0));
         assert_eq!(
             calc.gross + calc.total_employer_ins(),
             calc.net + calc.total_employee_ins() + calc.total_employer_ins() + calc.pit
         );
+    }
+
+    #[test]
+    fn payroll_policy_switches_between_2025_and_2026_and_caps_insurance() {
+        let policy_2025 = PayrollPolicy {
+            personal_deduction: Decimal::new(11_000_000, 0),
+            dependent_deduction: Decimal::new(4_400_000, 0),
+            insurance_cap: Decimal::new(46_800_000, 0),
+        };
+        let c25 = calculate_employee_payroll_with_policy(
+            Decimal::new(60_000_000, 0),
+            Decimal::new(60_000_000, 0),
+            0,
+            policy_2025,
+        );
+        // Capped at 46.8M -> emp_ins = 10.5% * 46.8M = 4,914,000
+        assert_eq!(c25.total_employee_ins(), Decimal::new(4_914_000, 0));
+
+        let c26 = calculate_employee_payroll_with_policy(
+            Decimal::new(60_000_000, 0),
+            Decimal::new(60_000_000, 0),
+            0,
+            PayrollPolicy::default(),
+        );
+        // 2026 personal deduction (15.5M) produces lower PIT than 2025 (11M)
+        assert!(c26.pit < c25.pit);
     }
 }
