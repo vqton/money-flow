@@ -22,8 +22,8 @@ env:
   CARGO_NET_RETRY: 10
   RUSTUP_MAX_RETRIES: 10
   RUST_BACKTRACE: 1
-  # No debug info in CI builds: much smaller PDBs, faster compile and link on
-  # Windows, and a smaller cache. The test profile inherits from dev.
+  # No debug info in CI builds: smaller artifacts, faster compile and link,
+  # and a smaller cache. The test profile inherits from dev.
   # Trade-off: panic backtraces show function names but not line numbers.
   CARGO_PROFILE_DEV_DEBUG: 0
 
@@ -54,7 +54,10 @@ jobs:
           reason="$EVENT_NAME always runs the full pipeline"
 
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            files=$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename' || true)
+            # A partial list from a failed page must not count as "docs only".
+            if ! files=$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)'); then
+              files=""
+            fi
             count=$(printf '%s\n' "$files" | grep -c . || true)
 
             if [ -z "$files" ]; then
@@ -75,9 +78,9 @@ jobs:
 
               if [ "$only_docs" = true ]; then
                 run=false
-                reason="documentation-only pull request ($count files), Rust jobs skipped"
+                reason="documentation-only pull request ($count paths), Rust jobs skipped"
               else
-                reason="code or config changed ($count files)"
+                reason="code or config changed ($count paths)"
               fi
             fi
           fi
@@ -85,7 +88,7 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "### Change detection: $reason" >> "$GITHUB_STEP_SUMMARY"
 
-  # The three Rust jobs run in parallel, so total time is the slowest job and
+  # The Rust jobs run in parallel, so total time is the slowest job and
   # not the sum of all steps.
 
   fmt:
@@ -95,7 +98,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -105,13 +108,17 @@ jobs:
         run: cargo fmt --all --check
 
   clippy:
-    name: Clippy (Windows)
+    name: Clippy (${{ matrix.os }})
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -126,13 +133,17 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   test:
-    name: Test (Windows)
+    name: Test (${{ matrix.os }})
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -145,8 +156,8 @@ jobs:
 
   # The one check to require in branch protection. It passes when every job
   # passed or was legitimately skipped, and fails on any failure or cancel.
-  # Requiring the individual jobs instead would block docs-only PRs forever,
-  # because skipped jobs never report a status.
+  # Requiring the individual jobs instead would be fragile: matrix check names
+  # change with the matrix, and a skipped matrix job does not expand them.
   ci-ok:
     name: CI passed
     if: always()
