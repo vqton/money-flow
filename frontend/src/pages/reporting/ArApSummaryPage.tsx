@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Button, Card, Input, Space, Table, Tabs, Typography } from 'antd';
+import { Alert, Button, Card, Input, Space, Table, Tabs, Typography, message } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import {
   reportingApi,
@@ -41,8 +41,15 @@ export function ArApSummaryPage() {
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Tổng hợp Công nợ Phải thu / Phải trả</Typography.Title>}
       extra={
-        <Button disabled title="Tính năng xuất Excel sẽ được triển khai ở giai đoạn sau">
-          Xuất Excel (Sắp có)
+        <Button
+          onClick={() => {
+            void reportingApi
+              .downloadExcel('ar-ap', { as_of: asOf })
+              .then(() => message.success('Đã xuất Công nợ 131/331 (.xlsx)'))
+              .catch((err) => message.error(getErrorMessage(err)));
+          }}
+        >
+          Xuất Excel
         </Button>
       }
     >

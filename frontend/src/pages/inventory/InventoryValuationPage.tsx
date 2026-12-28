@@ -1,7 +1,8 @@
-import { Alert, Card, Table, Typography } from 'antd';
+import { Alert, Button, Card, Table, Typography, message } from 'antd';
 import { useQuery } from '@tanstack/react-query';
-import { inventoryApi } from '../../api/client';
+import { inventoryApi, reportingApi } from '../../api/client';
 import { StatusBadge } from '../../components/StatusBadge';
+import { getErrorMessage } from '../reporting/format';
 
 export function InventoryValuationPage() {
   const { data: movements = [], isLoading, isError, error } = useQuery({
@@ -12,6 +13,18 @@ export function InventoryValuationPage() {
   return (
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Tồn kho & Đối chiếu Kho - Sổ cái</Typography.Title>}
+      extra={
+        <Button
+          onClick={() => {
+            void reportingApi
+              .downloadExcel('inventory-card')
+              .then(() => message.success('Đã xuất Thẻ kho S12-DN (.xlsx)'))
+              .catch((err) => message.error(getErrorMessage(err)));
+          }}
+        >
+          Xuất Thẻ kho (.xlsx)
+        </Button>
+      }
     >
       <Alert
         type="warning"

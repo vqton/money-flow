@@ -1,0 +1,55 @@
+# API Contracts Delta: 006-mvp-wave3-ops-export-rbac
+
+paths:
+  /api/v1/reports/excel/{book}:
+    get:
+      summary: Export statutory book or financial statement as .xlsx
+      parameters:
+        - name: book
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [nkc, general-ledger, trial-balance, ar-ap, inventory-card, b01-dn, b02-dn, b03-dn]
+        - name: period_code
+          in: query
+          schema: { type: string }
+        - name: as_of
+          in: query
+          schema: { type: string, format: date }
+        - name: account_code
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Excel .xlsx attachment
+
+  /api/v1/documents/upload:
+    post:
+      summary: Upload document binary (<= 10 MiB), compute SHA-256, store tenant-isolated
+      responses:
+        "201": { description: DocumentDto }
+        "422": { description: Unsupported type or > 10 MiB }
+
+  /api/v1/documents/{id}/download:
+    get:
+      summary: Download stored document binary scoped by active client
+      responses:
+        "200": { description: Binary stream with nosniff }
+        "404": { description: Not found in active client }
+
+  /api/v1/firm/users:
+    get:
+      summary: List provider users (ADMIN only)
+    post:
+      summary: Create provider user with role (ADMIN only)
+
+  /api/v1/firm/users/{id}:
+    patch:
+      summary: Update user role or active status (ADMIN only; blocks last-admin demotion)
+
+  /api/v1/firm/settings:
+    get:
+      summary: Get persistent firm settings (authenticated)
+    put:
+      summary: Update persistent firm settings (ADMIN only)

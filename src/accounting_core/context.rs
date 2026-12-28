@@ -64,10 +64,15 @@ impl ActiveClient {
             .ok_or_else(|| ApiError::Internal("invalid control_database_url".to_string()))?;
         let client_url = format!("{base}/{db_name}");
 
-        // Connect outside the global write lock so slow/unreachable tenant DBs do not stall other tenants.
+        // Connect and ensure pending client migrations are applied outside the global write lock.
         let new_pool = PgPoolOptions::new()
             .max_connections(5)
             .connect(&client_url)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+        sqlx::migrate!("./migrations/client")
+            .run(&new_pool)
             .await
             .map_err(|e| ApiError::Internal(e.to_string()))?;
 

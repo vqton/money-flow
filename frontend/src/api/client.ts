@@ -101,7 +101,12 @@ export async function downloadClientXml(path: string, fallbackFilename: string):
   URL.revokeObjectURL(url);
 }
 
-export type AuthMe = components['schemas']['AuthMe'];
+export type ProviderRole = 'ADMIN' | 'CHIEF_ACCOUNTANT' | 'ACCOUNTANT';
+
+export type AuthMe = components['schemas']['AuthMe'] & {
+  role?: ProviderRole;
+  is_system_admin?: boolean;
+};
 
 export type ClientCompany = components['schemas']['ClientCompany'];
 
@@ -723,6 +728,82 @@ export const reportingApi = {
       `/api/v1/reports/htkk/bctc?as_of=${encodeURIComponent(asOf)}&period_code=${encodeURIComponent(periodCode)}`,
       `BCTC_${asOf}.xml`,
     ),
+  downloadExcel: (
+    book: 'nkc' | 'general-ledger' | 'trial-balance' | 'ar-ap' | 'inventory-card' | 'b01-dn' | 'b02-dn' | 'b03-dn',
+    params?: { period_code?: string; as_of?: string; account_code?: string },
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.period_code) qs.set('period_code', params.period_code);
+    if (params?.as_of) qs.set('as_of', params.as_of);
+    if (params?.account_code) qs.set('account_code', params.account_code);
+    const query = qs.toString() ? `?${qs.toString()}` : '';
+    return downloadClientXml(`/api/v1/reports/excel/${book}${query}`, `${book}.xlsx`);
+  },
+};
+
+export interface ProviderUserDto {
+  id: number;
+  username: string;
+  full_name: string;
+  role: ProviderRole;
+  is_active: boolean;
+}
+
+export interface FirmSettingsDto {
+  firm_name: string;
+  backup_dir: string;
+  default_regime: 'TT99_2025' | 'TT133_2016';
+}
+
+export const firmUsersApi = {
+  list: () => apiFetch<ProviderUserDto[]>('/api/v1/firm/users'),
+  create: (payload: { username: string; password: string; full_name: string; role: ProviderRole }) =>
+    apiFetch<ProviderUserDto>('/api/v1/firm/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  update: (id: number, payload: { role?: ProviderRole; is_active?: boolean }) =>
+    apiFetch<ProviderUserDto>(`/api/v1/firm/users/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+};
+
+export const firmSettingsApi = {
+  get: () => apiFetch<FirmSettingsDto>('/api/v1/firm/settings'),
+  update: (payload: FirmSettingsDto) =>
+    apiFetch<FirmSettingsDto>('/api/v1/firm/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+};
+
+export interface StoredDocumentDto {
+  id: number;
+  doc_type: 'INVOICE' | 'RECEIPT' | 'CONTRACT' | 'OTHER';
+  file_name: string;
+  sha256_hex: string;
+  linked_voucher_id: number | null;
+  content_type: string | null;
+  byte_size: number | null;
+  has_file: boolean;
+}
+
+export const documentsApi = {
+  list: () => apiFetch<StoredDocumentDto[]>('/api/v1/documents'),
+  upload: (payload: {
+    doc_type: 'INVOICE' | 'RECEIPT' | 'CONTRACT' | 'OTHER';
+    file_name: string;
+    content_type: string;
+    content_base64: string;
+    linked_voucher_id?: number | null;
+  }) =>
+    apiFetch<StoredDocumentDto>('/api/v1/documents/upload', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  download: (id: number, fileName: string) =>
+    downloadClientXml(`/api/v1/documents/${id}/download`, fileName),
 };
 
 export interface FixedAssetDto {

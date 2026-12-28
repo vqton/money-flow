@@ -52,6 +52,7 @@ pub async fn provision_client(
     path: web::Path<String>,
 ) -> Result<HttpResponse, ApiError> {
     let mst = normalize_mst(&path.into_inner())?;
+    crate::firm::auth::require_admin(&user)?;
     let db_name = resolve_client_db_name(pool.get_ref(), &mst).await?;
 
     let exists = sqlx::query_scalar::<_, bool>(
@@ -120,6 +121,7 @@ pub async fn activate_client(
     body: web::Json<ActivateClientRequest>,
 ) -> Result<HttpResponse, ApiError> {
     let mst = normalize_mst(&path.into_inner())?;
+    crate::firm::auth::require_admin(&user)?;
     let regime = validate_regime_code(&body.regime_code)?;
     let fiscal_month = validate_fiscal_month(body.fiscal_year_start_month)?;
     let currency = body.functional_currency.trim();

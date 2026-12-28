@@ -545,6 +545,7 @@ pub async fn void_voucher(
     body: web::Json<VoidVoucherRequest>,
 ) -> Result<HttpResponse, ApiError> {
     let voucher_id = path.into_inner();
+    crate::firm::auth::require_chief_or_admin(&user)?;
     let reason = body.reason.trim();
     if reason.is_empty() {
         return Err(ApiError::UnprocessableEntity(
@@ -786,6 +787,7 @@ pub async fn adjust_voucher(
     body: web::Json<AdjustVoucherRequest>,
 ) -> Result<HttpResponse, ApiError> {
     let orig_id = path.into_inner();
+    crate::firm::auth::require_chief_or_admin(&user)?;
     let idempotency_key = body.idempotency_key.trim();
     let reason = body.reason.trim();
     if idempotency_key.is_empty() || reason.is_empty() {

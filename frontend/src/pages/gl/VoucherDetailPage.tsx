@@ -1,18 +1,22 @@
 import { useState } from 'react';
 import { Button, Card, Descriptions, Input, Popconfirm, Space, Typography, message } from 'antd';
+import { PrinterOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { glApi } from '../../api/client';
+import { PrintableVoucherModal } from '../../components/PrintableVoucherModal';
 import { StatusBadge } from '../../components/StatusBadge';
 import type { VoucherSummary } from './VoucherListPage';
 
 export interface VoucherDetailPageProps {
   voucher: VoucherSummary | undefined;
+  canVoid?: boolean;
   onBack: () => void;
 }
 
-export function VoucherDetailPage({ voucher, onBack }: VoucherDetailPageProps) {
+export function VoucherDetailPage({ voucher, canVoid = true, onBack }: VoucherDetailPageProps) {
   const queryClient = useQueryClient();
   const [voidReason, setVoidReason] = useState('Hủy chứng từ theo yêu cầu kế toán');
+  const [printOpen, setPrintOpen] = useState(false);
   const voidMutation = useMutation({
     mutationFn: (id: number) => glApi.voidVoucher(id, voidReason.trim() || 'Hủy chứng từ'),
     onSuccess: async () => {
@@ -47,8 +51,11 @@ export function VoucherDetailPage({ voucher, onBack }: VoucherDetailPageProps) {
       }
       extra={
         <Space>
+          <Button icon={<PrinterOutlined />} onClick={() => setPrintOpen(true)}>
+            In chứng từ
+          </Button>
           <Button onClick={onBack}>Quay lại</Button>
-          {voucher.status === 'POSTED' && (
+          {canVoid && voucher.status === 'POSTED' && (
             <Popconfirm
               title="Xác nhận hủy chứng từ này?"
               description={
@@ -77,6 +84,7 @@ export function VoucherDetailPage({ voucher, onBack }: VoucherDetailPageProps) {
         <Descriptions.Item label="Kỳ kế toán">{voucher.periodCode}</Descriptions.Item>
         <Descriptions.Item label="Diễn giải">{voucher.description}</Descriptions.Item>
       </Descriptions>
+      <PrintableVoucherModal open={printOpen} voucher={voucher} onClose={() => setPrintOpen(false)} />
     </Card>
   );
 }

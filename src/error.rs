@@ -19,9 +19,13 @@ pub enum ApiError {
     #[error("{0}")]
     Conflict(String),
 
-    /// Authentication or authorization failure.
+    /// Authentication failure.
     #[error("{0}")]
     Unauthorized(String),
+
+    /// Authorization / RBAC failure.
+    #[error("{0}")]
+    Forbidden(String),
 
     /// Too many requests (rate limit exceeded).
     #[error("{0}")]
@@ -45,6 +49,7 @@ impl ResponseError for ApiError {
             Self::UnprocessableEntity(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Conflict(_) => StatusCode::CONFLICT,
             Self::Unauthorized(_) => StatusCode::UNAUTHORIZED,
+            Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -56,6 +61,7 @@ impl ResponseError for ApiError {
             Self::UnprocessableEntity(_) => "UNPROCESSABLE_ENTITY",
             Self::Conflict(_) => "CONFLICT",
             Self::Unauthorized(_) => "UNAUTHORIZED",
+            Self::Forbidden(_) => "FORBIDDEN",
             Self::TooManyRequests(_) => "TOO_MANY_REQUESTS",
             Self::Internal(detail) => {
                 tracing::error!(error = %detail, "internal server error");

@@ -81,6 +81,75 @@ fn clear_login_failures(client_ip: &str, username: &str) {
     }
 }
 
+/// Fixed RBAC role for provider staff (`provider_users.role`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ProviderRole {
+    /// Full firm administrator (users, settings, provisioning, all accounting).
+    Admin,
+    /// Chief accountant (`Kế toán trưởng`: period close/reopen, void/adjust, all accounting).
+    ChiefAccountant,
+    /// Staff accountant (`Kế toán viên`: daily vouchers, trading, reports; no close/void/admin).
+    Accountant,
+}
+
+impl ProviderRole {
+    /// Parses a DB/API role string (defaults unknown/legacy values to `Accountant`).
+    pub fn from_db(raw: &str) -> Self {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "ADMIN" => Self::Admin,
+            "CHIEF_ACCOUNTANT" => Self::ChiefAccountant,
+            _ => Self::Accountant,
+        }
+    }
+
+    /// Parses a strict API role string.
+    pub fn parse_strict(raw: &str) -> Result<Self, ApiError> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "ADMIN" => Ok(Self::Admin),
+            "CHIEF_ACCOUNTANT" => Ok(Self::ChiefAccountant),
+            "ACCOUNTANT" => Ok(Self::Accountant),
+            _ => Err(ApiError::UnprocessableEntity(
+                "role must be ADMIN, CHIEF_ACCOUNTANT, or ACCOUNTANT".to_string(),
+            )),
+        }
+    }
+
+    /// Database string representation.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Admin => "ADMIN",
+            Self::ChiefAccountant => "CHIEF_ACCOUNTANT",
+            Self::Accountant => "ACCOUNTANT",
+        }
+    }
+}
+
+/// Requires `ADMIN` role (`403` otherwise).
+pub fn require_admin(user: &AuthenticatedUser) -> Result<(), ApiError> {
+    if user.role == ProviderRole::Admin {
+        Ok(())
+    } else {
+        Err(ApiError::Forbidden(
+            "ADMIN role required for this operation".to_string(),
+        ))
+    }
+}
+
+/// Requires `CHIEF_ACCOUNTANT` or `ADMIN` role (`403` otherwise).
+pub fn require_chief_or_admin(user: &AuthenticatedUser) -> Result<(), ApiError> {
+    if matches!(
+        user.role,
+        ProviderRole::Admin | ProviderRole::ChiefAccountant
+    ) {
+        Ok(())
+    } else {
+        Err(ApiError::Forbidden(
+            "CHIEF_ACCOUNTANT or ADMIN role required for this operation".to_string(),
+        ))
+    }
+}
+
 /// Authenticated provider user extracted from a valid session cookie.
 #[derive(Debug, Clone, Serialize)]
 pub struct AuthenticatedUser {
@@ -90,6 +159,10 @@ pub struct AuthenticatedUser {
     pub username: String,
     /// Display full name.
     pub full_name: String,
+    /// Server-derived RBAC role.
+    pub role: ProviderRole,
+    /// Server-derived system admin flag (`role == ADMIN`).
+    pub is_system_admin: bool,
     /// Currently selected client MST (`company_id`), if any.
     pub active_company_id: Option<String>,
     /// Optional expected client MST from `X-Client-Context` header (multi-tab guard).
@@ -121,8 +194,8 @@ impl FromRequest for AuthenticatedUser {
             let token =
                 token.ok_or_else(|| ApiError::Unauthorized("missing session".to_string()))?;
 
-            let row = sqlx::query_as::<_, (i64, String, String, Option<String>)>(
-                "SELECT u.id, u.username, u.full_name, s.active_company_id
+            let row = sqlx::query_as::<_, (i64, String, String, String, Option<String>)>(
+                "SELECT u.id, u.username, u.full_name, u.role, s.active_company_id
                  FROM provider_sessions s
                  JOIN provider_users u ON u.id = s.user_id
                  WHERE s.token = $1 AND s.expires_at > NOW() AND u.is_active = TRUE",
@@ -132,13 +205,16 @@ impl FromRequest for AuthenticatedUser {
             .await
             .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-            let (user_id, username, full_name, active_company_id) = row
+            let (user_id, username, full_name, role_str, active_company_id) = row
                 .ok_or_else(|| ApiError::Unauthorized("invalid or expired session".to_string()))?;
+            let role = ProviderRole::from_db(&role_str);
 
             Ok(AuthenticatedUser {
                 user_id,
                 username,
                 full_name,
+                role,
+                is_system_admin: role == ProviderRole::Admin,
                 active_company_id,
                 expected_company_id,
                 session_token: token,
@@ -194,21 +270,22 @@ pub async fn login(
         .unwrap_or_else(|| "unknown".to_string());
     check_login_rate_limit(&client_ip, &body.username)?;
 
-    let row = sqlx::query_as::<_, (i64, String, String, String, bool)>(
-        "SELECT id, username, password_hash, full_name, is_active FROM provider_users WHERE username = $1",
+    let row = sqlx::query_as::<_, (i64, String, String, String, String, bool)>(
+        "SELECT id, username, password_hash, full_name, role, is_active FROM provider_users WHERE username = $1",
     )
     .bind(&body.username)
     .fetch_optional(pool.get_ref())
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    let (user_id, username, password_hash, full_name, is_active) = match row {
+    let (user_id, username, password_hash, full_name, role_str, is_active) = match row {
         Some(r) => r,
         None => {
             record_login_failure(&client_ip, &body.username);
             return Err(ApiError::Unauthorized("invalid credentials".to_string()));
         }
     };
+    let role = ProviderRole::from_db(&role_str);
 
     if !is_active || !verify_password(&body.password, &password_hash) {
         record_login_failure(&client_ip, &body.username);
@@ -254,6 +331,8 @@ pub async fn login(
         user_id,
         username,
         full_name,
+        role,
+        is_system_admin: role == ProviderRole::Admin,
         active_company_id: None,
         expected_company_id: None,
         session_token: token,
@@ -324,5 +403,33 @@ mod tests {
         assert!(check_login_rate_limit("10.0.0.2", user).is_ok());
         clear_login_failures("127.0.0.1", user);
         assert!(check_login_rate_limit("127.0.0.1", user).is_ok());
+    }
+
+    #[test]
+    fn rbac_role_guards_enforce_boundaries() {
+        let mk = |role: ProviderRole| AuthenticatedUser {
+            user_id: 1,
+            username: "u".to_string(),
+            full_name: "U".to_string(),
+            role,
+            is_system_admin: role == ProviderRole::Admin,
+            active_company_id: None,
+            expected_company_id: None,
+            session_token: "t".to_string(),
+        };
+        let admin = mk(ProviderRole::Admin);
+        let chief = mk(ProviderRole::ChiefAccountant);
+        let acct = mk(ProviderRole::Accountant);
+
+        assert!(require_admin(&admin).is_ok());
+        assert!(matches!(require_admin(&chief), Err(ApiError::Forbidden(_))));
+        assert!(matches!(require_admin(&acct), Err(ApiError::Forbidden(_))));
+
+        assert!(require_chief_or_admin(&admin).is_ok());
+        assert!(require_chief_or_admin(&chief).is_ok());
+        assert!(matches!(
+            require_chief_or_admin(&acct),
+            Err(ApiError::Forbidden(_))
+        ));
     }
 }

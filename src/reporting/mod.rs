@@ -2,6 +2,7 @@
 
 pub mod b01_dn;
 pub mod cash_flow;
+pub mod excel_export;
 pub mod financial_notes;
 pub mod htkk_xml;
 pub mod tax_ledger;

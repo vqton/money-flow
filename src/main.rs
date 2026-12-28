@@ -27,7 +27,7 @@ async fn main() -> std::io::Result<()> {
     let cfg_data = web::Data::new(cfg.clone());
     HttpServer::new(move || {
         App::new()
-            .app_data(web::JsonConfig::default().limit(6 * 1024 * 1024))
+            .app_data(web::JsonConfig::default().limit(16 * 1024 * 1024))
             .app_data(pool_data.clone())
             .app_data(cfg_data.clone())
             .configure(configure_routes)

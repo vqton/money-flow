@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Spin, Table, Tabs, Typography, message } from 'antd';
+import { Alert, Button, Card, Space, Spin, Table, Tabs, Typography, message } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { reportingApi } from '../../api/client';
 import { formatVnd, getErrorMessage, periodEndDate, toPeriodCode } from './format';
@@ -57,18 +57,50 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Báo cáo Tài chính ({periodCode})</Typography.Title>}
       extra={
-        <Button
-          type="primary"
-          disabled={!bsQuery.data?.is_balanced}
-          onClick={() => {
-            void reportingApi
-              .downloadHtkkBctcXml(asOf, periodCode)
-              .then(() => message.success(`Đã xuất XML HTKK BCTC (${asOf})`))
-              .catch((err) => message.error(getErrorMessage(err)));
-          }}
-        >
-          Xuất XML HTKK BCTC
-        </Button>
+        <Space>
+          <Button
+            onClick={() => {
+              void reportingApi
+                .downloadExcel('b01-dn', { as_of: asOf })
+                .then(() => message.success('Đã xuất B 01-DN (.xlsx)'))
+                .catch((err) => message.error(getErrorMessage(err)));
+            }}
+          >
+            Xuất B 01-DN (.xlsx)
+          </Button>
+          <Button
+            onClick={() => {
+              void reportingApi
+                .downloadExcel('b02-dn', { period_code: periodCode })
+                .then(() => message.success('Đã xuất B 02-DN (.xlsx)'))
+                .catch((err) => message.error(getErrorMessage(err)));
+            }}
+          >
+            Xuất B 02-DN (.xlsx)
+          </Button>
+          <Button
+            onClick={() => {
+              void reportingApi
+                .downloadExcel('b03-dn', { as_of: asOf })
+                .then(() => message.success('Đã xuất B 03-DN (.xlsx)'))
+                .catch((err) => message.error(getErrorMessage(err)));
+            }}
+          >
+            Xuất B 03-DN (.xlsx)
+          </Button>
+          <Button
+            type="primary"
+            disabled={!bsQuery.data?.is_balanced}
+            onClick={() => {
+              void reportingApi
+                .downloadHtkkBctcXml(asOf, periodCode)
+                .then(() => message.success(`Đã xuất XML HTKK BCTC (${asOf})`))
+                .catch((err) => message.error(getErrorMessage(err)));
+            }}
+          >
+            Xuất XML HTKK BCTC
+          </Button>
+        </Space>
       }
     >
       <Tabs

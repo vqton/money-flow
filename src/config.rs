@@ -11,6 +11,8 @@ pub struct AppConfig {
     pub control_database_url: String,
     /// Whether the session cookie requires HTTPS (`COOKIE_SECURE=true`).
     pub cookie_secure: bool,
+    /// Local directory for tenant-isolated uploaded document binaries.
+    pub document_storage_dir: String,
 }
 
 impl AppConfig {
@@ -23,10 +25,13 @@ impl AppConfig {
         let cookie_secure = env::var("COOKIE_SECURE")
             .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
             .unwrap_or(false);
+        let document_storage_dir =
+            env::var("DOCUMENT_STORAGE_DIR").unwrap_or_else(|_| "./data/documents".to_string());
         Self {
             bind_addr,
             control_database_url,
             cookie_secure,
+            document_storage_dir,
         }
     }
 }

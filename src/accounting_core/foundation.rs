@@ -469,6 +469,7 @@ pub async fn close_period(
     path: web::Path<String>,
 ) -> Result<HttpResponse, ApiError> {
     let period_code = path.into_inner();
+    crate::firm::auth::require_chief_or_admin(&user)?;
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
 
     let mut tx = client
@@ -571,6 +572,7 @@ pub async fn reopen_period(
     body: web::Json<ReopenPeriodRequest>,
 ) -> Result<HttpResponse, ApiError> {
     let period_code = path.into_inner();
+    crate::firm::auth::require_chief_or_admin(&user)?;
     let reason = body.reason.trim();
     if reason.is_empty() {
         return Err(ApiError::UnprocessableEntity(

@@ -4,6 +4,8 @@ pub mod auth;
 pub mod db;
 pub mod onboarding;
 pub mod registry;
+pub mod user_cli;
+pub mod users_settings;
 
 use serde::{Deserialize, Serialize};
 

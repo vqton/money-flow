@@ -413,6 +413,7 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       {route === 'ACC-GL-003' && (
         <VoucherDetailPage
           voucher={selectedVoucher}
+          canVoid={me.role !== 'ACCOUNTANT'}
           onBack={() => setRoute('ACC-GL-001')}
         />
       )}

@@ -359,6 +359,7 @@ pub async fn close_fiscal_year(
     path: web::Path<String>,
 ) -> Result<HttpResponse, ApiError> {
     let year = path.into_inner();
+    crate::firm::auth::require_chief_or_admin(&user)?;
     if year.len() != 4 || !year.chars().all(|c| c.is_ascii_digit()) {
         return Err(ApiError::UnprocessableEntity(
             "year must be a 4-digit year".to_string(),
