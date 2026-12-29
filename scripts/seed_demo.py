@@ -279,6 +279,18 @@ def run_month(month, ids):
     post("/api/v1/accounting/exchange-rates", {"currency_code": "USD", "rate_date": day(month, 1), "rate": str(open_rate)})
     post("/api/v1/accounting/exchange-rates", {"currency_code": "USD", "rate_date": day(month, 31), "rate": str(close_rate)})
 
+    if month == MONTHS[-1]:
+        post("/api/v1/accounting/vouchers", {
+            "posting_date": day(month, 26),
+            "description": "DEMO Doanh thu cung cấp dịch vụ & bán hàng lô lớn",
+            "idempotency_key": f"demo-rev-{period}",
+            "lines": [
+                {"account_code": "1121", "debit": "324000000", "credit": "0"},
+                {"account_code": "5111", "debit": "0", "credit": "300000000"},
+                {"account_code": "3331", "debit": "0", "credit": "24000000"},
+            ],
+        })
+
     # Cuối kỳ, đúng thứ tự.
     post("/api/v1/payroll/runs", {"period_code": period, "idempotency_key": f"demo-pay-{period}"})
     post("/api/v1/assets/depreciate-period", {"period_code": period, "idempotency_key": f"demo-dep-{period}"})
@@ -296,6 +308,12 @@ def run_month(month, ids):
         "idempotency_key": f"demo-fx-reval-{period}",
     })
     post(f"/api/v1/accounting/periods/{period}/vat-netting")
+    post("/api/v1/tax/cit-provision", {
+        "period_code": period,
+        "non_deductible_expenses": "0",
+        "loss_carryforward": "0",
+        "idempotency_key": f"demo-cit-{period}",
+    })
     post(f"/api/v1/accounting/periods/{period}/closing-entries")
     post(f"/api/v1/accounting/periods/{period}/close")
 

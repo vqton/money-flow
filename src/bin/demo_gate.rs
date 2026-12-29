@@ -86,6 +86,10 @@ const CHECKS: &[(&str, &str)] = &[
         "có chênh lệch tỷ giá FX",
         "select case when (select count(*) from exchange_rates) > 0 and (select count(*) from fx_revaluation_runs where voucher_id is not null) > 0 then 0 else 1 end",
     ),
+    (
+        "có thuế TNDN 8211/3334",
+        "select case when (select count(*) from cit_provision_runs where voucher_id is not null) > 0 and (select count(*) from voucher_lines where account_code='8211') > 0 and (select count(*) from voucher_lines where account_code='3334') > 0 then 0 else 1 end",
+    ),
 ];
 
 const SNAPSHOT: &str = "select concat_ws('|', (select count(*) from vouchers), (select count(*) from voucher_lines),

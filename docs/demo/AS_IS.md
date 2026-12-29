@@ -18,7 +18,8 @@
 | Trả hàng mua | Có (`demo-pret-{month}`, `RETURN_OUT`) |
 | Huỷ & điều chỉnh chứng từ (`void`, `adjust`) | Có (`FULL_REVERSAL`, `ADJUSTMENT`) |
 | Ngoại tệ (tỷ giá, đánh giá lại 413) | Có (`USD`, `demo-fx-reval-{period}`) |
-| Thuế TNDN, khoá năm | Chưa |
+| Thuế TNDN tạm tính (`8211`/`3334`) | Có (`demo-cit-{period}`) |
+| Khoá năm | Chưa |
 | Xây lắp, dịch vụ, chứng từ đính kèm, nhập XML hoá đơn | Chưa |
 | TT133 (DEMO_REGIME=TT133_2016) | Có nhánh, chưa chạy thử |
 

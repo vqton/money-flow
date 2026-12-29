@@ -15,7 +15,7 @@
 | 6 | Trả hàng mua | DONE | `RETURN_OUT`, công nợ 331 & kho khớp |
 | 7 | Huỷ và điều chỉnh chứng từ (void, adjust) | DONE | Chứng từ đảo, sổ cái & sổ phụ khớp |
 | 8 | Ngoại tệ: tỷ giá, đánh giá lại cuối kỳ | DONE | Chênh lệch tỷ giá, kỳ đóng được |
-| 9 | Thuế TNDN tạm tính | TODO | `8211`/`3334`, kết chuyển `8211` hết số dư |
+| 9 | Thuế TNDN tạm tính | DONE | `8211`/`3334`, kết chuyển `8211` hết số dư |
 | 10 | Xây lắp và dịch vụ | TODO | Dự án, chi phí, hợp đồng; WIP khớp `154` |
 | 11 | Chứng từ đính kèm, hoá đơn XML giả | TODO | Upload/parse, chỉ dữ liệu `DEMO` |
 | 12 | Công ty demo thứ 2 theo TT133 | TODO | Gate chạy cả 2 công ty đều PASS |
@@ -80,3 +80,9 @@
 - **Bút toán kỳ vọng:** `Dr 1122 / Cr 413 = 100.000` mỗi kỳ; ghi `fx_revaluation_runs` và `exchange_rates`; kỳ đóng được bình thường.
 - **Bất biến kiểm tra:** `có chênh lệch tỷ giá FX` (`exchange_rates` > 0 và `fx_revaluation_runs.voucher_id IS NOT NULL` > 0), `kỳ chưa đóng = 0`, `bút toán lệch = 0`.
 - **Kết quả Mục 8:** `DONE` — `demo_gate` PASS (`snapshot 292|1028|7479197242.4075|252|103`, TK `1122` = `25.300.000`, `có chênh lệch tỷ giá FX: 0`, `kỳ chưa đóng: 0`).
+
+### Mục 9 — Thuế TNDN tạm tính (`8211`/`3334`)
+- **Endpoint / Payload:** `POST /api/v1/tax/cit-provision` (`{"period_code": period, "non_deductible_expenses": "0", "loss_carryforward": "0", "idempotency_key": "demo-cit-{period}"}`), chạy trước `closing-entries`.
+- **Bút toán kỳ vọng:** `Dr 8211 / Cr 3334` theo lợi nhuận kế toán * 20%; sau `closing-entries` TK `8211` kết chuyển hết về `911` (số dư = 0).
+- **Bất biến kiểm tra:** `có thuế TNDN 8211/3334` (`cit_provision_runs.voucher_id IS NOT NULL` > 0 và có phát sinh `8211`, `3334`), `TK 5-9 còn số dư = 0`.
+- **Kết quả Mục 9:** `DONE` — `demo_gate` PASS (`snapshot 294|1035|8213407207.2657|252|103`, có phát sinh `8211`/`3334` ở kỳ `2026-11`, `TK 5-9 còn số dư: 0`).
