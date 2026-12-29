@@ -94,6 +94,10 @@ const CHECKS: &[(&str, &str)] = &[
         "xây lắp & dịch vụ WIP khớp 154",
         "select case when (select count(*) from construction_projects) > 0 and (select count(*) from service_contracts) > 0 and (select count(*) from project_costs) > 0 then round((select sum(amount) from project_costs) - (select coalesce(sum(debit-credit),0) from voucher_lines where account_code='154'), 0) else 1 end",
     ),
+    (
+        "có chứng từ đính kèm XML DEMO",
+        "select case when (select count(*) from documents where file_name='demo_hdon_0000999.xml' and linked_voucher_id is not null) > 0 then 0 else 1 end",
+    ),
 ];
 
 const SNAPSHOT: &str = "select concat_ws('|', (select count(*) from vouchers), (select count(*) from voucher_lines),

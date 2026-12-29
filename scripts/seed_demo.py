@@ -8,6 +8,7 @@ health check của app làm bộ kiểm tra. Chạy lại: bỏ qua kỳ đã đ
     cargo run
     python scripts/seed_demo.py
 """
+import base64
 import calendar
 import json
 import os
@@ -306,6 +307,27 @@ def run_month(month, ids):
             "title": "DEMO Hợp đồng bảo trì hệ thống",
             "contract_value": "120000000",
         }])
+        demo_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            "<HDon><DLHDon>"
+            f"<TTChung><KHMSHDon>1</KHMSHDon><KHHDon>C26DEM</KHHDon><SHDon>0000999</SHDon><NLap>{day(month, 2)}</NLap><DVTTe>VND</DVTTe></TTChung>"
+            "<NDHDon>"
+            "<NBan><Ten>DEMO Nhà cung cấp Thiết bị</Ten><MST>0109990001</MST><DChi>DEMO Hà Nội</DChi></NBan>"
+            f"<NMua><Ten>DEMO Công ty {MST}</Ten><MST>{MST}</MST><DChi>DEMO TP.HCM</DChi></NMua>"
+            "<DSHHDVu><HHDVu><THHDVu>DEMO Thiết bị kiểm thử XML</THHDVu><DVTinh>Cái</DVTinh><SLuong>2</SLuong><DGia>10000000</DGia><TSuat>8%</TSuat><ThTien>20000000</ThTien></HHDVu></DSHHDVu>"
+            "</NDHDon></DLHDon></HDon>"
+        )
+        parsed = post("/api/v1/trading/einvoice/parse", {"mode": "INPUT", "xml_content": demo_xml})
+        assert parsed["invoice_no"] == "0000999", f"XML parse unexpected: {parsed}"
+        docs = get("/api/v1/documents")
+        if not any(doc["file_name"] == "demo_hdon_0000999.xml" for doc in docs):
+            post("/api/v1/documents/upload", {
+                "doc_type": "INVOICE",
+                "file_name": "demo_hdon_0000999.xml",
+                "content_type": "application/xml",
+                "content_base64": base64.b64encode(demo_xml.encode("utf-8")).decode("ascii"),
+                "linked_voucher_id": purchases[0][1],
+            })
 
     if month == MONTHS[-1]:
         post("/api/v1/accounting/vouchers", {

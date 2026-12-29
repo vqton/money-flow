@@ -17,7 +17,7 @@
 | 8 | Ngoại tệ: tỷ giá, đánh giá lại cuối kỳ | DONE | Chênh lệch tỷ giá, kỳ đóng được |
 | 9 | Thuế TNDN tạm tính | DONE | `8211`/`3334`, kết chuyển `8211` hết số dư |
 | 10 | Xây lắp và dịch vụ | DONE | Dự án, chi phí, hợp đồng; WIP khớp `154` |
-| 11 | Chứng từ đính kèm, hoá đơn XML giả | TODO | Upload/parse, chỉ dữ liệu `DEMO` |
+| 11 | Chứng từ đính kèm, hoá đơn XML giả | DONE | Upload/parse, chỉ dữ liệu `DEMO` |
 | 12 | Công ty demo thứ 2 theo TT133 | TODO | Gate chạy cả 2 công ty đều PASS |
 | 13 | Kiểm tra UI với demo data | TODO | Mỗi trang chính có dữ liệu; lỗi ghi `BUGS.md` |
 
@@ -95,3 +95,10 @@
 - **Bút toán kỳ vọng:** `Dr 154 / Cr 1121 = 50.000.000`; `project_costs` khớp hoàn toàn số dư `154`.
 - **Bất biến kiểm tra:** `xây lắp & dịch vụ WIP khớp 154` (`construction_projects > 0`, `service_contracts > 0`, `project_costs > 0`, `SUM(project_costs.amount) == GL 154`).
 - **Kết quả Mục 10:** `DONE` — `demo_gate` PASS (`snapshot 296|1039|8263407207.2657|252|103`, `DA-2026-01` + `HD-DV-2026-01`, `project_costs` = `50.000.000` khớp `154`).
+
+### Mục 11 — Chứng từ đính kèm, hoá đơn XML giả
+- **Endpoints / Payloads:**
+  - `POST /api/v1/trading/einvoice/parse` (`mode: "INPUT"`, `<HDon>` XML chỉ chứa dữ liệu `DEMO`).
+  - `POST /api/v1/documents/upload` (`doc_type: "INVOICE"`, `file_name: "demo_hdon_0000999.xml"`, `content_type: "application/xml"`, `content_base64`, `linked_voucher_id`, kiểm tra `GET /api/v1/documents` trước để idempotent).
+- **Bất biến kiểm tra:** `có chứng từ đính kèm XML DEMO` (`documents` có `demo_hdon_0000999.xml` gắn `linked_voucher_id`), parse XML trả về đúng `invoice_no = 0000999`.
+- **Kết quả Mục 11:** `DONE` — `demo_gate` PASS (`snapshot 296|1039|8263407207.2657|252|103`, parse `<HDon>` XML `0000999` và upload `demo_hdon_0000999.xml` gắn `linked_voucher_id`).
