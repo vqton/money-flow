@@ -1,0 +1,74 @@
+openapi: 3.0.3
+info:
+  title: money-flow API Delta (011-ledger-completeness-fx)
+  version: 0.1.0
+paths:
+  /assets/{id}/dispose:
+    post:
+      summary: Dispose or liquidate an active fixed asset in an open period
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DisposeAssetRequest' }
+      responses:
+        '201':
+          description: Asset disposed and GL voucher posted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FixedAssetDisposal' }
+        '200':
+          description: Idempotent replay
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FixedAssetDisposal' }
+        '409':
+          description: Idempotency key conflict
+        '422':
+          description: Closed period, asset already disposed, or invalid VAT/account
+  /assets/disposals:
+    get:
+      summary: List fixed asset disposals
+      responses:
+        '200':
+          description: Fixed asset disposal records
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/FixedAssetDisposal' }
+components:
+  schemas:
+    DisposeAssetRequest:
+      type: object
+      required: [disposal_date, reason, idempotency_key]
+      properties:
+        disposal_date: { type: string, format: date }
+        reason: { type: string }
+        proceeds_amount: { type: string, default: "0" }
+        vat_rate: { type: string, default: "0" }
+        settlement_account: { type: string, description: "1111, 1121, or 131 when proceeds_amount > 0" }
+        idempotency_key: { type: string }
+    FixedAssetDisposal:
+      type: object
+      required: [id, asset_id, disposal_date, period_code, reason, original_cost, accumulated_depreciation, net_book_value, proceeds_amount, vat_rate, vat_amount, voucher_id, created_at]
+      properties:
+        id: { type: integer }
+        asset_id: { type: integer }
+        disposal_date: { type: string, format: date }
+        period_code: { type: string }
+        reason: { type: string }
+        original_cost: { type: string }
+        accumulated_depreciation: { type: string }
+        net_book_value: { type: string }
+        proceeds_amount: { type: string }
+        vat_rate: { type: string }
+        vat_amount: { type: string }
+        settlement_account: { type: string, nullable: true }
+        voucher_id: { type: integer }
+        created_at: { type: string, format: date-time }

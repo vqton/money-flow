@@ -479,15 +479,24 @@ pub async fn ar_ap_summary(
     }))
 }
 
-/// Request payload to record a customer cash/bank receipt (reduces AR `131`).
+/// Request payload to record a customer cash/bank receipt (reduces AR `131`, optional `515`/`635` FX).
 #[derive(Debug, Deserialize)]
 pub struct CustomerReceiptRequest {
     /// Customer ID.
     pub customer_id: i64,
     /// Posting date (`YYYY-MM-DD`).
     pub posting_date: NaiveDate,
-    /// Receipt amount (`> 0`).
+    /// Receipt amount in VND (`> 0`).
     pub amount: Decimal,
+    /// Optional currency code (defaults to `VND`).
+    #[serde(default)]
+    pub currency_code: Option<String>,
+    /// Optional foreign-currency amount (`> 0` when `currency_code != 'VND'`).
+    #[serde(default)]
+    pub foreign_amount: Option<Decimal>,
+    /// Optional exchange rate to VND (`> 0` when `currency_code != 'VND'`).
+    #[serde(default)]
+    pub exchange_rate: Option<Decimal>,
     /// Cash or bank GL account (`1111` or `1121`, defaults to `1111`).
     pub cash_account_code: Option<String>,
     /// Optional bank account ID (`bank_accounts.id`); derives GL `112*` account when set.
@@ -502,15 +511,24 @@ pub struct CustomerReceiptRequest {
     pub allocations: Option<Vec<AllocationInput>>,
 }
 
-/// Request payload to record a supplier cash/bank payment (reduces AP `331`).
+/// Request payload to record a supplier cash/bank payment (reduces AP `331`, optional `515`/`635` FX).
 #[derive(Debug, Deserialize)]
 pub struct SupplierPaymentRequest {
     /// Supplier ID.
     pub supplier_id: i64,
     /// Posting date (`YYYY-MM-DD`).
     pub posting_date: NaiveDate,
-    /// Payment amount (`> 0`).
+    /// Payment amount in VND (`> 0`).
     pub amount: Decimal,
+    /// Optional currency code (defaults to `VND`).
+    #[serde(default)]
+    pub currency_code: Option<String>,
+    /// Optional foreign-currency amount (`> 0` when `currency_code != 'VND'`).
+    #[serde(default)]
+    pub foreign_amount: Option<Decimal>,
+    /// Optional exchange rate to VND (`> 0` when `currency_code != 'VND'`).
+    #[serde(default)]
+    pub exchange_rate: Option<Decimal>,
     /// Cash or bank GL account (`1111` or `1121`, defaults to `1111`).
     pub cash_account_code: Option<String>,
     /// Optional bank account ID (`bank_accounts.id`); derives GL `112*` account when set.
@@ -581,7 +599,350 @@ async fn resolve_settlement_cash_account(
     }
 }
 
-/// Posts a customer receipt (`Dr 111*/112*`, `Cr 131`) and decreases customer `ar_ap_ledger` atomically.
+#[allow(clippy::too_many_arguments)]
+async fn execute_partner_settlement(
+    control_pool: &PgPool,
+    cfg: &AppConfig,
+    user: &AuthenticatedUser,
+    partner_type: &'static str,
+    partner_id: i64,
+    posting_date: NaiveDate,
+    amount: Decimal,
+    currency_code: Option<&str>,
+    foreign_amount: Option<Decimal>,
+    exchange_rate: Option<Decimal>,
+    bank_account_id: Option<i64>,
+    cash_account_code: Option<&str>,
+    description: &str,
+    idempotency_key: &str,
+    allocations: Option<&[AllocationInput]>,
+) -> Result<HttpResponse, ApiError> {
+    if amount <= Decimal::ZERO {
+        return Err(ApiError::UnprocessableEntity(
+            "amount must be > 0".to_string(),
+        ));
+    }
+    let currency = currency_code
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("VND")
+        .to_ascii_uppercase();
+    let rate = exchange_rate.unwrap_or(Decimal::ONE);
+    if rate <= Decimal::ZERO {
+        return Err(ApiError::UnprocessableEntity(
+            "exchange_rate must be > 0".to_string(),
+        ));
+    }
+    if currency != "VND" {
+        let fx_amt = foreign_amount.ok_or_else(|| {
+            ApiError::UnprocessableEntity(
+                "foreign_amount is required when currency_code != 'VND'".to_string(),
+            )
+        })?;
+        if fx_amt <= Decimal::ZERO {
+            return Err(ApiError::UnprocessableEntity(
+                "foreign_amount must be > 0".to_string(),
+            ));
+        }
+        let expected_vnd = (fx_amt * rate).round_dp(4);
+        if amount != expected_vnd {
+            return Err(ApiError::UnprocessableEntity(format!(
+                "amount ({amount}) must equal foreign_amount * exchange_rate ({expected_vnd})"
+            )));
+        }
+    }
+
+    let client = ActiveClient::resolve(control_pool, cfg, user).await?;
+
+    if let Some((
+        existing_id,
+        existing_num,
+        existing_date,
+        existing_period,
+        existing_desc,
+        existing_status,
+    )) = sqlx::query_as::<_, (i64, String, NaiveDate, String, String, String)>(
+        "SELECT id, voucher_number, posting_date, period_code, description, status
+             FROM vouchers
+             WHERE company_id = $1 AND idempotency_key = $2",
+    )
+    .bind(&client.company_id)
+    .bind(idempotency_key)
+    .fetch_optional(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?
+    {
+        let ledger_match = sqlx::query_as::<_, (String, i64, String, Option<Decimal>, Decimal)>(
+            "SELECT partner_type, partner_id, currency_code, foreign_amount, exchange_rate
+             FROM ar_ap_ledger
+             WHERE company_id = $1 AND voucher_id = $2",
+        )
+        .bind(&client.company_id)
+        .bind(existing_id)
+        .fetch_optional(&client.pool)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+        let (cash_amount, fx_gain_515, fx_loss_635): (Decimal, Decimal, Decimal) = sqlx::query_as(
+            "SELECT COALESCE(SUM(CASE WHEN (account_code LIKE '111%' OR account_code LIKE '112%')
+                                      THEN CASE WHEN $3 = 'CUSTOMER' THEN debit ELSE credit END
+                                      ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN account_code = '515' THEN credit ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN account_code = '635' THEN debit ELSE 0 END), 0)
+             FROM voucher_lines
+             WHERE company_id = $1 AND voucher_id = $2",
+        )
+        .bind(&client.company_id)
+        .bind(existing_id)
+        .bind(partner_type)
+        .fetch_one(&client.pool)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+        let matches_payload = existing_date == posting_date
+            && existing_desc == description.trim()
+            && cash_amount.normalize() == amount.normalize()
+            && ledger_match.is_some_and(|(pt, pid, cur, fx, er)| {
+                pt == partner_type
+                    && pid == partner_id
+                    && cur == currency
+                    && fx.map(|d| d.normalize()) == foreign_amount.map(|d| d.normalize())
+                    && er.normalize() == rate.normalize()
+            });
+        if !matches_payload {
+            return Err(ApiError::Conflict(
+                "IDEMPOTENCY_CONFLICT: idempotency_key already used with different settlement payload"
+                    .to_string(),
+            ));
+        }
+        let partner_json_key = if partner_type == "CUSTOMER" {
+            "customer_id"
+        } else {
+            "supplier_id"
+        };
+        return Ok(HttpResponse::Ok().json(serde_json::json!({
+            "voucher": {
+                "id": existing_id,
+                "voucher_number": existing_num,
+                "posting_date": existing_date,
+                "period_code": existing_period,
+                "description": existing_desc,
+                "status": existing_status,
+            },
+            partner_json_key: partner_id,
+            "amount": amount,
+            "fx_gain_515": fx_gain_515,
+            "fx_loss_635": fx_loss_635,
+            "replayed": true
+        })));
+    }
+
+    let mut tx = client
+        .pool
+        .begin()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    crate::accounting_core::foundation::ensure_open_period(
+        &mut tx,
+        &client.company_id,
+        posting_date,
+    )
+    .await?;
+
+    let cash_acc = resolve_settlement_cash_account(
+        &mut tx,
+        &client.company_id,
+        bank_account_id,
+        cash_account_code,
+    )
+    .await?;
+
+    let (partner_table, partner_label, partner_gl, audit_action, partner_json_key) =
+        if partner_type == "CUSTOMER" {
+            ("customers", "customer", "131", "AR_RECEIPT", "customer_id")
+        } else {
+            ("suppliers", "supplier", "331", "AP_PAYMENT", "supplier_id")
+        };
+    let partner_exists_sql =
+        format!("SELECT COUNT(*) FROM {partner_table} WHERE company_id = $1 AND id = $2");
+    let partner_exists = sqlx::query_scalar::<_, i64>(&partner_exists_sql)
+        .bind(&client.company_id)
+        .bind(partner_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    if partner_exists == 0 {
+        return Err(ApiError::NotFound(format!(
+            "{partner_label} {partner_id} not found"
+        )));
+    }
+
+    let plan = allocation::plan_fx_allocations_in_tx(
+        &mut tx,
+        &client.company_id,
+        partner_type,
+        partner_id,
+        &currency,
+        foreign_amount,
+        amount,
+        rate,
+        allocations.unwrap_or(&[]),
+    )
+    .await?;
+
+    let allocated_settled_vnd: Decimal = plan
+        .items
+        .iter()
+        .map(|i| i.booked_vnd + i.realized_fx_diff)
+        .sum();
+    let unallocated_vnd = amount - allocated_settled_vnd;
+    let partner_ledger_vnd = plan.total_booked_vnd + unallocated_vnd;
+
+    let mut lines = Vec::new();
+    if partner_type == "CUSTOMER" {
+        lines.push(VoucherLineInput {
+            account_code: cash_acc,
+            debit: amount,
+            credit: Decimal::ZERO,
+        });
+        if plan.fx_loss_635 > Decimal::ZERO {
+            lines.push(VoucherLineInput {
+                account_code: "635".to_string(),
+                debit: plan.fx_loss_635,
+                credit: Decimal::ZERO,
+            });
+        }
+        lines.push(VoucherLineInput {
+            account_code: partner_gl.to_string(),
+            debit: Decimal::ZERO,
+            credit: partner_ledger_vnd,
+        });
+        if plan.fx_gain_515 > Decimal::ZERO {
+            lines.push(VoucherLineInput {
+                account_code: "515".to_string(),
+                debit: Decimal::ZERO,
+                credit: plan.fx_gain_515,
+            });
+        }
+    } else {
+        lines.push(VoucherLineInput {
+            account_code: partner_gl.to_string(),
+            debit: partner_ledger_vnd,
+            credit: Decimal::ZERO,
+        });
+        if plan.fx_loss_635 > Decimal::ZERO {
+            lines.push(VoucherLineInput {
+                account_code: "635".to_string(),
+                debit: plan.fx_loss_635,
+                credit: Decimal::ZERO,
+            });
+        }
+        lines.push(VoucherLineInput {
+            account_code: cash_acc,
+            debit: Decimal::ZERO,
+            credit: amount,
+        });
+        if plan.fx_gain_515 > Decimal::ZERO {
+            lines.push(VoucherLineInput {
+                account_code: "515".to_string(),
+                debit: Decimal::ZERO,
+                credit: plan.fx_gain_515,
+            });
+        }
+    }
+
+    let (voucher, created) = post_voucher_in_tx(
+        &client.pool,
+        &mut tx,
+        &client.company_id,
+        user.user_id,
+        posting_date,
+        description,
+        idempotency_key,
+        &lines,
+    )
+    .await?;
+
+    if !created {
+        let _ = tx.rollback().await;
+        return Ok(HttpResponse::Ok().json(serde_json::json!({
+            "voucher": voucher,
+            partner_json_key: partner_id,
+            "amount": amount,
+            "fx_gain_515": plan.fx_gain_515,
+            "fx_loss_635": plan.fx_loss_635,
+            "replayed": true
+        })));
+    }
+
+    sqlx::query(
+        "INSERT INTO ar_ap_ledger (
+             company_id, partner_type, partner_id, voucher_id, posting_date,
+             amount, direction, currency_code, foreign_amount, exchange_rate
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, 'DECREASE', $7, $8, $9)",
+    )
+    .bind(&client.company_id)
+    .bind(partner_type)
+    .bind(partner_id)
+    .bind(voucher.id)
+    .bind(posting_date)
+    .bind(partner_ledger_vnd)
+    .bind(&currency)
+    .bind(foreign_amount)
+    .bind(rate)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    allocation::insert_planned_allocations_in_tx(
+        &mut tx,
+        &client.company_id,
+        partner_type,
+        partner_id,
+        voucher.id,
+        &plan.items,
+    )
+    .await?;
+
+    sqlx::query(
+        "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id, details)
+         VALUES ($1, $2, $3, 'voucher', $4, $5::jsonb)",
+    )
+    .bind(&client.company_id)
+    .bind(user.user_id)
+    .bind(audit_action)
+    .bind(voucher.id.to_string())
+    .bind(
+        serde_json::json!({
+            partner_json_key: partner_id,
+            "amount": amount,
+            "currency_code": currency,
+            "fx_gain_515": plan.fx_gain_515,
+            "fx_loss_635": plan.fx_loss_635
+        })
+        .to_string(),
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    tx.commit()
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    Ok(HttpResponse::Created().json(serde_json::json!({
+        "voucher": voucher,
+        partner_json_key: partner_id,
+        "amount": amount,
+        "fx_gain_515": plan.fx_gain_515,
+        "fx_loss_635": plan.fx_loss_635,
+        "replayed": false
+    })))
+}
+
+/// Posts a customer receipt (`Dr 111*/112*`, `Cr 131`, optional `515`/`635`) and decreases customer `ar_ap_ledger` atomically.
 #[post("/api/v1/treasury/ar/receipts")]
 pub async fn record_customer_receipt(
     control_pool: web::Data<PgPool>,
@@ -589,128 +950,27 @@ pub async fn record_customer_receipt(
     user: AuthenticatedUser,
     body: web::Json<CustomerReceiptRequest>,
 ) -> Result<HttpResponse, ApiError> {
-    if body.amount <= Decimal::ZERO {
-        return Err(ApiError::UnprocessableEntity(
-            "amount must be > 0".to_string(),
-        ));
-    }
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-
-    let mut tx = client
-        .pool
-        .begin()
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    let cash_acc = resolve_settlement_cash_account(
-        &mut tx,
-        &client.company_id,
+    execute_partner_settlement(
+        control_pool.get_ref(),
+        cfg.get_ref(),
+        &user,
+        "CUSTOMER",
+        body.customer_id,
+        body.posting_date,
+        body.amount,
+        body.currency_code.as_deref(),
+        body.foreign_amount,
+        body.exchange_rate,
         body.bank_account_id,
         body.cash_account_code.as_deref(),
-    )
-    .await?;
-
-    let cust_exists = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM customers WHERE company_id = $1 AND id = $2",
-    )
-    .bind(&client.company_id)
-    .bind(body.customer_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-    if cust_exists == 0 {
-        return Err(ApiError::NotFound(format!(
-            "customer {} not found",
-            body.customer_id
-        )));
-    }
-
-    let lines = vec![
-        VoucherLineInput {
-            account_code: cash_acc,
-            debit: body.amount,
-            credit: Decimal::ZERO,
-        },
-        VoucherLineInput {
-            account_code: "131".to_string(),
-            debit: Decimal::ZERO,
-            credit: body.amount,
-        },
-    ];
-
-    let (voucher, created) = post_voucher_in_tx(
-        &client.pool,
-        &mut tx,
-        &client.company_id,
-        user.user_id,
-        body.posting_date,
         &body.description,
         &body.idempotency_key,
-        &lines,
+        body.allocations.as_deref(),
     )
-    .await?;
-
-    if !created {
-        let _ = tx.rollback().await;
-        return Ok(HttpResponse::Ok().json(serde_json::json!({
-            "voucher": voucher,
-            "customer_id": body.customer_id,
-            "amount": body.amount,
-            "replayed": true
-        })));
-    }
-
-    sqlx::query(
-        "INSERT INTO ar_ap_ledger (company_id, partner_type, partner_id, voucher_id, posting_date, amount, direction)
-         VALUES ($1, 'CUSTOMER', $2, $3, $4, $5, 'DECREASE')",
-    )
-    .bind(&client.company_id)
-    .bind(body.customer_id)
-    .bind(voucher.id)
-    .bind(body.posting_date)
-    .bind(body.amount)
-    .execute(&mut *tx)
     .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    if let Some(allocs) = body.allocations.as_deref() {
-        apply_allocations_in_tx(
-            &mut tx,
-            &client.company_id,
-            "CUSTOMER",
-            body.customer_id,
-            voucher.id,
-            body.amount,
-            allocs,
-        )
-        .await?;
-    }
-
-    sqlx::query(
-        "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id, details)
-         VALUES ($1, $2, 'AR_RECEIPT', 'voucher', $3, $4::jsonb)",
-    )
-    .bind(&client.company_id)
-    .bind(user.user_id)
-    .bind(voucher.id.to_string())
-    .bind(serde_json::json!({ "customer_id": body.customer_id, "amount": body.amount }).to_string())
-    .execute(&mut *tx)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    tx.commit()
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    Ok(HttpResponse::Created().json(serde_json::json!({
-        "voucher": voucher,
-        "customer_id": body.customer_id,
-        "amount": body.amount,
-        "replayed": false
-    })))
 }
 
-/// Posts a supplier payment (`Dr 331`, `Cr 111*/112*`) and decreases supplier `ar_ap_ledger` atomically.
+/// Posts a supplier payment (`Dr 331`, `Cr 111*/112*`, optional `515`/`635`) and decreases supplier `ar_ap_ledger` atomically.
 #[post("/api/v1/treasury/ap/payments")]
 pub async fn record_supplier_payment(
     control_pool: web::Data<PgPool>,
@@ -718,125 +978,24 @@ pub async fn record_supplier_payment(
     user: AuthenticatedUser,
     body: web::Json<SupplierPaymentRequest>,
 ) -> Result<HttpResponse, ApiError> {
-    if body.amount <= Decimal::ZERO {
-        return Err(ApiError::UnprocessableEntity(
-            "amount must be > 0".to_string(),
-        ));
-    }
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-
-    let mut tx = client
-        .pool
-        .begin()
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    let cash_acc = resolve_settlement_cash_account(
-        &mut tx,
-        &client.company_id,
+    execute_partner_settlement(
+        control_pool.get_ref(),
+        cfg.get_ref(),
+        &user,
+        "SUPPLIER",
+        body.supplier_id,
+        body.posting_date,
+        body.amount,
+        body.currency_code.as_deref(),
+        body.foreign_amount,
+        body.exchange_rate,
         body.bank_account_id,
         body.cash_account_code.as_deref(),
-    )
-    .await?;
-
-    let sup_exists = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM suppliers WHERE company_id = $1 AND id = $2",
-    )
-    .bind(&client.company_id)
-    .bind(body.supplier_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-    if sup_exists == 0 {
-        return Err(ApiError::NotFound(format!(
-            "supplier {} not found",
-            body.supplier_id
-        )));
-    }
-
-    let lines = vec![
-        VoucherLineInput {
-            account_code: "331".to_string(),
-            debit: body.amount,
-            credit: Decimal::ZERO,
-        },
-        VoucherLineInput {
-            account_code: cash_acc,
-            debit: Decimal::ZERO,
-            credit: body.amount,
-        },
-    ];
-
-    let (voucher, created) = post_voucher_in_tx(
-        &client.pool,
-        &mut tx,
-        &client.company_id,
-        user.user_id,
-        body.posting_date,
         &body.description,
         &body.idempotency_key,
-        &lines,
+        body.allocations.as_deref(),
     )
-    .await?;
-
-    if !created {
-        let _ = tx.rollback().await;
-        return Ok(HttpResponse::Ok().json(serde_json::json!({
-            "voucher": voucher,
-            "supplier_id": body.supplier_id,
-            "amount": body.amount,
-            "replayed": true
-        })));
-    }
-
-    sqlx::query(
-        "INSERT INTO ar_ap_ledger (company_id, partner_type, partner_id, voucher_id, posting_date, amount, direction)
-         VALUES ($1, 'SUPPLIER', $2, $3, $4, $5, 'DECREASE')",
-    )
-    .bind(&client.company_id)
-    .bind(body.supplier_id)
-    .bind(voucher.id)
-    .bind(body.posting_date)
-    .bind(body.amount)
-    .execute(&mut *tx)
     .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    if let Some(allocs) = body.allocations.as_deref() {
-        apply_allocations_in_tx(
-            &mut tx,
-            &client.company_id,
-            "SUPPLIER",
-            body.supplier_id,
-            voucher.id,
-            body.amount,
-            allocs,
-        )
-        .await?;
-    }
-
-    sqlx::query(
-        "INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id, details)
-         VALUES ($1, $2, 'AP_PAYMENT', 'voucher', $3, $4::jsonb)",
-    )
-    .bind(&client.company_id)
-    .bind(user.user_id)
-    .bind(voucher.id.to_string())
-    .bind(serde_json::json!({ "supplier_id": body.supplier_id, "amount": body.amount }).to_string())
-    .execute(&mut *tx)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    tx.commit()
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    Ok(HttpResponse::Created().json(serde_json::json!({
-        "voucher": voucher,
-        "supplier_id": body.supplier_id,
-        "amount": body.amount,
-        "replayed": false
-    })))
 }
 
 /// Lists posted AR receipts and AP payments for the active client.

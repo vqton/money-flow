@@ -1,5 +1,7 @@
 //! Fixed Assets (`211`/`214`) and Prepaid Expenses (`242`) with idempotent monthly depreciation/amortization (Chặn 2B).
 
+pub mod disposal;
+
 use crate::{
     accounting_core::{
         VoucherLineInput, context::ActiveClient, foundation::ensure_open_period,

@@ -211,7 +211,7 @@ pub async fn record_project_cost(
     ];
     let idem_key = format!("prj-cost-{}-{}", project_id, uuid::Uuid::new_v4());
     let desc = format!("Chi phí dở dang công trình #{project_id} ({cost_type})");
-    post_voucher_in_tx(
+    let posted = post_voucher_in_tx(
         &client.pool,
         &mut tx,
         &client.company_id,
@@ -224,14 +224,15 @@ pub async fn record_project_cost(
     .await?;
 
     let id = sqlx::query_scalar::<_, i64>(
-        "INSERT INTO project_costs (company_id, project_id, cost_type, amount, cost_date)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id",
+        "INSERT INTO project_costs (company_id, project_id, cost_type, amount, cost_date, voucher_id)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
     )
     .bind(&client.company_id)
     .bind(project_id)
     .bind(cost_type)
     .bind(body.amount)
     .bind(body.cost_date)
+    .bind(posted.0.id)
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;

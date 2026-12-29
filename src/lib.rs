@@ -124,6 +124,8 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(assets::list_fixed_assets)
         .service(assets::create_fixed_asset)
         .service(assets::depreciate_period)
+        .service(assets::disposal::dispose_fixed_asset)
+        .service(assets::disposal::list_asset_disposals)
         .service(assets::list_prepaid_expenses)
         .service(assets::create_prepaid_expense)
         .service(assets::amortize_period)

@@ -16,8 +16,105 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct AllocationInput {
     /// Target open invoice voucher ID (`ar_ap_ledger.voucher_id` with `direction = 'INCREASE'`).
     pub invoice_voucher_id: i64,
-    /// Amount allocated to this invoice (`> 0`).
+    /// Amount allocated to this invoice (`> 0`; VND for VND settlements, or foreign amount if `foreign_amount` omitted).
     pub amount: Decimal,
+    /// Optional explicit foreign-currency amount allocated to this invoice (`> 0`).
+    #[serde(default)]
+    pub foreign_amount: Option<Decimal>,
+}
+
+/// Planned invoice clearing item including booked VND and realized FX difference.
+#[derive(Debug, Clone)]
+pub struct PlannedFxAllocation {
+    /// Target invoice voucher ID.
+    pub invoice_voucher_id: i64,
+    /// Booked VND amount cleared on `131`/`331`.
+    pub booked_vnd: Decimal,
+    /// Foreign-currency amount cleared (if non-VND).
+    pub foreign_amount: Option<Decimal>,
+    /// Signed realized FX difference (`settled_vnd - booked_vnd`).
+    pub realized_fx_diff: Decimal,
+}
+
+/// Aggregated FX clearing plan for a receipt or payment.
+#[derive(Debug, Clone)]
+pub struct PlannedSettlementAllocations {
+    /// Total booked VND cleared across allocated invoices (`131`/`331`).
+    pub total_booked_vnd: Decimal,
+    /// Total realized FX gain (`515`, `>= 0`).
+    pub fx_gain_515: Decimal,
+    /// Total realized FX loss (`635`, `>= 0`).
+    pub fx_loss_635: Decimal,
+    /// Per-invoice clearing items.
+    pub items: Vec<PlannedFxAllocation>,
+}
+
+/// Pure calculation of VND clearing and realized FX difference (`515`/`635`) for one invoice allocation.
+#[allow(clippy::too_many_arguments)]
+pub fn compute_fx_allocation_item(
+    partner_type: &str,
+    settlement_currency: &str,
+    settlement_rate: Decimal,
+    inv_currency: &str,
+    inv_open_vnd: Decimal,
+    inv_open_foreign: Option<Decimal>,
+    inv_rate: Decimal,
+    alloc_vnd: Decimal,
+    alloc_foreign_opt: Option<Decimal>,
+) -> Result<(Decimal, Option<Decimal>, Decimal, Decimal, Decimal), ApiError> {
+    if !inv_currency.eq_ignore_ascii_case(settlement_currency) {
+        return Err(ApiError::UnprocessableEntity(format!(
+            "CURRENCY_MISMATCH: invoice currency {inv_currency} does not match settlement currency {settlement_currency}"
+        )));
+    }
+    if settlement_currency.eq_ignore_ascii_case("VND") {
+        if alloc_vnd <= Decimal::ZERO || alloc_vnd > inv_open_vnd {
+            return Err(ApiError::UnprocessableEntity(format!(
+                "ALLOCATION_EXCEEDS_OPEN_BALANCE: open {inv_open_vnd}, requested {alloc_vnd}"
+            )));
+        }
+        return Ok((alloc_vnd, None, Decimal::ZERO, Decimal::ZERO, Decimal::ZERO));
+    }
+
+    let alloc_foreign = alloc_foreign_opt.unwrap_or(alloc_vnd);
+    if alloc_foreign <= Decimal::ZERO {
+        return Err(ApiError::UnprocessableEntity(
+            "foreign allocation amount must be > 0".to_string(),
+        ));
+    }
+    let open_fx = inv_open_foreign.ok_or_else(|| {
+        ApiError::UnprocessableEntity("invoice is missing foreign_amount".to_string())
+    })?;
+    if alloc_foreign > open_fx {
+        return Err(ApiError::UnprocessableEntity(format!(
+            "ALLOCATION_EXCEEDS_OPEN_BALANCE: open foreign {open_fx}, requested {alloc_foreign}"
+        )));
+    }
+    let booked_vnd = if alloc_foreign == open_fx {
+        inv_open_vnd
+    } else {
+        (alloc_foreign * inv_rate).round_dp(4).min(inv_open_vnd)
+    };
+    let settled_vnd = (alloc_foreign * settlement_rate).round_dp(4);
+    let diff = settled_vnd - booked_vnd;
+    let (gain_515, loss_635) = match partner_type {
+        "CUSTOMER" => {
+            if diff > Decimal::ZERO {
+                (diff, Decimal::ZERO)
+            } else {
+                (Decimal::ZERO, -diff)
+            }
+        }
+        "SUPPLIER" => {
+            if diff < Decimal::ZERO {
+                (-diff, Decimal::ZERO)
+            } else {
+                (Decimal::ZERO, diff)
+            }
+        }
+        _ => (Decimal::ZERO, Decimal::ZERO),
+    };
+    Ok((booked_vnd, Some(alloc_foreign), diff, gain_515, loss_635))
 }
 
 /// Aging bucket classification (`0-30`, `31-60`, `61-90`, `>90`).
@@ -81,27 +178,48 @@ pub fn validate_allocations(
     Ok(())
 }
 
-/// Locks target invoice `ar_ap_ledger` rows in ascending `invoice_voucher_id` order,
-/// validates open balances, and inserts `ar_ap_allocations` rows atomically.
-pub async fn apply_allocations_in_tx(
+/// Locks target invoice `ar_ap_ledger` rows, validates open balances & currency,
+/// and computes booked VND clearing plus realized FX gain (`515`) / loss (`635`).
+#[allow(clippy::too_many_arguments)]
+pub async fn plan_fx_allocations_in_tx(
     tx: &mut sqlx::PgConnection,
     company_id: &str,
     partner_type: &str,
     partner_id: i64,
-    settlement_voucher_id: i64,
-    total_amount: Decimal,
+    settlement_currency: &str,
+    settlement_foreign_total: Option<Decimal>,
+    settlement_vnd_total: Decimal,
+    settlement_rate: Decimal,
     allocations: &[AllocationInput],
-) -> Result<(), ApiError> {
+) -> Result<PlannedSettlementAllocations, ApiError> {
     if allocations.is_empty() {
-        return Ok(());
+        return Ok(PlannedSettlementAllocations {
+            total_booked_vnd: Decimal::ZERO,
+            fx_gain_515: Decimal::ZERO,
+            fx_loss_635: Decimal::ZERO,
+            items: Vec::new(),
+        });
     }
     let mut sorted = allocations.to_vec();
     sorted.sort_by_key(|a| a.invoice_voucher_id);
 
-    let mut check_items = Vec::with_capacity(sorted.len());
+    let mut seen = BTreeSet::new();
+    let mut total_booked_vnd = Decimal::ZERO;
+    let mut total_gain_515 = Decimal::ZERO;
+    let mut total_loss_635 = Decimal::ZERO;
+    let mut sum_alloc_fx = Decimal::ZERO;
+    let mut sum_alloc_vnd = Decimal::ZERO;
+    let mut items = Vec::with_capacity(sorted.len());
+
     for item in &sorted {
-        let orig_amount: Option<Decimal> = sqlx::query_scalar(
-            "SELECT l.amount
+        if !seen.insert(item.invoice_voucher_id) {
+            return Err(ApiError::UnprocessableEntity(format!(
+                "duplicate allocation for invoice_voucher_id {}",
+                item.invoice_voucher_id
+            )));
+        }
+        let inv = sqlx::query_as::<_, (Decimal, String, Option<Decimal>, Decimal)>(
+            "SELECT l.amount, l.currency_code, l.foreign_amount, l.exchange_rate
              FROM ar_ap_ledger l
              JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
              WHERE l.company_id = $1
@@ -121,15 +239,15 @@ pub async fn apply_allocations_in_tx(
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-        let orig = orig_amount.ok_or_else(|| {
+        let (orig_vnd, inv_currency, orig_fx, inv_rate) = inv.ok_or_else(|| {
             ApiError::UnprocessableEntity(format!(
                 "open invoice voucher {} not found for partner {}",
                 item.invoice_voucher_id, partner_id
             ))
         })?;
 
-        let already_alloc: Decimal = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(a.amount), 0)
+        let (already_vnd, already_fx): (Decimal, Decimal) = sqlx::query_as(
+            "SELECT COALESCE(SUM(a.amount), 0), COALESCE(SUM(COALESCE(a.foreign_amount, 0)), 0)
              FROM ar_ap_allocations a
              JOIN vouchers sv ON sv.id = a.settlement_voucher_id AND sv.company_id = a.company_id
              WHERE a.company_id = $1
@@ -142,29 +260,118 @@ pub async fn apply_allocations_in_tx(
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-        check_items.push((item.invoice_voucher_id, item.amount, orig - already_alloc));
+        let open_vnd = orig_vnd - already_vnd;
+        let open_fx = orig_fx.map(|f| f - already_fx);
+
+        let (booked_vnd, fx_opt, diff, gain, loss) = compute_fx_allocation_item(
+            partner_type,
+            settlement_currency,
+            settlement_rate,
+            &inv_currency,
+            open_vnd,
+            open_fx,
+            inv_rate,
+            item.amount,
+            item.foreign_amount,
+        )?;
+        total_booked_vnd += booked_vnd;
+        total_gain_515 += gain;
+        total_loss_635 += loss;
+        if let Some(fx) = fx_opt {
+            sum_alloc_fx += fx;
+        } else {
+            sum_alloc_vnd += booked_vnd;
+        }
+        items.push(PlannedFxAllocation {
+            invoice_voucher_id: item.invoice_voucher_id,
+            booked_vnd,
+            foreign_amount: fx_opt,
+            realized_fx_diff: diff,
+        });
     }
 
-    validate_allocations(total_amount, &check_items)?;
+    if let Some(fx_total) = settlement_foreign_total {
+        if sum_alloc_fx > fx_total {
+            return Err(ApiError::UnprocessableEntity(format!(
+                "sum of foreign allocations ({sum_alloc_fx}) exceeds settlement foreign_amount ({fx_total})"
+            )));
+        }
+    } else if sum_alloc_vnd > settlement_vnd_total {
+        return Err(ApiError::UnprocessableEntity(format!(
+            "sum of allocations ({sum_alloc_vnd}) exceeds settlement amount ({settlement_vnd_total})"
+        )));
+    }
 
-    for item in &sorted {
+    Ok(PlannedSettlementAllocations {
+        total_booked_vnd,
+        fx_gain_515: total_gain_515,
+        fx_loss_635: total_loss_635,
+        items,
+    })
+}
+
+/// Inserts planned `ar_ap_allocations` rows after the settlement voucher is created.
+pub async fn insert_planned_allocations_in_tx(
+    tx: &mut sqlx::PgConnection,
+    company_id: &str,
+    partner_type: &str,
+    partner_id: i64,
+    settlement_voucher_id: i64,
+    items: &[PlannedFxAllocation],
+) -> Result<(), ApiError> {
+    for item in items {
         sqlx::query(
             "INSERT INTO ar_ap_allocations
-                (company_id, partner_type, partner_id, invoice_voucher_id, settlement_voucher_id, amount)
-             VALUES ($1, $2, $3, $4, $5, $6)",
+                (company_id, partner_type, partner_id, invoice_voucher_id, settlement_voucher_id, amount, foreign_amount, realized_fx_diff)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
         )
         .bind(company_id)
         .bind(partner_type)
         .bind(partner_id)
         .bind(item.invoice_voucher_id)
         .bind(settlement_voucher_id)
-        .bind(item.amount)
+        .bind(item.booked_vnd)
+        .bind(item.foreign_amount)
+        .bind(item.realized_fx_diff)
         .execute(&mut *tx)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
     }
-
     Ok(())
+}
+
+/// Locks target invoice `ar_ap_ledger` rows in ascending `invoice_voucher_id` order,
+/// validates open balances, and inserts `ar_ap_allocations` rows atomically.
+pub async fn apply_allocations_in_tx(
+    tx: &mut sqlx::PgConnection,
+    company_id: &str,
+    partner_type: &str,
+    partner_id: i64,
+    settlement_voucher_id: i64,
+    total_amount: Decimal,
+    allocations: &[AllocationInput],
+) -> Result<(), ApiError> {
+    let plan = plan_fx_allocations_in_tx(
+        tx,
+        company_id,
+        partner_type,
+        partner_id,
+        "VND",
+        None,
+        total_amount,
+        Decimal::ONE,
+        allocations,
+    )
+    .await?;
+    insert_planned_allocations_in_tx(
+        tx,
+        company_id,
+        partner_type,
+        partner_id,
+        settlement_voucher_id,
+        &plan.items,
+    )
+    .await
 }
 
 /// Query parameters for open invoices.
@@ -187,12 +394,22 @@ pub struct OpenInvoiceDto {
     pub partner_id: i64,
     /// Posting date (`YYYY-MM-DD`).
     pub posting_date: NaiveDate,
-    /// Original invoice amount.
+    /// Original invoice amount (VND).
     pub original_amount: Decimal,
-    /// Allocated/settled amount so far.
+    /// Allocated/settled amount so far (VND).
     pub allocated_amount: Decimal,
-    /// Remaining open amount.
+    /// Remaining open amount (VND).
     pub open_amount: Decimal,
+    /// Invoice currency code (`VND`, `USD`, etc.).
+    pub currency_code: String,
+    /// Invoice booked exchange rate to VND.
+    pub exchange_rate: Decimal,
+    /// Original foreign-currency amount (when `currency_code != 'VND'`).
+    pub original_foreign_amount: Option<Decimal>,
+    /// Allocated foreign-currency amount so far.
+    pub allocated_foreign_amount: Decimal,
+    /// Remaining open foreign-currency amount.
+    pub open_foreign_amount: Option<Decimal>,
 }
 
 fn validate_partner_type(raw: &str) -> Result<&str, ApiError> {
@@ -215,13 +432,31 @@ pub async fn list_open_invoices(
     let partner_type = validate_partner_type(query.partner_type.trim())?;
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
 
-    let rows = sqlx::query_as::<_, (i64, String, i64, NaiveDate, Decimal, Decimal)>(
+    let rows = sqlx::query_as::<
+        _,
+        (
+            i64,
+            String,
+            i64,
+            NaiveDate,
+            Decimal,
+            Decimal,
+            String,
+            Decimal,
+            Option<Decimal>,
+            Decimal,
+        ),
+    >(
         "SELECT l.voucher_id,
                 v.voucher_number,
                 l.partner_id,
                 l.posting_date,
                 l.amount,
-                COALESCE(SUM(CASE WHEN sv.id IS NOT NULL THEN a.amount ELSE 0 END), 0) AS allocated_amount
+                COALESCE(SUM(CASE WHEN sv.id IS NOT NULL THEN a.amount ELSE 0 END), 0) AS allocated_amount,
+                l.currency_code,
+                l.exchange_rate,
+                l.foreign_amount,
+                COALESCE(SUM(CASE WHEN sv.id IS NOT NULL THEN COALESCE(a.foreign_amount, 0) ELSE 0 END), 0) AS allocated_foreign_amount
          FROM ar_ap_ledger l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
          LEFT JOIN ar_ap_allocations a
@@ -236,7 +471,8 @@ pub async fn list_open_invoices(
            AND l.direction = 'INCREASE'
            AND v.status = 'POSTED'
            AND v.correction_type IS DISTINCT FROM 'FULL_REVERSAL'
-         GROUP BY l.voucher_id, v.voucher_number, l.partner_id, l.posting_date, l.amount
+         GROUP BY l.voucher_id, v.voucher_number, l.partner_id, l.posting_date, l.amount,
+                  l.currency_code, l.exchange_rate, l.foreign_amount
          HAVING l.amount - COALESCE(SUM(CASE WHEN sv.id IS NOT NULL THEN a.amount ELSE 0 END), 0) > 0
          ORDER BY l.posting_date ASC, l.voucher_id ASC",
     )
@@ -257,7 +493,13 @@ pub async fn list_open_invoices(
                 posting_date,
                 original_amount,
                 allocated_amount,
+                currency_code,
+                exchange_rate,
+                original_foreign_amount,
+                allocated_foreign_amount,
             )| {
+                let open_foreign_amount =
+                    original_foreign_amount.map(|fx| fx - allocated_foreign_amount);
                 OpenInvoiceDto {
                     voucher_id,
                     voucher_number,
@@ -266,6 +508,11 @@ pub async fn list_open_invoices(
                     original_amount,
                     allocated_amount,
                     open_amount: original_amount - allocated_amount,
+                    currency_code,
+                    exchange_rate,
+                    original_foreign_amount,
+                    allocated_foreign_amount,
+                    open_foreign_amount,
                 }
             },
         )
@@ -484,6 +731,63 @@ mod tests {
                     (1, Decimal::new(50, 0), Decimal::new(100, 0)),
                     (1, Decimal::new(50, 0), Decimal::new(100, 0)),
                 ]
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn compute_fx_allocation_calculates_515_gain_and_635_loss_and_blocks_mismatch() {
+        // Customer USD receipt at higher rate -> 515 gain
+        let (booked, fx, diff, gain, loss) = compute_fx_allocation_item(
+            "CUSTOMER",
+            "USD",
+            Decimal::new(25_500, 0),
+            "USD",
+            Decimal::new(25_000_000, 0),
+            Some(Decimal::new(1_000, 0)),
+            Decimal::new(25_000, 0),
+            Decimal::new(1_000, 0),
+            Some(Decimal::new(1_000, 0)),
+        )
+        .unwrap();
+        assert_eq!(booked, Decimal::new(25_000_000, 0));
+        assert_eq!(fx, Some(Decimal::new(1_000, 0)));
+        assert_eq!(diff, Decimal::new(500_000, 0));
+        assert_eq!(gain, Decimal::new(500_000, 0));
+        assert_eq!(loss, Decimal::ZERO);
+
+        // Supplier partial USD payment at higher rate -> 635 loss
+        let (booked2, fx2, diff2, gain2, loss2) = compute_fx_allocation_item(
+            "SUPPLIER",
+            "USD",
+            Decimal::new(25_200, 0),
+            "USD",
+            Decimal::new(25_000_000, 0),
+            Some(Decimal::new(1_000, 0)),
+            Decimal::new(25_000, 0),
+            Decimal::new(400, 0),
+            Some(Decimal::new(400, 0)),
+        )
+        .unwrap();
+        assert_eq!(booked2, Decimal::new(10_000_000, 0));
+        assert_eq!(fx2, Some(Decimal::new(400, 0)));
+        assert_eq!(diff2, Decimal::new(80_000, 0));
+        assert_eq!(gain2, Decimal::ZERO);
+        assert_eq!(loss2, Decimal::new(80_000, 0));
+
+        // Currency mismatch rejected
+        assert!(
+            compute_fx_allocation_item(
+                "CUSTOMER",
+                "VND",
+                Decimal::ONE,
+                "USD",
+                Decimal::new(25_000_000, 0),
+                Some(Decimal::new(1_000, 0)),
+                Decimal::new(25_000, 0),
+                Decimal::new(25_000_000, 0),
+                None,
             )
             .is_err()
         );

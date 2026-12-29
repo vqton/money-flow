@@ -15,6 +15,22 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
+/// Computes the contra movement type and signed `(qty_delta, cost_delta)` on `inventory_balances`
+/// when reversing an existing `inventory_movements` row.
+pub fn compute_inventory_reversal_delta(
+    movement_type: &str,
+    qty: Decimal,
+    total_cost: Decimal,
+) -> Result<(&'static str, Decimal, Decimal), ApiError> {
+    match movement_type {
+        "RECEIPT" | "RETURN_IN" | "TRANSFER_IN" => Ok(("ISSUE", -qty, -total_cost)),
+        "ISSUE" | "RETURN_OUT" | "TRANSFER_OUT" => Ok(("RECEIPT", qty, total_cost)),
+        other => Err(ApiError::UnprocessableEntity(format!(
+            "UNSUPPORTED_REVERSAL_INVENTORY: unknown movement_type {other}"
+        ))),
+    }
+}
+
 /// Classifies GL account codes that belong to subledgers without automated full reversal support.
 pub fn classify_unsupported_reversal_account(
     account_code: &str,
@@ -81,6 +97,28 @@ pub struct EInvoiceMeta {
     pub partner_tax_code: Option<String>,
 }
 
+/// Optional AR/AP subledger entry attached to a manual voucher (`131`/`331`, VND or FX).
+#[derive(Debug, Deserialize)]
+pub struct VoucherArApSubledgerInput {
+    /// `CUSTOMER` or `SUPPLIER`.
+    pub partner_type: String,
+    /// Partner ID (`customers.id` or `suppliers.id`).
+    pub partner_id: i64,
+    /// `INCREASE` or `DECREASE`.
+    pub direction: String,
+    /// Functional VND amount (`> 0`).
+    pub amount: Decimal,
+    /// Currency code (defaults to `VND`).
+    #[serde(default)]
+    pub currency_code: Option<String>,
+    /// Foreign-currency amount (`> 0` when `currency_code != 'VND'`).
+    #[serde(default)]
+    pub foreign_amount: Option<Decimal>,
+    /// Exchange rate to VND (defaults to `1.0`).
+    #[serde(default)]
+    pub exchange_rate: Option<Decimal>,
+}
+
 /// Request payload to post a balanced double-entry voucher.
 #[derive(Debug, Deserialize)]
 pub struct PostVoucherRequest {
@@ -104,6 +142,9 @@ pub struct PostVoucherRequest {
     /// Optional counterparty tax code (MST).
     #[serde(default)]
     pub partner_tax_code: Option<String>,
+    /// Optional AR/AP subledger entry (supports foreign-currency invoices).
+    #[serde(default)]
+    pub ar_ap_subledger: Option<VoucherArApSubledgerInput>,
 }
 
 /// Voucher summary DTO.
@@ -520,6 +561,57 @@ pub async fn post_voucher(
         return Ok(HttpResponse::Ok().json(dto));
     }
 
+    if let Some(sub) = &body.ar_ap_subledger {
+        let partner_type = sub.partner_type.trim();
+        let direction = sub.direction.trim();
+        if !matches!(partner_type, "CUSTOMER" | "SUPPLIER")
+            || !matches!(direction, "INCREASE" | "DECREASE")
+            || sub.amount <= Decimal::ZERO
+        {
+            return Err(ApiError::UnprocessableEntity(
+                "invalid ar_ap_subledger partner_type, direction, or amount".to_string(),
+            ));
+        }
+        let currency = sub
+            .currency_code
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("VND")
+            .to_ascii_uppercase();
+        let rate = sub.exchange_rate.unwrap_or(Decimal::ONE);
+        if rate <= Decimal::ZERO {
+            return Err(ApiError::UnprocessableEntity(
+                "ar_ap_subledger.exchange_rate must be > 0".to_string(),
+            ));
+        }
+        if currency != "VND" && sub.foreign_amount.is_none_or(|f| f <= Decimal::ZERO) {
+            return Err(ApiError::UnprocessableEntity(
+                "ar_ap_subledger.foreign_amount must be > 0 for non-VND currency".to_string(),
+            ));
+        }
+        sqlx::query(
+            "INSERT INTO ar_ap_ledger (
+                 company_id, partner_type, partner_id, voucher_id, posting_date,
+                 amount, direction, currency_code, foreign_amount, exchange_rate
+             )
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(&client.company_id)
+        .bind(partner_type)
+        .bind(sub.partner_id)
+        .bind(dto.id)
+        .bind(body.posting_date)
+        .bind(sub.amount)
+        .bind(direction)
+        .bind(&currency)
+        .bind(sub.foreign_amount)
+        .bind(rate)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    }
+
     tx.commit()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -594,6 +686,28 @@ pub async fn void_voucher(
             other => other,
         })?;
 
+    let has_active_alloc = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(
+             SELECT 1 FROM ar_ap_allocations a
+             JOIN vouchers sv
+               ON sv.id = a.settlement_voucher_id AND sv.company_id = a.company_id
+             WHERE a.company_id = $1
+               AND a.invoice_voucher_id = $2
+               AND sv.status = 'POSTED'
+         )",
+    )
+    .bind(&client.company_id)
+    .bind(voucher_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    if has_active_alloc {
+        return Err(ApiError::UnprocessableEntity(
+            "ACTIVE_ALLOCATION_EXISTS: cannot void voucher with active AR/AP settlement allocations"
+                .to_string(),
+        ));
+    }
+
     let orig_lines = sqlx::query_as::<_, (String, Decimal, Decimal)>(
         "SELECT account_code, debit, credit
          FROM voucher_lines
@@ -606,41 +720,139 @@ pub async fn void_voucher(
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    let has_inv_movement = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS(SELECT 1 FROM inventory_movements WHERE company_id = $1 AND voucher_id = $2)",
+    let inv_movements = sqlx::query_as::<_, (i64, i64, String, Decimal, Decimal, Decimal)>(
+        "SELECT warehouse_id, item_id, movement_type, qty, unit_cost, total_cost
+         FROM inventory_movements
+         WHERE company_id = $1 AND voucher_id = $2
+         ORDER BY id",
     )
     .bind(&client.company_id)
     .bind(voucher_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-    if has_inv_movement {
-        return Err(ApiError::UnprocessableEntity(
-            "UNSUPPORTED_REVERSAL_INVENTORY: full reversal of inventory-linked voucher is not supported because inventory subledger reversal is not implemented; use /adjust or a supported inventory correction workflow".to_string(),
-        ));
-    }
-
-    let custom_inventory_accounts = sqlx::query_scalar::<_, String>(
-        "SELECT DISTINCT gl_inventory_account FROM items WHERE company_id = $1",
-    )
-    .bind(&client.company_id)
     .fetch_all(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    for (account_code, _, _) in &orig_lines {
-        match classify_unsupported_reversal_account(account_code, &custom_inventory_accounts) {
-            Some("INVENTORY") => {
-                return Err(ApiError::UnprocessableEntity(format!(
-                    "UNSUPPORTED_REVERSAL_INVENTORY: full reversal of inventory-linked voucher (account {account_code}) is not supported because inventory subledger and weighted-average cost reversal is not implemented; use /adjust or a supported inventory correction workflow"
-                )));
+    let wip_costs = sqlx::query_as::<_, (i64, String, Decimal)>(
+        "SELECT project_id, cost_type, amount
+         FROM project_costs
+         WHERE company_id = $1 AND voucher_id = $2
+         ORDER BY id",
+    )
+    .bind(&client.company_id)
+    .bind(voucher_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    if inv_movements.is_empty() && wip_costs.is_empty() {
+        let custom_inventory_accounts = sqlx::query_scalar::<_, String>(
+            "SELECT DISTINCT gl_inventory_account FROM items WHERE company_id = $1",
+        )
+        .bind(&client.company_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+        for (account_code, _, _) in &orig_lines {
+            match classify_unsupported_reversal_account(account_code, &custom_inventory_accounts) {
+                Some("INVENTORY") => {
+                    return Err(ApiError::UnprocessableEntity(format!(
+                        "UNSUPPORTED_REVERSAL_INVENTORY: full reversal of inventory-linked voucher (account {account_code}) is not supported because inventory subledger and weighted-average cost reversal is not implemented; use /adjust or a supported inventory correction workflow"
+                    )));
+                }
+                Some("PROJECT_COST") => {
+                    return Err(ApiError::UnprocessableEntity(format!(
+                        "UNSUPPORTED_REVERSAL_PROJECT_COST: full reversal of project-cost/WIP-linked voucher (account {account_code}) is not supported because construction WIP subledger reversal is not implemented; use /adjust or a supported project-cost correction workflow"
+                    )));
+                }
+                _ => {}
             }
-            Some("PROJECT_COST") => {
-                return Err(ApiError::UnprocessableEntity(format!(
-                    "UNSUPPORTED_REVERSAL_PROJECT_COST: full reversal of project-cost/WIP-linked voucher (account {account_code}) is not supported because construction WIP subledger reversal is not implemented; use /adjust or a supported project-cost correction workflow"
-                )));
-            }
-            _ => {}
+        }
+    }
+
+    // Reject voiding inventory-linked vouchers if periodic costing has already been run for this or a later period.
+    if !inv_movements.is_empty() {
+        let has_costing_run = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(
+                 SELECT 1 FROM inventory_cost_recalculations
+                 WHERE company_id = $1 AND period_code >= $2
+             )",
+        )
+        .bind(&client.company_id)
+        .bind(&orig_period_code)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+        if has_costing_run {
+            return Err(ApiError::UnprocessableEntity(format!(
+                "COSTING_RUN_EXISTS: cannot void inventory voucher in period {orig_period_code} because periodic weighted-average costing has already been run"
+            )));
+        }
+    }
+
+    // Validate inventory balance deltas under deterministic lock order before inserting reversal voucher.
+    let mut inv_deltas: std::collections::BTreeMap<(i64, i64), (Decimal, Decimal)> =
+        std::collections::BTreeMap::new();
+    let mut contra_movements: Vec<(i64, i64, &'static str, Decimal, Decimal, Decimal)> =
+        Vec::with_capacity(inv_movements.len());
+    for (wh_id, item_id, mtype, qty, unit_cost, total_cost) in &inv_movements {
+        let (contra_type, qd, cd) = compute_inventory_reversal_delta(mtype, *qty, *total_cost)?;
+        let entry = inv_deltas
+            .entry((*wh_id, *item_id))
+            .or_insert((Decimal::ZERO, Decimal::ZERO));
+        entry.0 += qd;
+        entry.1 += cd;
+        contra_movements.push((*wh_id, *item_id, contra_type, *qty, *unit_cost, *total_cost));
+    }
+    for ((wh_id, item_id), (qty_delta, cost_delta)) in &inv_deltas {
+        let bal = sqlx::query_as::<_, (Decimal, Decimal)>(
+            "SELECT qty_on_hand, total_value
+             FROM inventory_balances
+             WHERE company_id = $1 AND warehouse_id = $2 AND item_id = $3
+             FOR UPDATE",
+        )
+        .bind(&client.company_id)
+        .bind(wh_id)
+        .bind(item_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+        let (cur_qty, cur_val) = bal.unwrap_or((Decimal::ZERO, Decimal::ZERO));
+        let new_qty = cur_qty + *qty_delta;
+        let new_val = cur_val + *cost_delta;
+        if new_qty < Decimal::ZERO || new_val < Decimal::ZERO {
+            return Err(ApiError::UnprocessableEntity(format!(
+                "NEGATIVE_STOCK_ON_REVERSAL: reversing voucher {voucher_id} would drop warehouse {wh_id} item {item_id} stock/value below zero (qty={new_qty}, value={new_val})"
+            )));
+        }
+        if bal.is_some() {
+            sqlx::query(
+                "UPDATE inventory_balances
+                 SET qty_on_hand = $4, total_value = $5
+                 WHERE company_id = $1 AND warehouse_id = $2 AND item_id = $3",
+            )
+            .bind(&client.company_id)
+            .bind(wh_id)
+            .bind(item_id)
+            .bind(new_qty)
+            .bind(new_val)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+        } else {
+            sqlx::query(
+                "INSERT INTO inventory_balances (company_id, warehouse_id, item_id, qty_on_hand, total_value)
+                 VALUES ($1, $2, $3, $4, $5)",
+            )
+            .bind(&client.company_id)
+            .bind(wh_id)
+            .bind(item_id)
+            .bind(new_qty)
+            .bind(new_val)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
         }
     }
 
@@ -674,7 +886,15 @@ pub async fn void_voucher(
     .bind(voucher_id)
     .fetch_one(&mut *tx)
     .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    .map_err(|e| match e {
+        sqlx::Error::Database(ref db_err) if db_err.code().as_deref() == Some("23505") => {
+            ApiError::Conflict(
+                "VOUCHER_NUMBER_CONFLICT: concurrent voucher numbering conflict; please retry"
+                    .to_string(),
+            )
+        }
+        other => ApiError::Internal(other.to_string()),
+    })?;
 
     for (idx, (account_code, debit, credit)) in orig_lines.iter().enumerate() {
         sqlx::query(
@@ -692,9 +912,9 @@ pub async fn void_voucher(
         .map_err(|e| ApiError::Internal(e.to_string()))?;
     }
 
-    // Reverse any linked AR/AP subledger rows atomically
-    let linked_ar_ap = sqlx::query_as::<_, (String, i64, Decimal, String)>(
-        "SELECT partner_type, partner_id, amount, direction
+    // Reverse any linked AR/AP subledger rows atomically (preserving multi-currency metadata)
+    let linked_ar_ap = sqlx::query_as::<_, (String, i64, Decimal, String, String, Option<Decimal>, Decimal)>(
+        "SELECT partner_type, partner_id, amount, direction, currency_code, foreign_amount, exchange_rate
          FROM ar_ap_ledger
          WHERE company_id = $1 AND voucher_id = $2",
     )
@@ -704,15 +924,27 @@ pub async fn void_voucher(
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    for (partner_type, partner_id, amount, direction) in linked_ar_ap {
+    for (
+        partner_type,
+        partner_id,
+        amount,
+        direction,
+        currency_code,
+        foreign_amount,
+        exchange_rate,
+    ) in linked_ar_ap
+    {
         let rev_dir = if direction == "INCREASE" {
             "DECREASE"
         } else {
             "INCREASE"
         };
         sqlx::query(
-            "INSERT INTO ar_ap_ledger (company_id, partner_type, partner_id, voucher_id, posting_date, amount, direction)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            "INSERT INTO ar_ap_ledger (
+                 company_id, partner_type, partner_id, voucher_id, posting_date,
+                 amount, direction, currency_code, foreign_amount, exchange_rate
+             )
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         )
         .bind(&client.company_id)
         .bind(partner_type)
@@ -721,6 +953,46 @@ pub async fn void_voucher(
         .bind(orig_posting_date)
         .bind(amount)
         .bind(rev_dir)
+        .bind(currency_code)
+        .bind(foreign_amount)
+        .bind(exchange_rate)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    }
+
+    let rev_source_ref = format!("REV-{orig_voucher_number}");
+    for (wh_id, item_id, contra_type, qty, unit_cost, total_cost) in contra_movements {
+        sqlx::query(
+            "INSERT INTO inventory_movements (company_id, warehouse_id, item_id, movement_type, movement_date, qty, unit_cost, total_cost, voucher_id, source_ref)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(&client.company_id)
+        .bind(wh_id)
+        .bind(item_id)
+        .bind(contra_type)
+        .bind(orig_posting_date)
+        .bind(qty)
+        .bind(unit_cost)
+        .bind(total_cost)
+        .bind(rev_id)
+        .bind(&rev_source_ref)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    }
+
+    for (project_id, cost_type, amount) in wip_costs {
+        sqlx::query(
+            "INSERT INTO project_costs (company_id, project_id, cost_type, amount, cost_date, voucher_id)
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(&client.company_id)
+        .bind(project_id)
+        .bind(cost_type)
+        .bind(-amount)
+        .bind(orig_posting_date)
+        .bind(rev_id)
         .execute(&mut *tx)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -1197,6 +1469,26 @@ mod tests {
         );
         assert_eq!(classify_unsupported_reversal_account("131", &custom), None);
         assert_eq!(classify_unsupported_reversal_account("642", &custom), None);
+    }
+
+    #[test]
+    fn compute_inventory_reversal_delta_handles_receipt_and_issue() {
+        let (ct, q, c) = compute_inventory_reversal_delta(
+            "RECEIPT",
+            Decimal::new(10, 0),
+            Decimal::new(1_000_000, 0),
+        )
+        .unwrap();
+        assert_eq!(ct, "ISSUE");
+        assert_eq!(q, Decimal::new(-10, 0));
+        assert_eq!(c, Decimal::new(-1_000_000, 0));
+
+        let (ct2, q2, c2) =
+            compute_inventory_reversal_delta("ISSUE", Decimal::new(4, 0), Decimal::new(400_000, 0))
+                .unwrap();
+        assert_eq!(ct2, "RECEIPT");
+        assert_eq!(q2, Decimal::new(4, 0));
+        assert_eq!(c2, Decimal::new(400_000, 0));
     }
 
     #[test]

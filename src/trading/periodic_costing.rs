@@ -574,7 +574,10 @@ pub(crate) async fn load_periodic_cost_inputs(
              LEFT JOIN vouchers v
                ON v.id = m.voucher_id AND v.company_id = m.company_id
              WHERE m.company_id = $1
-               AND (m.voucher_id IS NULL OR v.status IN ('POSTED', 'REVERSED'))
+               AND (
+                   m.voucher_id IS NULL
+                   OR (v.status = 'POSTED' AND v.correction_type IS DISTINCT FROM 'FULL_REVERSAL')
+               )
          ),
          return_632_var AS (
              SELECT m.item_id,

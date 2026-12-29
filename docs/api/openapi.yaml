@@ -1124,6 +1124,43 @@ paths:
         '201': { description: Depreciation run posted }
         '200': { description: Idempotent replay }
         '422': { description: Closed period error }
+  /assets/{id}/dispose:
+    post:
+      summary: Dispose or liquidate an active fixed asset in an open period
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DisposeAssetRequest' }
+      responses:
+        '201':
+          description: Asset disposed and GL voucher posted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FixedAssetDisposal' }
+        '200':
+          description: Idempotent replay
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FixedAssetDisposal' }
+        '409': { description: Idempotency key conflict }
+        '422': { description: Closed period, asset already disposed, or invalid VAT/account }
+  /assets/disposals:
+    get:
+      summary: List fixed asset disposals
+      responses:
+        '200':
+          description: Fixed asset disposal records
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/FixedAssetDisposal' }
   /assets/prepaid:
     get:
       summary: List prepaid expenses (242)
@@ -1654,6 +1691,19 @@ components:
         lines:
           type: array
           items: { $ref: '#/components/schemas/PostVoucherLineRequest' }
+        ar_ap_subledger:
+          $ref: '#/components/schemas/VoucherArApSubledgerInput'
+    VoucherArApSubledgerInput:
+      type: object
+      required: [partner_type, partner_id, direction, amount]
+      properties:
+        partner_type: { type: string, enum: [CUSTOMER, SUPPLIER] }
+        partner_id: { type: integer }
+        direction: { type: string, enum: [INCREASE, DECREASE] }
+        amount: { type: string }
+        currency_code: { type: [string, 'null'], default: VND }
+        foreign_amount: { type: [string, 'null'] }
+        exchange_rate: { type: [string, 'null'] }
     VoidVoucherRequest:
       type: object
       required: [reason]
@@ -1676,6 +1726,9 @@ components:
         customer_id: { type: integer }
         posting_date: { type: string, format: date }
         amount: { type: string }
+        currency_code: { type: [string, 'null'], default: VND }
+        foreign_amount: { type: [string, 'null'] }
+        exchange_rate: { type: [string, 'null'] }
         cash_account_code: { type: [string, 'null'] }
         bank_account_id: { type: [integer, 'null'] }
         description: { type: string }
@@ -1690,6 +1743,9 @@ components:
         supplier_id: { type: integer }
         posting_date: { type: string, format: date }
         amount: { type: string }
+        currency_code: { type: [string, 'null'], default: VND }
+        foreign_amount: { type: [string, 'null'] }
+        exchange_rate: { type: [string, 'null'] }
         cash_account_code: { type: [string, 'null'] }
         bank_account_id: { type: [integer, 'null'] }
         description: { type: string }
@@ -1703,6 +1759,36 @@ components:
       properties:
         invoice_voucher_id: { type: integer }
         amount: { type: string }
+        foreign_amount: { type: [string, 'null'] }
+    DisposeAssetRequest:
+      type: object
+      required: [disposal_date, reason, idempotency_key]
+      properties:
+        disposal_date: { type: string, format: date }
+        reason: { type: string }
+        proceeds_amount: { type: string, default: "0" }
+        vat_rate: { type: string, default: "0" }
+        settlement_account: { type: [string, 'null'] }
+        customer_id: { type: [integer, 'null'] }
+        idempotency_key: { type: string }
+    FixedAssetDisposal:
+      type: object
+      required: [id, asset_id, disposal_date, period_code, reason, original_cost, accumulated_depreciation, net_book_value, proceeds_amount, vat_rate, vat_amount, voucher_id, created_at]
+      properties:
+        id: { type: integer }
+        asset_id: { type: integer }
+        disposal_date: { type: string, format: date }
+        period_code: { type: string }
+        reason: { type: string }
+        original_cost: { type: string }
+        accumulated_depreciation: { type: string }
+        net_book_value: { type: string }
+        proceeds_amount: { type: string }
+        vat_rate: { type: string }
+        vat_amount: { type: string }
+        settlement_account: { type: [string, 'null'] }
+        voucher_id: { type: integer }
+        created_at: { type: string, format: date-time }
     OpenInvoiceDto:
       type: object
       required: [voucher_id, voucher_number, partner_id, posting_date, original_amount, allocated_amount, open_amount]
@@ -1714,6 +1800,11 @@ components:
         original_amount: { type: string }
         allocated_amount: { type: string }
         open_amount: { type: string }
+        currency_code: { type: string }
+        exchange_rate: { type: string }
+        original_foreign_amount: { type: [string, 'null'] }
+        allocated_foreign_amount: { type: string }
+        open_foreign_amount: { type: [string, 'null'] }
     PartnerAgingRow:
       type: object
       required: [partner_id, bucket_0_30, bucket_31_60, bucket_61_90, bucket_over_90, unapplied_credits, net_balance]

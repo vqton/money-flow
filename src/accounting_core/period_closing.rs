@@ -353,7 +353,10 @@ pub async fn evaluate_period_health_check(
          WHERE m.company_id = $1
            AND m.movement_date BETWEEN $2 AND $3
            AND m.movement_type IN ('RECEIPT', 'ISSUE', 'RETURN_OUT', 'RETURN_IN')
-           AND (m.voucher_id IS NULL OR v.status IN ('POSTED', 'REVERSED'))",
+           AND (
+               m.voucher_id IS NULL
+               OR (v.status = 'POSTED' AND v.correction_type IS DISTINCT FROM 'FULL_REVERSAL')
+           )",
     )
     .bind(company_id)
     .bind(start_date)
