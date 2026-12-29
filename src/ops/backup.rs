@@ -56,6 +56,19 @@ fn canonicalize_json(val: &Value) -> Value {
             Value::Object(out)
         }
         Value::Array(arr) => Value::Array(arr.iter().map(canonicalize_json).collect()),
+        Value::Number(n) => {
+            if n.is_i64() || n.is_u64() {
+                Value::Number(n.clone())
+            } else if let Some(f) = n.as_f64() {
+                if f.is_finite() && f.fract() == 0.0 && f.abs() <= 9_007_199_254_740_991.0 {
+                    Value::Number(serde_json::Number::from(f as i64))
+                } else {
+                    Value::Number(n.clone())
+                }
+            } else {
+                Value::Number(n.clone())
+            }
+        }
         other => other.clone(),
     }
 }
@@ -583,5 +596,13 @@ mod tests {
         });
         let h3 = compute_bundle_sha256(&tampered).unwrap();
         assert_ne!(h1, h3);
+
+        let float_int = serde_json::json!({ "amount": 0.0, "qty": 10.0 });
+        let int_only = serde_json::json!({ "amount": 0, "qty": 10 });
+        assert_eq!(
+            compute_bundle_sha256(&float_int).unwrap(),
+            compute_bundle_sha256(&int_only).unwrap(),
+            "integer-valued floats (0.0) must canonicalize identically to JS JSON integers (0)"
+        );
     }
 }

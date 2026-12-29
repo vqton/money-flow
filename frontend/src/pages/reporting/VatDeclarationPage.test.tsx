@@ -41,6 +41,8 @@ describe('VatDeclarationPage behavioral states', () => {
     expect(html).toContain('10.000.000');
     expect(html).toContain('4.000.000');
     expect(html).toContain('6.000.000');
+    expect(html).toContain('Xuất XML 03/TNDN');
+    expect(html).toContain('Xuất XML 05/QTT-TNCN');
   });
 
   it('renders empty state when API returns no data', () => {

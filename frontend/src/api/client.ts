@@ -403,6 +403,8 @@ export interface OpenInvoiceDto {
   original_amount: string;
   allocated_amount: string;
   open_amount: string;
+  currency_code?: string | null;
+  exchange_rate?: string;
 }
 
 export interface PartnerAgingRowDto {
@@ -426,6 +428,8 @@ export interface CustomerReceiptPayload {
   customer_id: number;
   posting_date: string;
   amount: string;
+  currency_code?: string;
+  exchange_rate?: string;
   cash_account_code?: string;
   bank_account_id?: number;
   description: string;
@@ -437,6 +441,8 @@ export interface SupplierPaymentPayload {
   supplier_id: number;
   posting_date: string;
   amount: string;
+  currency_code?: string;
+  exchange_rate?: string;
   cash_account_code?: string;
   bank_account_id?: number;
   description: string;
@@ -449,6 +455,9 @@ export interface TreasurySettlementResult {
   customer_id?: number;
   supplier_id?: number;
   amount: string;
+  currency_code?: string;
+  exchange_rate?: string;
+  realized_fx_gain_loss?: string;
   replayed: boolean;
 }
 
@@ -723,8 +732,14 @@ export type ArApReconciliationDto = components['schemas']['ArApReconciliation'];
 export type ArApSummaryDto = components['schemas']['ArApSummary'];
 export type PartnerBalanceDto = components['schemas']['PartnerBalance'];
 export type VatSummaryDto = components['schemas']['VatSummary'];
-export type IncomeStatementDto = components['schemas']['IncomeStatement'];
-export type BalanceSheetDto = components['schemas']['BalanceSheet'];
+export type IncomeStatementDto = components['schemas']['IncomeStatement'] & {
+  regime_code?: string;
+  form_code?: string;
+};
+export type BalanceSheetDto = components['schemas']['BalanceSheet'] & {
+  regime_code?: string;
+  form_code?: string;
+};
 
 export interface DashboardKpisDto {
   as_of: string;
@@ -935,6 +950,33 @@ export interface PeriodRunResponseDto {
   replayed: boolean;
 }
 
+export interface DisposeAssetPayload {
+  disposal_date: string;
+  reason: string;
+  proceeds_amount?: string;
+  vat_rate?: string;
+  settlement_account?: string;
+  customer_id?: number;
+  idempotency_key: string;
+}
+
+export interface FixedAssetDisposalDto {
+  id: number;
+  asset_id: number;
+  disposal_date: string;
+  period_code: string;
+  reason: string;
+  original_cost: string;
+  accumulated_depreciation: string;
+  net_book_value: string;
+  proceeds_amount: string;
+  vat_rate: string;
+  vat_amount: string;
+  settlement_account?: string | null;
+  voucher_id: number;
+  created_at: string;
+}
+
 export const assetsApi = {
   listFixedAssets: () => apiFetch<FixedAssetDto[]>('/api/v1/assets/fixed-assets'),
   createFixedAsset: (payload: CreateFixedAssetPayload) =>
@@ -942,6 +984,12 @@ export const assetsApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  disposeAsset: (assetId: number, payload: DisposeAssetPayload) =>
+    apiFetch<FixedAssetDisposalDto>(`/api/v1/assets/${assetId}/dispose`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listDisposals: () => apiFetch<FixedAssetDisposalDto[]>('/api/v1/assets/disposals'),
   depreciatePeriod: (period_code: string, idempotency_key: string) =>
     apiFetch<PeriodRunResponseDto>('/api/v1/assets/depreciate-period', {
       method: 'POST',
@@ -1117,12 +1165,53 @@ export const industriesApi = {
   listContracts: () => apiFetch<ServiceContractDto[]>('/api/v1/services/contracts'),
 };
 
+export interface BackupManifestDto {
+  version: string;
+  company_id: string;
+  regime_code: string;
+  created_at: string;
+  created_by: number;
+  row_counts: Record<string, number>;
+  sha256_checksum: string;
+}
+
+export interface ClientBackupBundleDto {
+  manifest: BackupManifestDto;
+  data: Record<string, unknown[]>;
+}
+
+export interface BackupVerifyResultDto {
+  valid: boolean;
+  company_id: string;
+  expected_sha256: string;
+  computed_sha256: string;
+}
+
+export interface BackupRestoreResultDto {
+  restored: boolean;
+  company_id: string;
+  sha256_checksum: string;
+  restored_counts: Record<string, number>;
+}
+
 export const opsApi = {
   listAuditLogs: (search?: string, limit = 100) => {
     const qs = new URLSearchParams({ limit: String(limit) });
     if (search?.trim()) qs.set('search', search.trim());
     return apiFetch<AuditLogEntryDto[]>(`/api/v1/ops/audit-logs?${qs.toString()}`);
   },
+  exportBackup: () =>
+    apiFetch<ClientBackupBundleDto>('/api/v1/ops/backup', { method: 'POST' }),
+  verifyBackup: (bundle: ClientBackupBundleDto) =>
+    apiFetch<BackupVerifyResultDto>('/api/v1/ops/backup/verify', {
+      method: 'POST',
+      body: JSON.stringify(bundle),
+    }),
+  restoreBackup: (bundle: ClientBackupBundleDto) =>
+    apiFetch<BackupRestoreResultDto>('/api/v1/ops/backup/restore', {
+      method: 'POST',
+      body: JSON.stringify(bundle),
+    }),
 };
 
 export const payrollApi = {
@@ -1277,5 +1366,15 @@ export const taxApi = {
     downloadClientXml(
       `/api/v1/tax/htkk/vat-01gtgt?period_code=${encodeURIComponent(periodCode)}`,
       `01_GTGT_${periodCode}.xml`,
+    ),
+  downloadHtkkCit03TndnXml: (taxYear: number) =>
+    downloadClientXml(
+      `/api/v1/reports/htkk/cit-03tndn?year=${encodeURIComponent(String(taxYear))}`,
+      `03_TNDN_${taxYear}.xml`,
+    ),
+  downloadHtkkPit05QttXml: (taxYear: number) =>
+    downloadClientXml(
+      `/api/v1/reports/htkk/pit-05qtt?year=${encodeURIComponent(String(taxYear))}`,
+      `05_QTT_TNCN_${taxYear}.xml`,
     ),
 };

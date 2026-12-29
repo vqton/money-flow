@@ -59,31 +59,47 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
     },
   ];
 
+  const regimeCode = bsQuery.data?.regime_code ?? isQuery.data?.regime_code ?? 'TT99_2025';
+  const isTt133 = regimeCode === 'TT133_2016';
+  const bsFormLabel = bsQuery.data?.form_code ?? (isTt133 ? 'B01a-DNN' : 'B 01-DN');
+  const isFormLabel = isQuery.data?.form_code ?? (isTt133 ? 'B02-DNN' : 'B 02-DN');
+  const regimeBadgeLabel = isTt133 ? 'TT133/2016' : 'TT99/2025';
+
   return (
     <Card
-      title={<Typography.Title level={4} style={{ margin: 0 }}>Báo cáo Tài chính ({periodCode})</Typography.Title>}
-      styles={{ header: { flexWrap: 'wrap', gap: 8, paddingTop: 12, paddingBottom: 12 } }}
+      title={
+        <Space wrap size="small">
+          <Typography.Title level={4} style={{ margin: 0 }}>
+            Báo cáo Tài chính ({periodCode})
+          </Typography.Title>
+          <Tag color={isTt133 ? 'purple' : 'blue'}>{regimeBadgeLabel}</Tag>
+        </Space>
+      }
+      styles={{
+        header: { flexWrap: 'wrap', gap: 8, paddingTop: 12, paddingBottom: 12 },
+        title: { flex: '1 1 auto', overflow: 'visible', whiteSpace: 'normal' },
+      }}
       extra={
         <Space wrap>
           <Button
             onClick={() => {
               void reportingApi
                 .downloadExcel('b01-dn', { as_of: asOf })
-                .then(() => message.success('Đã xuất B 01-DN (.xlsx)'))
+                .then(() => message.success(`Đã xuất ${bsFormLabel} (.xlsx)`))
                 .catch((err) => message.error(getErrorMessage(err)));
             }}
           >
-            Xuất B 01-DN (.xlsx)
+            Xuất {bsFormLabel} (.xlsx)
           </Button>
           <Button
             onClick={() => {
               void reportingApi
                 .downloadExcel('b02-dn', { period_code: periodCode })
-                .then(() => message.success('Đã xuất B 02-DN (.xlsx)'))
+                .then(() => message.success(`Đã xuất ${isFormLabel} (.xlsx)`))
                 .catch((err) => message.error(getErrorMessage(err)));
             }}
           >
-            Xuất B 02-DN (.xlsx)
+            Xuất {isFormLabel} (.xlsx)
           </Button>
           <Button
             onClick={() => {
@@ -114,7 +130,7 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
         items={[
           {
             key: 'bs',
-            label: `Báo cáo Tình hình Tài chính (B 01-DN — ${asOf})`,
+            label: `Báo cáo Tình hình Tài chính (${bsFormLabel} — ${asOf})`,
             children: (
               <>
                 {bsQuery.isError && (
@@ -122,7 +138,7 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
                     type="error"
                     showIcon
                     style={{ marginBottom: 16 }}
-                    message={`Không tải được B 01-DN: ${getErrorMessage(bsQuery.error)}`}
+                    message={`Không tải được ${bsFormLabel}: ${getErrorMessage(bsQuery.error)}`}
                   />
                 )}
                 {bsQuery.data && (
@@ -153,7 +169,7 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
           },
           {
             key: 'pl',
-            label: `KQ Hoạt động Kinh doanh (B 02-DN — ${periodCode})`,
+            label: `KQ Hoạt động Kinh doanh (${isFormLabel} — ${periodCode})`,
             children: (
               <>
                 {isQuery.isError && (
@@ -161,7 +177,7 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
                     type="error"
                     showIcon
                     style={{ marginBottom: 16 }}
-                    message={`Không tải được B 02-DN: ${getErrorMessage(isQuery.error)}`}
+                    message={`Không tải được ${isFormLabel}: ${getErrorMessage(isQuery.error)}`}
                   />
                 )}
                 {isQuery.isLoading ? (

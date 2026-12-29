@@ -22,6 +22,8 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<'AR_RECEIPT' | 'AP_PAYMENT'>('AR_RECEIPT');
   const [postingDate, setPostingDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [currencyCode, setCurrencyCode] = useState<'VND' | 'USD' | 'EUR' | 'JPY'>('VND');
+  const [exchangeRate, setExchangeRate] = useState('1');
   const [amount, setAmount] = useState('0');
   const [selectedPartnerId, setSelectedPartnerId] = useState<number | undefined>(undefined);
   const [selectedBankAccountId, setSelectedBankAccountId] = useState<number | undefined>(undefined);
@@ -47,7 +49,10 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
   const customers = customersQuery.data ?? [];
   const suppliers = suppliersQuery.data ?? [];
   const bankAccounts = bankAccountsQuery.data ?? [];
-  const openInvoices = openInvoicesQuery.data ?? [];
+  const rawOpenInvoices = openInvoicesQuery.data ?? [];
+  const openInvoices = rawOpenInvoices.filter(
+    (inv) => (inv.currency_code || 'VND').toUpperCase() === currencyCode,
+  );
   const summary = summaryQuery.data;
   const masterDataError =
     customersQuery.error ??
@@ -70,6 +75,12 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
       const totalScaled = parseDecimalScaled(amount);
       if (totalScaled === null || totalScaled <= 0n) {
         return Promise.reject(new Error('Số tiền phải hợp lệ (> 0)'));
+      }
+      if (currencyCode !== 'VND') {
+        const rateScaled = parseDecimalScaled(exchangeRate);
+        if (rateScaled === null || rateScaled <= 0n) {
+          return Promise.reject(new Error('Tỷ giá quy đổi phải hợp lệ (> 0)'));
+        }
       }
       const allocations: AllocationInputDto[] = [];
       let allocSumScaled = 0n;
@@ -98,11 +109,17 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
           ? { bank_account_id: selectedBankAccountId }
           : { cash_account_code: values.cash_account_code };
 
+      const fxFields =
+        currencyCode === 'VND'
+          ? { currency_code: 'VND' }
+          : { currency_code: currencyCode, exchange_rate: exchangeRate.trim() };
+
       if (mode === 'AR_RECEIPT') {
         return treasuryApi.recordArReceipt({
           customer_id: selectedPartnerId,
           posting_date: postingDate,
           amount: amount.trim(),
+          ...fxFields,
           ...bankField,
           description: values.description,
           idempotency_key: idempotencyKey,
@@ -113,6 +130,7 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
         supplier_id: selectedPartnerId,
         posting_date: postingDate,
         amount: amount.trim(),
+        ...fxFields,
         ...bankField,
         description: values.description,
         idempotency_key: idempotencyKey,
@@ -141,6 +159,10 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Thu Tiền Khách hàng (131) / Chi Trả Nhà cung cấp (331)</Typography.Title>}
       extra={<Button onClick={onCancel}>Quay lại</Button>}
+      styles={{
+        header: { flexWrap: 'wrap', gap: 8, paddingTop: 12, paddingBottom: 12 },
+        title: { flex: '1 1 auto', overflow: 'visible', whiteSpace: 'normal' },
+      }}
     >
       {masterDataError && (
         <Alert
@@ -172,7 +194,14 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
           showIcon
           style={{ marginBottom: 16 }}
           message={`Đã ghi sổ chứng từ ${postedResult.voucher.voucher_number}`}
-          description={`Số tiền: ${postedResult.amount} đ`}
+          description={
+            <>
+              Số tiền: {postedResult.amount} {postedResult.currency_code ?? 'VND'}
+              {postedResult.realized_fx_gain_loss && postedResult.realized_fx_gain_loss !== '0'
+                ? ` · Chênh lệch tỷ giá (515/635): ${formatVnd(postedResult.realized_fx_gain_loss)} đ`
+                : ''}
+            </>
+          }
         />
       )}
       <Form
@@ -239,8 +268,37 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
             <Select
               options={[
                 { value: '1111', label: '1111 — Tiền Việt Nam (Tiền mặt)' },
+                { value: '1112', label: '1112 — Ngoại tệ (Tiền mặt)' },
                 { value: '1121', label: '1121 — Tiền gửi ngân hàng (VND)' },
+                { value: '1122', label: '1122 — Tiền gửi ngân hàng (Ngoại tệ)' },
               ]}
+            />
+          </Form.Item>
+        )}
+        <Form.Item label="Loại tiền" required>
+          <Select
+            value={currencyCode}
+            onChange={(v) => {
+              setCurrencyCode(v);
+              setAllocMap({});
+              if (v === 'VND') setExchangeRate('1');
+            }}
+            options={[
+              { value: 'VND', label: 'VND — Đồng Việt Nam' },
+              { value: 'USD', label: 'USD — Đô la Mỹ' },
+              { value: 'EUR', label: 'EUR — Euro' },
+              { value: 'JPY', label: 'JPY — Yên Nhật' },
+            ]}
+          />
+        </Form.Item>
+        {currencyCode !== 'VND' && (
+          <Form.Item label={`Tỷ giá quy đổi (${currencyCode} -> VND)`} required>
+            <InputNumber
+              stringMode
+              value={exchangeRate}
+              onChange={(v) => setExchangeRate(v ?? '')}
+              style={{ width: '100%' }}
+              placeholder="25450"
             />
           </Form.Item>
         )}
@@ -281,7 +339,7 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
         <Form.Item label="Ngày chứng từ" required>
           <Input type="date" value={postingDate} onChange={(e) => setPostingDate(e.target.value)} />
         </Form.Item>
-        <Form.Item label="Số tiền thanh toán (VND)" required>
+        <Form.Item label={`Số tiền thanh toán (${currencyCode})`} required>
           <InputNumber stringMode value={amount} onChange={(v) => setAmount(v ?? '')} style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item name="description" label="Diễn giải" rules={[{ required: true }]}>

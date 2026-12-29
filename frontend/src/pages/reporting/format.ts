@@ -61,3 +61,8 @@ export function isPositiveDecimal(raw: string): boolean {
   if (!DECIMAL_RE.test(s)) return false;
   return /[1-9]/.test(s);
 }
+
+export function isNonNegativeDecimal(raw: string): boolean {
+  const s = raw.trim();
+  return DECIMAL_RE.test(s);
+}

@@ -6,6 +6,7 @@ import {
   Col,
   Form,
   Input,
+  InputNumber,
   Row,
   Select,
   Space,
@@ -28,6 +29,8 @@ import { DECIMAL_RE, formatVnd, getErrorMessage, makeIdempotencyKey, toPeriodCod
 
 export function VatDeclarationPage({ activePeriod }: { activePeriod: string }) {
   const periodCode = toPeriodCode(activePeriod);
+  const defaultTaxYear = /^\d{4}/.test(periodCode) ? Number(periodCode.slice(0, 4)) : new Date().getFullYear();
+  const [taxYear, setTaxYear] = useState<number>(defaultTaxYear);
   const [direction, setDirection] = useState<'ALL' | 'INPUT' | 'OUTPUT'>('ALL');
   const [citKey, setCitKey] = useState<string>(makeIdempotencyKey);
   const [citResult, setCitResult] = useState<CitProvisionDto | null>(null);
@@ -69,19 +72,57 @@ export function VatDeclarationPage({ activePeriod }: { activePeriod: string }) {
   return (
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Thuế GTGT &amp; TNDN ({periodCode})</Typography.Title>}
+      styles={{
+        header: { flexWrap: 'wrap', gap: 8, paddingTop: 12, paddingBottom: 12 },
+        title: { flex: '1 1 auto', overflow: 'visible', whiteSpace: 'normal' },
+      }}
       extra={
-        <Button
-          type="primary"
-          disabled={!periodCode}
-          onClick={() => {
-            void taxApi
-              .downloadHtkkVatXml(periodCode)
-              .then(() => message.success(`Đã xuất XML HTKK 01/GTGT (${periodCode})`))
-              .catch((err) => message.error(getErrorMessage(err)));
-          }}
-        >
-          Xuất XML HTKK (01/GTGT)
-        </Button>
+        <Space wrap>
+          <InputNumber
+            aria-label="Năm quyết toán"
+            min={2000}
+            max={2100}
+            value={taxYear}
+            onChange={(v) => {
+              if (typeof v === 'number' && Number.isInteger(v)) setTaxYear(v);
+            }}
+            style={{ width: 96 }}
+          />
+          <Button
+            type="primary"
+            disabled={!periodCode}
+            onClick={() => {
+              void taxApi
+                .downloadHtkkVatXml(periodCode)
+                .then(() => message.success(`Đã xuất XML HTKK 01/GTGT (${periodCode})`))
+                .catch((err) => message.error(getErrorMessage(err)));
+            }}
+          >
+            Xuất XML HTKK (01/GTGT)
+          </Button>
+          <Button
+            disabled={!taxYear || taxYear < 2000 || taxYear > 2100}
+            onClick={() => {
+              void taxApi
+                .downloadHtkkCit03TndnXml(taxYear)
+                .then(() => message.success(`Đã xuất XML HTKK 03/TNDN (${taxYear})`))
+                .catch((err) => message.error(getErrorMessage(err)));
+            }}
+          >
+            Xuất XML 03/TNDN
+          </Button>
+          <Button
+            disabled={!taxYear || taxYear < 2000 || taxYear > 2100}
+            onClick={() => {
+              void taxApi
+                .downloadHtkkPit05QttXml(taxYear)
+                .then(() => message.success(`Đã xuất XML HTKK 05/QTT-TNCN (${taxYear})`))
+                .catch((err) => message.error(getErrorMessage(err)));
+            }}
+          >
+            Xuất XML 05/QTT-TNCN
+          </Button>
+        </Space>
       }
     >
       <Tabs

@@ -97,6 +97,56 @@ describe('FinancialStatementsPage behavioral states', () => {
     expect(html).toContain('Chưa có số liệu Báo cáo Tình hình Tài chính.');
   });
 
+  it('renders TT133/2016 form labels (B01a-DNN and B02-DNN) when regime_code is TT133_2016', () => {
+    mockedUseQuery.mockImplementation((opts) => {
+      const key = (opts as { queryKey: string[] }).queryKey;
+      if (key[1] === 'balance-sheet') {
+        return {
+          data: {
+            regime_code: 'TT133_2016',
+            form_code: 'B01a-DNN',
+            as_of: '2026-12-31',
+            total_assets: '500000000.0000',
+            total_liabilities: '100000000.0000',
+            total_equity: '400000000.0000',
+            is_balanced: true,
+          },
+          isLoading: false,
+          isError: false,
+          error: null,
+        } as unknown as ReturnType<typeof useQuery>;
+      }
+      if (key[1] === 'income-statement') {
+        return {
+          data: {
+            regime_code: 'TT133_2016',
+            form_code: 'B02-DNN',
+            period_code: '2026-12',
+            revenue: '100000000',
+            cogs: '60000000',
+            gross_profit: '40000000',
+            operating_expenses: '10000000',
+            net_profit: '30000000',
+          },
+          isLoading: false,
+          isError: false,
+          error: null,
+        } as unknown as ReturnType<typeof useQuery>;
+      }
+      return {
+        data: undefined,
+        isLoading: false,
+        isError: false,
+        error: null,
+      } as unknown as ReturnType<typeof useQuery>;
+    });
+
+    const html = renderToStaticMarkup(<FinancialStatementsPage activePeriod="12/2026" />);
+    expect(html).toContain('B01a-DNN');
+    expect(html).toContain('B02-DNN');
+    expect(html).toContain('TT133/2016');
+  });
+
   it('renders error alert when balance sheet API fails', () => {
     mockedUseQuery.mockReturnValue({
       data: undefined,

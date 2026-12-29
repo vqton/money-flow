@@ -8,6 +8,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Select,
   Space,
   Table,
   Tabs,
@@ -18,8 +19,12 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   assetsApi,
+  mdmApi,
+  setupApi,
   type CreateFixedAssetPayload,
   type CreatePrepaidExpensePayload,
+  type DisposeAssetPayload,
+  type FixedAssetDisposalDto,
   type FixedAssetDto,
   type PeriodRunResponseDto,
   type PrepaidExpenseDto,
@@ -27,6 +32,7 @@ import {
 import {
   formatVnd,
   getErrorMessage,
+  isNonNegativeDecimal,
   isPositiveDecimal,
   makeIdempotencyKey,
   toPeriodCode,
@@ -37,15 +43,44 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
   const queryClient = useQueryClient();
   const [assetModalOpen, setAssetModalOpen] = useState(false);
   const [prepaidModalOpen, setPrepaidModalOpen] = useState(false);
+  const [disposeTarget, setDisposeTarget] = useState<FixedAssetDto | null>(null);
   const [depKey, setDepKey] = useState<string>(makeIdempotencyKey);
   const [amortKey, setAmortKey] = useState<string>(makeIdempotencyKey);
+  const [disposeKey, setDisposeKey] = useState<string>(makeIdempotencyKey);
   const [lastRun, setLastRun] = useState<{ kind: string; res: PeriodRunResponseDto } | null>(null);
   const [assetForm] = Form.useForm();
   const [prepaidForm] = Form.useForm();
+  const [disposeForm] = Form.useForm();
+
+  const disposalDateWatch = Form.useWatch('disposal_date', disposeForm) as
+    | { format: (f: string) => string }
+    | undefined;
+  const proceedsWatch = (Form.useWatch('proceeds_amount', disposeForm) as string | undefined) ?? '0';
+  const settlementAccountWatch = Form.useWatch('settlement_account', disposeForm) as
+    | '1111'
+    | '1121'
+    | '131'
+    | undefined;
 
   const assetsQuery = useQuery({
     queryKey: ['fixed-assets'],
     queryFn: assetsApi.listFixedAssets,
+  });
+
+  const disposalsQuery = useQuery({
+    queryKey: ['assets', 'disposals'],
+    queryFn: assetsApi.listDisposals,
+  });
+
+  const periodsQuery = useQuery({
+    queryKey: ['accounting', 'periods'],
+    queryFn: setupApi.listPeriods,
+  });
+
+  const customersQuery = useQuery({
+    queryKey: ['mdm', 'customers'],
+    queryFn: mdmApi.listCustomers,
+    enabled: Boolean(disposeTarget),
   });
 
   const prepaidsQuery = useQuery({
@@ -97,9 +132,40 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
     onError: (err) => void message.error(getErrorMessage(err)),
   });
 
+  const disposeMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: DisposeAssetPayload }) =>
+      assetsApi.disposeAsset(id, payload),
+    onSuccess: (res) => {
+      setDisposeKey(makeIdempotencyKey());
+      setDisposeTarget(null);
+      disposeForm.resetFields();
+      void message.success(`Đã thanh lý TSCĐ (Chứng từ #${res.voucher_id})`);
+      void queryClient.invalidateQueries({ queryKey: ['fixed-assets'] });
+      void queryClient.invalidateQueries({ queryKey: ['assets', 'disposals'] });
+    },
+    onError: (err) => void message.error(getErrorMessage(err)),
+  });
+
+  const selectedDisposalIso = disposalDateWatch ? disposalDateWatch.format('YYYY-MM-DD') : '';
+  const disposalMatchedPeriod = selectedDisposalIso
+    ? (periodsQuery.data ?? []).find(
+        (p) => p.start_date <= selectedDisposalIso && selectedDisposalIso <= p.end_date,
+      )
+    : undefined;
+  const isDisposalPeriodClosed = Boolean(disposalMatchedPeriod?.is_closed);
+  const hasPositiveProceeds = isPositiveDecimal(proceedsWatch || '0');
+
   return (
     <Card
-      title={<Typography.Title level={4} style={{ margin: 0 }}>Tài sản cố định (211/214) &amp; CP trả trước (242)</Typography.Title>}
+      title={
+        <Typography.Title level={4} style={{ margin: 0 }}>
+          Tài sản cố định (211/214) &amp; CP trả trước (242)
+        </Typography.Title>
+      }
+      styles={{
+        header: { flexWrap: 'wrap', gap: 8, paddingTop: 12, paddingBottom: 12 },
+        title: { flex: '1 1 auto', overflow: 'visible', whiteSpace: 'normal' },
+      }}
     >
       {lastRun && (
         <Alert
@@ -177,7 +243,84 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
                       title: 'Trạng thái',
                       dataIndex: 'is_active',
                       width: 100,
-                      render: (v: boolean) => (v ? <Tag color="green">Đang dùng</Tag> : <Tag>Ngừng</Tag>),
+                      render: (v: boolean) => (v ? <Tag color="green">Đang dùng</Tag> : <Tag>Đã ngừng</Tag>),
+                    },
+                    {
+                      title: 'Thao tác',
+                      width: 110,
+                      render: (_, record) => (
+                        <Button
+                          size="small"
+                          danger
+                          disabled={!record.is_active}
+                          onClick={() => {
+                            setDisposeKey(makeIdempotencyKey());
+                            disposeForm.resetFields();
+                            disposeForm.setFieldsValue({
+                              proceeds_amount: '0',
+                              vat_rate: '0.10',
+                              settlement_account: '1121',
+                            });
+                            setDisposeTarget(record);
+                          }}
+                        >
+                          Thanh lý
+                        </Button>
+                      ),
+                    },
+                  ]}
+                />
+
+                <Typography.Title level={5} style={{ marginTop: 8, marginBottom: 0 }}>
+                  Lịch sử thanh lý TSCĐ
+                </Typography.Title>
+                {disposalsQuery.isError && (
+                  <Alert type="error" showIcon message={getErrorMessage(disposalsQuery.error)} />
+                )}
+                <Table<FixedAssetDisposalDto>
+                  rowKey="id"
+                  size="small"
+                  loading={disposalsQuery.isLoading}
+                  dataSource={disposalsQuery.data ?? []}
+                  columns={[
+                    { title: 'Ngày thanh lý', dataIndex: 'disposal_date', width: 115 },
+                    { title: 'Kỳ', dataIndex: 'period_code', width: 90 },
+                    { title: 'Lý do', dataIndex: 'reason' },
+                    {
+                      title: 'Nguyên giá',
+                      dataIndex: 'original_cost',
+                      align: 'right',
+                      render: (v: string) => formatVnd(v),
+                    },
+                    {
+                      title: 'KH lũy kế',
+                      dataIndex: 'accumulated_depreciation',
+                      align: 'right',
+                      render: (v: string) => formatVnd(v),
+                    },
+                    {
+                      title: 'GT còn lại (811)',
+                      dataIndex: 'net_book_value',
+                      align: 'right',
+                      render: (v: string) => formatVnd(v),
+                    },
+                    {
+                      title: 'Thu thanh lý (711)',
+                      dataIndex: 'proceeds_amount',
+                      align: 'right',
+                      render: (v: string) => formatVnd(v),
+                    },
+                    {
+                      title: 'Thuế GTGT',
+                      dataIndex: 'vat_amount',
+                      align: 'right',
+                      render: (v: string) => formatVnd(v),
+                    },
+                    {
+                      title: 'Chứng từ',
+                      dataIndex: 'voucher_id',
+                      width: 95,
+                      render: (v: number) => `#${v}`,
                     },
                   ]}
                 />
@@ -384,6 +527,114 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
           <Form.Item name="start_date" label="Ngày bắt đầu phân bổ" rules={[{ required: true }]}>
             <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" />
           </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title={`Thanh lý / Nhượng bán TSCĐ: ${disposeTarget ? `${disposeTarget.code} — ${disposeTarget.name}` : ''}`}
+        open={Boolean(disposeTarget)}
+        onCancel={() => setDisposeTarget(null)}
+        onOk={() => disposeForm.submit()}
+        okButtonProps={{ danger: true, disabled: isDisposalPeriodClosed }}
+        confirmLoading={disposeMutation.isPending}
+      >
+        {isDisposalPeriodClosed && (
+          <Alert
+            type="error"
+            showIcon
+            style={{ marginBottom: 12 }}
+            message={`Kỳ ${disposalMatchedPeriod?.period_code ?? ''} đã khóa sổ — không thể thanh lý TSCĐ`}
+          />
+        )}
+        {periodsQuery.isError && (
+          <Alert type="error" showIcon style={{ marginBottom: 12 }} message={getErrorMessage(periodsQuery.error)} />
+        )}
+        {customersQuery.isError && (
+          <Alert type="error" showIcon style={{ marginBottom: 12 }} message={getErrorMessage(customersQuery.error)} />
+        )}
+        <Form
+          form={disposeForm}
+          layout="vertical"
+          onFinish={(vals: {
+            disposal_date: { format: (f: string) => string };
+            reason: string;
+            proceeds_amount?: string;
+            vat_rate?: string;
+            settlement_account?: '1111' | '1121' | '131';
+            customer_id?: number;
+          }) => {
+            if (!disposeTarget || isDisposalPeriodClosed) return;
+            const proceeds = (vals.proceeds_amount ?? '0').trim() || '0';
+            const positive = isPositiveDecimal(proceeds);
+            disposeMutation.mutate({
+              id: disposeTarget.id,
+              payload: {
+                disposal_date: vals.disposal_date.format('YYYY-MM-DD'),
+                reason: vals.reason.trim(),
+                proceeds_amount: proceeds,
+                vat_rate: positive ? vals.vat_rate : '0',
+                settlement_account: positive ? vals.settlement_account : undefined,
+                customer_id:
+                  positive && vals.settlement_account === '131' ? vals.customer_id : undefined,
+                idempotency_key: disposeKey,
+              },
+            });
+          }}
+        >
+          <Form.Item name="disposal_date" label="Ngày thanh lý" rules={[{ required: true }]}>
+            <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" />
+          </Form.Item>
+          <Form.Item name="reason" label="Lý do thanh lý / nhượng bán" rules={[{ required: true }]}>
+            <Input placeholder="Nhượng bán / Hỏng không thể sử dụng" />
+          </Form.Item>
+          <Form.Item
+            name="proceeds_amount"
+            label="Giá bán / Thu hồi chưa VAT (VND)"
+            rules={[
+              {
+                validator: (_, v: string) =>
+                  !v || isNonNegativeDecimal(v)
+                    ? Promise.resolve()
+                    : Promise.reject(new Error('Số tiền >= 0 (tối đa 14 số nguyên + 4 số lẻ)')),
+              },
+            ]}
+          >
+            <Input placeholder="0" />
+          </Form.Item>
+          {hasPositiveProceeds && (
+            <>
+              <Form.Item name="vat_rate" label="Thuế suất GTGT" rules={[{ required: true }]}>
+                <Select
+                  options={[
+                    { value: '0.10', label: '10%' },
+                    { value: '0.08', label: '8%' },
+                    { value: '0.05', label: '5%' },
+                    { value: '0', label: '0%' },
+                  ]}
+                />
+              </Form.Item>
+              <Form.Item name="settlement_account" label="Tài khoản thu tiền" rules={[{ required: true }]}>
+                <Select
+                  options={[
+                    { value: '1111', label: '1111 — Tiền mặt' },
+                    { value: '1121', label: '1121 — Tiền gửi ngân hàng' },
+                    { value: '131', label: '131 — Phải thu khách hàng' },
+                  ]}
+                />
+              </Form.Item>
+              {settlementAccountWatch === '131' && (
+                <Form.Item name="customer_id" label="Khách hàng (131)" rules={[{ required: true }]}>
+                  <Select
+                    placeholder="Chọn khách hàng"
+                    options={(customersQuery.data ?? []).map((c) => ({
+                      value: c.id,
+                      label: `${c.code} — ${c.name}`,
+                    }))}
+                  />
+                </Form.Item>
+              )}
+            </>
+          )}
         </Form>
       </Modal>
     </Card>

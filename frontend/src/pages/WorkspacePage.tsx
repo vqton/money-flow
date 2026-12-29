@@ -485,7 +485,13 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       {route === 'ACC-TAX-001' && <VatDeclarationPage activePeriod={activePeriod} />}
       {route === 'ACC-REP-001' && <FinancialStatementsPage activePeriod={activePeriod} />}
       {route === 'AUTH-002' && <ProfilePage me={me} />}
-      {route === 'FIRM-OPS-001' && <DbHealthPage />}
+      {route === 'FIRM-OPS-001' && (
+        <DbHealthPage
+          key={activeCompanyId ?? 'none'}
+          isSystemAdmin={me.is_system_admin}
+          activeCompanyId={activeCompanyId}
+        />
+      )}
       {route === 'FIRM-AUD-001' && <FirmAuditPage />}
       {route === 'ACC-DOC-001' && <DocumentRepositoryPage />}
       {route === 'ACC-AUD-001' && <ClientAuditPage />}

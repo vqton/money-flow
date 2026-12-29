@@ -32,6 +32,24 @@ describe('CashBankFormPage AR/AP settlements', () => {
     expect(html).toContain('Tài khoản ngân hàng công ty');
     expect(html).toContain('amount must be &gt; 0');
     expect(html).toContain('Mã chống trùng');
+    expect(html).toContain('Loại tiền');
+  });
+
+  it('renders master-data error Alert without sample fallback', () => {
+    mockedUseQuery.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      error: new Error('PARTNERS_FETCH_ERR'),
+    } as unknown as ReturnType<typeof useQuery>);
+    mockedUseMutation.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+      isError: false,
+      error: null,
+    } as unknown as ReturnType<typeof useMutation>);
+
+    const html = renderToStaticMarkup(<CashBankFormPage onCancel={vi.fn()} onSaved={vi.fn()} />);
+    expect(html).toContain('PARTNERS_FETCH_ERR');
   });
 
   it('blocks closed period submissions', () => {
