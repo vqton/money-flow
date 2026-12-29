@@ -53,11 +53,32 @@ impl EmployeePayrollCalc {
     }
 }
 
-/// Computes progressive 7-bracket Vietnamese Personal Income Tax (PIT) per TT 111/2013/TT-BTC.
-pub fn compute_progressive_pit(taxable_income: Decimal) -> Decimal {
+fn compute_brackets_pit(
+    taxable_income: Decimal,
+    brackets: &[(Decimal, Decimal)],
+    top_rate: Decimal,
+) -> Decimal {
     if taxable_income <= Decimal::ZERO {
         return Decimal::ZERO;
     }
+    let mut remaining = taxable_income;
+    let mut tax = Decimal::ZERO;
+    for &(width, rate) in brackets {
+        if remaining <= Decimal::ZERO {
+            break;
+        }
+        let slice = if remaining > width { width } else { remaining };
+        tax += slice * rate;
+        remaining -= slice;
+    }
+    if remaining > Decimal::ZERO {
+        tax += remaining * top_rate;
+    }
+    tax.round_dp(0)
+}
+
+/// Computes progressive 7-bracket Vietnamese Personal Income Tax (PIT) per TT 111/2013/TT-BTC (through 2025).
+pub fn compute_progressive_pit(taxable_income: Decimal) -> Decimal {
     let m = |million: i64| Decimal::new(million * 1_000_000, 0);
     let pct = |num: i64| Decimal::new(num, 2);
 
@@ -69,21 +90,33 @@ pub fn compute_progressive_pit(taxable_income: Decimal) -> Decimal {
         (m(20), pct(25)),
         (m(28), pct(30)),
     ];
+    compute_brackets_pit(taxable_income, &brackets, pct(35))
+}
 
-    let mut remaining = taxable_income;
-    let mut tax = Decimal::ZERO;
-    for (width, rate) in brackets {
-        if remaining <= Decimal::ZERO {
-            break;
-        }
-        let slice = if remaining > width { width } else { remaining };
-        tax += slice * rate;
-        remaining -= slice;
+/// Computes progressive 5-bracket Vietnamese Personal Income Tax (PIT) per Law 109/2025/QH15 Art. 9 (from 2026).
+pub fn compute_progressive_pit_2026(taxable_income: Decimal) -> Decimal {
+    let m = |million: i64| Decimal::new(million * 1_000_000, 0);
+    let pct = |num: i64| Decimal::new(num, 2);
+
+    let brackets: [(Decimal, Decimal); 4] = [
+        (m(10), pct(5)),
+        (m(20), pct(10)),
+        (m(30), pct(20)),
+        (m(40), pct(30)),
+    ];
+    compute_brackets_pit(taxable_income, &brackets, pct(35))
+}
+
+/// Selects the 5-bracket (2026+) or 7-bracket (<=2025) PIT schedule.
+pub fn compute_progressive_pit_for_schedule(
+    taxable_income: Decimal,
+    use_five_bracket_pit: bool,
+) -> Decimal {
+    if use_five_bracket_pit {
+        compute_progressive_pit_2026(taxable_income)
+    } else {
+        compute_progressive_pit(taxable_income)
     }
-    if remaining > Decimal::ZERO {
-        tax += remaining * pct(35);
-    }
-    tax.round_dp(0)
 }
 
 /// 2026 statutory PIT personal deduction (VND/month).
@@ -100,6 +133,8 @@ pub struct PayrollPolicy {
     pub dependent_deduction: Decimal,
     /// Maximum social insurance contribution base (`20 * INSURANCE_BASE_REF_SALARY`).
     pub insurance_cap: Decimal,
+    /// `true` for 2026+ 5-bracket PIT (Law 109/2025/QH15 Art. 9); `false` for <= 2025 7-bracket PIT.
+    pub use_five_bracket_pit: bool,
 }
 
 impl Default for PayrollPolicy {
@@ -108,6 +143,7 @@ impl Default for PayrollPolicy {
             personal_deduction: Decimal::new(PIT_PERSONAL_DEDUCTION_2026, 0),
             dependent_deduction: Decimal::new(PIT_DEPENDENT_DEDUCTION_2026, 0),
             insurance_cap: Decimal::new(46_800_000, 0),
+            use_five_bracket_pit: true,
         }
     }
 }
@@ -118,6 +154,7 @@ pub async fn load_payroll_policy_for_date(
     as_of: NaiveDate,
 ) -> Result<PayrollPolicy, ApiError> {
     use crate::firm::policy_params::resolve_policy_value;
+    let pit_2026_start = NaiveDate::from_ymd_opt(2026, 1, 1).expect("valid 2026-01-01 date");
     let (personal_deduction, dependent_deduction, ref_salary, cap_mult) = tokio::try_join!(
         resolve_policy_value(control_pool, "PIT_PERSONAL_DEDUCTION", as_of),
         resolve_policy_value(control_pool, "PIT_DEPENDENT_DEDUCTION", as_of),
@@ -128,6 +165,7 @@ pub async fn load_payroll_policy_for_date(
         personal_deduction,
         dependent_deduction,
         insurance_cap: (ref_salary * cap_mult).round_dp(0),
+        use_five_bracket_pit: as_of >= pit_2026_start,
     })
 }
 
@@ -159,7 +197,7 @@ pub fn calculate_employee_payroll_with_policy(
     let dependent_deduction = policy.dependent_deduction * Decimal::from(dependents_count.max(0));
     let taxable =
         (gross - emp_ins - policy.personal_deduction - dependent_deduction).max(Decimal::ZERO);
-    let pit = compute_progressive_pit(taxable);
+    let pit = compute_progressive_pit_for_schedule(taxable, policy.use_five_bracket_pit);
     let net = (gross - emp_ins - pit).max(Decimal::ZERO);
 
     EmployeePayrollCalc {
@@ -466,15 +504,46 @@ mod tests {
         let calc =
             calculate_employee_payroll(Decimal::new(30_000_000, 0), Decimal::new(20_000_000, 0), 1);
         // Employee ins: 10.5% * 20M = 2.1M; Taxable: 30M - 2.1M - 15.5M - 6.2M = 6.2M;
-        // PIT = 5% * 5M + 10% * 1.2M = 250k + 120k = 370k
+        // 2026 5-bracket PIT = 5% * 6.2M = 310k; Net = 30M - 2.1M - 310k = 27.59M
         assert_eq!(calc.total_employee_ins(), Decimal::new(2_100_000, 0));
         assert_eq!(calc.total_employer_ins(), Decimal::new(4_700_000, 0));
-        assert_eq!(calc.pit, Decimal::new(370_000, 0));
-        assert_eq!(calc.net, Decimal::new(27_530_000, 0));
+        assert_eq!(calc.pit, Decimal::new(310_000, 0));
+        assert_eq!(calc.net, Decimal::new(27_590_000, 0));
         assert_eq!(
             calc.gross + calc.total_employer_ins(),
             calc.net + calc.total_employee_ins() + calc.total_employer_ins() + calc.pit
         );
+    }
+
+    #[test]
+    fn pit_2026_five_bracket_thresholds_and_nv003_match_law_109_2025() {
+        let m = |million: i64| Decimal::new(million * 1_000_000, 0);
+        assert_eq!(compute_progressive_pit_2026(Decimal::ZERO), Decimal::ZERO);
+        assert_eq!(
+            compute_progressive_pit_2026(m(10)),
+            Decimal::new(500_000, 0)
+        );
+        assert_eq!(
+            compute_progressive_pit_2026(m(30)),
+            Decimal::new(2_500_000, 0)
+        );
+        assert_eq!(
+            compute_progressive_pit_2026(m(60)),
+            Decimal::new(8_500_000, 0)
+        );
+        assert_eq!(
+            compute_progressive_pit_2026(m(100)),
+            Decimal::new(20_500_000, 0)
+        );
+        assert_eq!(
+            compute_progressive_pit_2026(m(110)),
+            Decimal::new(24_000_000, 0)
+        );
+
+        // NV-003: gross 45M, insurance base 30M, 2 dependents -> taxable 13.95M -> PIT 895,000
+        let nv003 =
+            calculate_employee_payroll(Decimal::new(45_000_000, 0), Decimal::new(30_000_000, 0), 2);
+        assert_eq!(nv003.pit, Decimal::new(895_000, 0));
     }
 
     #[test]
@@ -483,6 +552,7 @@ mod tests {
             personal_deduction: Decimal::new(11_000_000, 0),
             dependent_deduction: Decimal::new(4_400_000, 0),
             insurance_cap: Decimal::new(46_800_000, 0),
+            use_five_bracket_pit: false,
         };
         let c25 = calculate_employee_payroll_with_policy(
             Decimal::new(60_000_000, 0),
@@ -492,6 +562,9 @@ mod tests {
         );
         // Capped at 46.8M -> emp_ins = 10.5% * 46.8M = 4,914,000
         assert_eq!(c25.total_employee_ins(), Decimal::new(4_914_000, 0));
+        // 2025 7-bracket PIT on (60M - 4.914M - 11M) = 44.086M:
+        // 5M*5% + 5M*10% + 8M*15% + 14M*20% + 12.086M*25% = 7,771,500
+        assert_eq!(c25.pit, Decimal::new(7_771_500, 0));
 
         let c26 = calculate_employee_payroll_with_policy(
             Decimal::new(60_000_000, 0),
@@ -499,7 +572,7 @@ mod tests {
             0,
             PayrollPolicy::default(),
         );
-        // 2026 personal deduction (15.5M) produces lower PIT than 2025 (11M)
+        // 2026 personal deduction (15.5M) and 5-bracket PIT produce lower PIT than 2025
         assert!(c26.pit < c25.pit);
     }
 }

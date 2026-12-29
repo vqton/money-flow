@@ -1,0 +1,41 @@
+# AS-IS cho demo data (commit 015fc63, khảo sát 2026-12-29)
+
+## Stack
+- Rust 2024, Actix Web 4, SQLx 0.8, PostgreSQL (src/lib.rs, src/firm/db.rs).
+- 1 DB control + 1 DB cho mỗi công ty (accounting_client_<mst>).
+- Env thật: BIND_ADDR, CONTROL_DATABASE_URL, COOKIE_SECURE, DOCUMENT_STORAGE_DIR (src/config.rs).
+- Seeder có sẵn: chỉ user dev (src/bin/seed_dev_users.rs) và COA (POST /api/v1/accounting/accounts/seed).
+
+## Coverage của scripts/seed_demo.py (TT99_2025)
+| Phần | Seed |
+|---|---|
+| Công ty, COA, kỳ, số dư đầu kỳ | Có |
+| Khách, NCC, kho, hàng, ngân hàng, phòng ban, nhân viên | Có |
+| Mua nhiều dòng, bán, hàng bán trả lại, chuyển kho | Có |
+| Thu/trả công nợ (đủ, một phần, còn nợ) có phân bổ | Có |
+| Thu chi trực tiếp, lương, TSCĐ, chi phí trả trước | Có |
+| Tính giá BQ cuối kỳ, khấu trừ GTGT, kết chuyển, đóng kỳ | Có |
+| Trả hàng mua, ngoại tệ, thuế TNDN, khoá năm | Chưa |
+| Xây lắp, dịch vụ, chứng từ đính kèm, nhập XML hoá đơn | Chưa |
+| TT133 (DEMO_REGIME=TT133_2016) | Có nhánh, chưa chạy thử |
+
+## Mới từ 4b69731
+- Đã sửa: idempotency của /trading/receipts (migration client 0019), phân trang /accounting/vouchers (limit 1..500, X-Total-Count), .env.example.
+- Thêm statutory_policy_params (migration control 0004, src/firm/policy_params.rs); lương và thuế TNDN đọc tham số theo ngày.
+- Thêm seeder src/bin/seed_demo_company.rs (MST 0109998888, kỳ 2026-12 mở).
+
+## Đã kiểm tra trên 015fc63
+- cargo test, fmt, clippy: đạt (một số integration test đang #[ignore], chưa chạy).
+- Frontend: vitest 82/82, build đạt.
+- src/bin/demo_gate.rs: PASS. seed_demo_company chạy 2 lần: đạt.
+
+## Phát hiện (chưa sửa)
+1. ~~Biểu thuế TNCN 7 bậc~~ -> **Đã sửa (Mục 1):** Biểu 5 bậc (Luật 109/2025/QH15 Điều 9) áp dụng từ 2026-01-01, giữ 7 bậc <= 2025.
+2. Trần BHXH: tham số 2.340.000 để ngỏ; NĐ 161/2026 đặt lương cơ sở 2.530.000 từ 01/07/2026 (trần 50,6 triệu).
+3. Trần BHTN đang dùng chung trần BHXH; BHTN tính theo 20 lần lương tối thiểu vùng.
+4. seed_demo_company: DROP DATABASE ... WITH (FORCE) không kiểm tra host; INSERT thẳng vào bảng, không qua API.
+5. seed_demo_company: mua laptop VAT 10% nhưng bán 8% cùng tháng 12/2026.
+6. VAT_REDUCED_RATE (hết hạn 31/12/2026) được lưu nhưng code không dùng.
+
+## Chưa kiểm tra
+Giao diện bằng mắt với dữ liệu demo.
