@@ -90,6 +90,10 @@ const CHECKS: &[(&str, &str)] = &[
         "có thuế TNDN 8211/3334",
         "select case when (select count(*) from cit_provision_runs where voucher_id is not null) > 0 and (select count(*) from voucher_lines where account_code='8211') > 0 and (select count(*) from voucher_lines where account_code='3334') > 0 then 0 else 1 end",
     ),
+    (
+        "xây lắp & dịch vụ WIP khớp 154",
+        "select case when (select count(*) from construction_projects) > 0 and (select count(*) from service_contracts) > 0 and (select count(*) from project_costs) > 0 then round((select sum(amount) from project_costs) - (select coalesce(sum(debit-credit),0) from voucher_lines where account_code='154'), 0) else 1 end",
+    ),
 ];
 
 const SNAPSHOT: &str = "select concat_ws('|', (select count(*) from vouchers), (select count(*) from voucher_lines),

@@ -16,7 +16,7 @@
 | 7 | Huỷ và điều chỉnh chứng từ (void, adjust) | DONE | Chứng từ đảo, sổ cái & sổ phụ khớp |
 | 8 | Ngoại tệ: tỷ giá, đánh giá lại cuối kỳ | DONE | Chênh lệch tỷ giá, kỳ đóng được |
 | 9 | Thuế TNDN tạm tính | DONE | `8211`/`3334`, kết chuyển `8211` hết số dư |
-| 10 | Xây lắp và dịch vụ | TODO | Dự án, chi phí, hợp đồng; WIP khớp `154` |
+| 10 | Xây lắp và dịch vụ | DONE | Dự án, chi phí, hợp đồng; WIP khớp `154` |
 | 11 | Chứng từ đính kèm, hoá đơn XML giả | TODO | Upload/parse, chỉ dữ liệu `DEMO` |
 | 12 | Công ty demo thứ 2 theo TT133 | TODO | Gate chạy cả 2 công ty đều PASS |
 | 13 | Kiểm tra UI với demo data | TODO | Mỗi trang chính có dữ liệu; lỗi ghi `BUGS.md` |
@@ -86,3 +86,12 @@
 - **Bút toán kỳ vọng:** `Dr 8211 / Cr 3334` theo lợi nhuận kế toán * 20%; sau `closing-entries` TK `8211` kết chuyển hết về `911` (số dư = 0).
 - **Bất biến kiểm tra:** `có thuế TNDN 8211/3334` (`cit_provision_runs.voucher_id IS NOT NULL` > 0 và có phát sinh `8211`, `3334`), `TK 5-9 còn số dư = 0`.
 - **Kết quả Mục 9:** `DONE` — `demo_gate` PASS (`snapshot 294|1035|8213407207.2657|252|103`, có phát sinh `8211`/`3334` ở kỳ `2026-11`, `TK 5-9 còn số dư: 0`).
+
+### Mục 10 — Xây lắp và dịch vụ
+- **Endpoints / Payloads:**
+  - `POST /api/v1/construction/projects` (`DA-2026-01`, `contract_value: "500000000"`).
+  - `POST /api/v1/construction/projects/{id}/costs` (`MATERIAL` 35M + `LABOR` 15M, `counterpart_account_code: "1121"`, kiểm tra `wip-summary` trước để idempotent).
+  - `POST /api/v1/services/contracts` (`HD-DV-2026-01`, `contract_value: "120000000"`).
+- **Bút toán kỳ vọng:** `Dr 154 / Cr 1121 = 50.000.000`; `project_costs` khớp hoàn toàn số dư `154`.
+- **Bất biến kiểm tra:** `xây lắp & dịch vụ WIP khớp 154` (`construction_projects > 0`, `service_contracts > 0`, `project_costs > 0`, `SUM(project_costs.amount) == GL 154`).
+- **Kết quả Mục 10:** `DONE` — `demo_gate` PASS (`snapshot 296|1039|8263407207.2657|252|103`, `DA-2026-01` + `HD-DV-2026-01`, `project_costs` = `50.000.000` khớp `154`).

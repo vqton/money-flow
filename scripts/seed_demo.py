@@ -279,6 +279,34 @@ def run_month(month, ids):
     post("/api/v1/accounting/exchange-rates", {"currency_code": "USD", "rate_date": day(month, 1), "rate": str(open_rate)})
     post("/api/v1/accounting/exchange-rates", {"currency_code": "USD", "rate_date": day(month, 31), "rate": str(close_rate)})
 
+    if idx == 0:
+        projects = ensure("/api/v1/construction/projects", "code", [{
+            "code": "DA-2026-01",
+            "name": "DEMO Thi công hạ tầng mạng",
+            "contract_value": "500000000",
+        }])
+        proj_id = projects["DA-2026-01"]
+        wip = get(f"/api/v1/construction/projects/{proj_id}/wip-summary")
+        if float(wip.get("actual_cost", 0)) == 0:
+            post(f"/api/v1/construction/projects/{proj_id}/costs", {
+                "cost_type": "MATERIAL",
+                "amount": "35000000",
+                "cost_date": day(month, 19),
+                "counterpart_account_code": "1121",
+            })
+            post(f"/api/v1/construction/projects/{proj_id}/costs", {
+                "cost_type": "LABOR",
+                "amount": "15000000",
+                "cost_date": day(month, 20),
+                "counterpart_account_code": "1121",
+            })
+        ensure("/api/v1/services/contracts", "code", [{
+            "code": "HD-DV-2026-01",
+            "customer_id": ids["customers"]["KH001"],
+            "title": "DEMO Hợp đồng bảo trì hệ thống",
+            "contract_value": "120000000",
+        }])
+
     if month == MONTHS[-1]:
         post("/api/v1/accounting/vouchers", {
             "posting_date": day(month, 26),

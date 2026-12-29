@@ -20,7 +20,8 @@
 | Ngoại tệ (tỷ giá, đánh giá lại 413) | Có (`USD`, `demo-fx-reval-{period}`) |
 | Thuế TNDN tạm tính (`8211`/`3334`) | Có (`demo-cit-{period}`) |
 | Khoá năm | Chưa |
-| Xây lắp, dịch vụ, chứng từ đính kèm, nhập XML hoá đơn | Chưa |
+| Xây lắp, dịch vụ | Có (`DA-2026-01`, `HD-DV-2026-01`, WIP khớp `154`) |
+| Chứng từ đính kèm, nhập XML hoá đơn | Chưa |
 | TT133 (DEMO_REGIME=TT133_2016) | Có nhánh, chưa chạy thử |
 
 ## Mới từ 4b69731
