@@ -11,7 +11,7 @@
 | 2 | Trần BHXH/BHYT theo ngày (B) | DONE | NĐ 161/2026: 2.530.000 (trần 50,6 triệu) từ 01/07/2026 |
 | 3 | Trần BHTN theo lương tối thiểu vùng (C) | DONE | 20 x lương tối thiểu vùng; `company_profile.wage_region` |
 | 4 | An toàn seed_demo_company (D) | DONE | Kiểm tra host local (`127.0.0.1`, `localhost`, `::1`) |
-| 5 | VAT mua/bán trong seed_demo_company (E) | TODO | `demo-pur-20261205` đổi sang 8% (`1331`=8M, `331`=108M) |
+| 5 | VAT mua/bán trong seed_demo_company (E) | DONE | `demo-pur-20261205` đổi sang 8% (`1331`=8M, `331`=108M) |
 | 6 | Trả hàng mua | TODO | `RETURN_OUT`, công nợ 331 & kho khớp |
 | 7 | Huỷ và điều chỉnh chứng từ (void, adjust) | TODO | Chứng từ đảo, sổ cái & sổ phụ khớp |
 | 8 | Ngoại tệ: tỷ giá, đánh giá lại cuối kỳ | TODO | Chênh lệch tỷ giá, kỳ đóng được |
@@ -51,3 +51,9 @@
 - **Thay đổi dự kiến:** Kiểm tra host từ `PgConnectOptions::from_str(&cfg.control_database_url)` trước khi kết nối / chạy `DROP DATABASE ... WITH (FORCE)`, chỉ cho phép `127.0.0.1`, `localhost`, `::1`.
 - **Bất biến kiểm tra:** Unit test xác nhận host local (`127.0.0.1`, `localhost`, `::1`) pass và host non-local (`db.prod.example.com`) trả lỗi.
 - **Kết quả Mục 4:** `DONE` — `cargo fmt --check`, `cargo test` (75 lib + 1 seed_demo_company + 1 user_admin), `cargo clippy --all-targets -- -D warnings`, và `demo_gate` PASS (`snapshot 275|994|7527423999.3681|249|105`, 50 chứng từ).
+
+### Mục 5 — VAT mua/bán trong `seed_demo_company` (chi tiết E)
+- **Module:** `src/bin/seed_demo_company.rs` (`demo-pur-20261205`).
+- **Thay đổi dự kiến:** Đổi VAT mua 5 Laptop Dell từ 10% sang 8%: `Dr 156 = 100.000.000`, `Dr 1331 = 8.000.000`, `Cr 331 = 108.000.000`, và `ar_ap_ledger` (`SUPPLIER`) = `108.000.000`.
+- **Bất biến kiểm tra:** `Dr == Cr == 108.000.000`, TK `331` khớp `ar_ap_ledger` (`108.000.000`).
+- **Kết quả Mục 5:** `DONE` — `cargo fmt --check`, `cargo test`, `cargo clippy --all-targets -- -D warnings`, `seed_demo_company` (`0109998888`), và `demo_gate` PASS (`snapshot 275|994|7527423999.3681|249|105`, 50 chứng từ).

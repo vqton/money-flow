@@ -445,13 +445,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
             VoucherLineInput {
                 account_code: "1331".into(),
-                debit: d(10_000_000),
+                debit: d(8_000_000),
                 credit: Decimal::ZERO,
             },
             VoucherLineInput {
                 account_code: "331".into(),
                 debit: Decimal::ZERO,
-                credit: d(110_000_000),
+                credit: d(108_000_000),
             },
         ],
         Some(&EInvoiceMeta {
@@ -484,7 +484,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     .await?;
     sqlx::query(
         "INSERT INTO ar_ap_ledger (company_id, partner_type, partner_id, voucher_id, posting_date, amount, direction)
-         VALUES ($1, 'SUPPLIER', $2, $3, $4, 110000000, 'INCREASE')",
+         VALUES ($1, 'SUPPLIER', $2, $3, $4, 108000000, 'INCREASE')",
     )
     .bind(DEMO_MST)
     .bind(sup_1)
