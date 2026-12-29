@@ -19,7 +19,7 @@
 | 10 | Xây lắp và dịch vụ | DONE | Dự án, chi phí, hợp đồng; WIP khớp `154` |
 | 11 | Chứng từ đính kèm, hoá đơn XML giả | DONE | Upload/parse, chỉ dữ liệu `DEMO` |
 | 12 | Công ty demo thứ 2 theo TT133 | DONE | Gate chạy cả 2 công ty đều PASS |
-| 13 | Kiểm tra UI với demo data | IN_PROGRESS | Mỗi trang chính có dữ liệu; lỗi ghi `BUGS.md` |
+| 13 | Kiểm tra UI với demo data | DONE | Mỗi trang chính có dữ liệu; lỗi ghi `BUGS.md` |
 
 ## Nhật ký vòng lặp
 
@@ -110,3 +110,6 @@
   - `0000000099` (`TT99_2025`): `296|1039|8263407207.2657|252|103` (17/17 PASS).
   - `0000000133` (`TT133_2016`): `295|1028|8226030046.7692|249|105` (17/17 PASS).
   - Ghi nhận vào `BUGS.md`: `POST /api/v1/trading/sales-returns` hardcode TK `521` nên `TT133_2016` bị `422` (tạm bỏ qua `sales-returns` trên nhánh `TT133_2016` trong `seed_demo.py`).
+- **Kết quả Mục 13:** `DONE` — Đã kiểm tra UI trực tiếp tại `http://localhost:5173` với công ty `0000000099`:
+  - Đầy đủ dữ liệu thật, 0 lỗi HTTP 4xx/5xx sau đăng nhập, 0 lỗi console runtime trên: Dashboard, Chứng từ, Lập chứng từ, Bảng cân đối TK, Đóng kỳ, Đánh giá lại tỷ giá, BCTC (`B 01-DN`, `B 02-DN`, `B 09-DN`), Thuế GTGT, TSCĐ & CCDC/CPTT, Tiền lương, Thu chi tiền mặt/NH, Bán hàng, Kho & Tính giá, Công nợ 131/331, Chứng từ đính kèm, Danh mục & Thiết lập, Danh sách công ty Firm.
+  - Ghi nhận 6 lỗi/thiếu sót UI vào `docs/demo/BUGS.md` (Sổ cái `/general-ledger`, Mua hàng `/purchases`, Nhật ký `/audit`, thiếu menu Xây lắp/Dịch vụ, tràn KPI ở `1280x800`, tab LCTT placeholder).

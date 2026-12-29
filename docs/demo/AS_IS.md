@@ -42,5 +42,5 @@
 5. ~~seed_demo_company: mua laptop VAT 10% nhưng bán 8%~~ -> **Đã sửa (Mục 5):** `demo-pur-20261205` đổi sang VAT 8% (`1331 = 8.000.000`, `331` & `ar_ap_ledger = 108.000.000`).
 6. VAT_REDUCED_RATE (hết hạn 31/12/2026) được lưu nhưng code không dùng.
 
-## Chưa kiểm tra
-Giao diện bằng mắt với dữ liệu demo.
+## Đã kiểm tra giao diện (Mục 13)
+Đã kiểm tra trực tiếp trên `http://localhost:5173` (`0000000099`): Dashboard, Chứng từ, Bảng cân đối TK, Đóng kỳ, FX, BCTC (`B 01/02/09-DN`), GTGT, TSCĐ/CPTT, Tiền lương, Tiền mặt/NH, Bán hàng, Kho, Công nợ, Tài liệu đính kèm, Danh mục/Thiết lập đều có dữ liệu thật (0 lỗi HTTP sau đăng nhập). Các lỗi phát hiện (`/general-ledger`, `/purchases`, `/audit`, thiếu menu Xây lắp/Dịch vụ, tràn KPI `1280x800`, LCTT placeholder) đã ghi vào `docs/demo/BUGS.md`.
