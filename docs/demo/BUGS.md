@@ -5,3 +5,4 @@ Ghi nhận các lỗi/hạn chế phát hiện trong quá trình chạy loop (kh
 1. **Bảng lương đã chạy bất biến (`payroll_runs`):** Mỗi kỳ chỉ có 1 `payroll_runs`, bảng bất biến nên kỳ đã tính sai theo biểu cũ không tự tính lại được. Cần chủ dự án quyết định cơ chế điều chỉnh/bù trừ.
 2. **`VAT_REDUCED_RATE` chưa được code sử dụng:** Tham số `VAT_REDUCED_RATE` (hết hạn 31/12/2026) đã được lưu trong `statutory_policy_params` nhưng logic nghiệp vụ chưa đọc tham số này.
 3. **`seed_demo_company` INSERT thẳng vào bảng:** `src/bin/seed_demo_company.rs` ghi dữ liệu nghiệp vụ trực tiếp bằng SQL `INSERT` thay vì gọi qua HTTP API.
+4. **`POST /api/v1/trading/sales-returns` hardcode TK `521` (không hỗ trợ `TT133_2016`):** `src/trading/sales_return.rs` ghi cứng `521` (hàng bán bị trả lại) nên khi chạy trên công ty `TT133_2016` (không có TK `521`, hạch toán giảm trực tiếp `5111`) trả về `422 inactive or missing account_code: 521`.

@@ -21,7 +21,10 @@ use sqlx::{Connection, PgConnection, postgres::PgConnectOptions};
 type Res<T> = Result<T, Box<dyn Error>>;
 
 const CONTROL: &str = "accounting_demo_control";
-const CLIENT: &str = "accounting_client_0000000099";
+const COMPANIES: &[(&str, &str, &str)] = &[
+    ("0000000099", "TT99_2025", "accounting_client_0000000099"),
+    ("0000000133", "TT133_2016", "accounting_client_0000000133"),
+];
 const ADDR: &str = "127.0.0.1:8099";
 
 /// (tên, câu SQL phải trả về 0)
@@ -172,8 +175,12 @@ async fn main() -> Res<()> {
     run(&mut build)?;
 
     let mut conn = PgConnection::connect_with(&admin).await?;
+    for (_, _, client_db) in COMPANIES {
+        sqlx::query(&format!("drop database if exists {client_db} with (force)"))
+            .execute(&mut conn)
+            .await?;
+    }
     for statement in [
-        format!("drop database if exists {CLIENT} with (force)"),
         format!("drop database if exists {CONTROL} with (force)"),
         format!("create database {CONTROL}"),
     ] {
@@ -184,10 +191,17 @@ async fn main() -> Res<()> {
 
     let python = env::var("PYTHON")
         .unwrap_or_else(|_| if cfg!(windows) { "python" } else { "python3" }.into());
-    let seed = || run(child(Path::new(&python)).arg("scripts/seed_demo.py"));
-    let client_url = format!("{pg}/{CLIENT}");
+    let seed = |mst: &str, regime: &str| {
+        let mut cmd = child(Path::new(&python));
+        cmd.arg("scripts/seed_demo.py")
+            .env("DEMO_MST", mst)
+            .env("DEMO_REGIME", regime);
+        run(&mut cmd)
+    };
 
-    let (first, second) = {
+    let mut snapshots: Vec<(&str, &str, &str, String, String)> =
+        Vec::with_capacity(COMPANIES.len());
+    {
         let log = std::fs::File::create(bin_dir.join("demo_server.log"))?;
         let mut server = Server(
             child(&bin("accounting"))
@@ -213,34 +227,42 @@ async fn main() -> Res<()> {
             )
             .into());
         }
-        seed()?;
-        let mut db = PgConnection::connect(&client_url).await?;
-        let first: String = sqlx::query_scalar(SNAPSHOT).fetch_one(&mut db).await?;
-        seed()?;
-        let second: String = sqlx::query_scalar(SNAPSHOT).fetch_one(&mut db).await?;
-        db.close().await?;
-        (first, second)
-    };
+        for &(mst, regime, client_db) in COMPANIES {
+            let client_url = format!("{pg}/{client_db}");
+            seed(mst, regime)?;
+            let mut db = PgConnection::connect(&client_url).await?;
+            let first: String = sqlx::query_scalar(SNAPSHOT).fetch_one(&mut db).await?;
+            seed(mst, regime)?;
+            let second: String = sqlx::query_scalar(SNAPSHOT).fetch_one(&mut db).await?;
+            db.close().await?;
+            snapshots.push((mst, regime, client_db, first, second));
+        }
+    }
 
-    let mut db = PgConnection::connect(&client_url).await?;
     let mut failed = false;
-    for (name, query) in CHECKS {
-        let value: Option<Decimal> = sqlx::query_scalar(&format!("select ({query})::numeric"))
-            .fetch_one(&mut db)
-            .await?;
-        let ok = value.is_some_and(|v| v.is_zero());
-        failed |= !ok;
-        let shown = value.map_or_else(|| "NULL".into(), |v| v.to_string());
-        println!("{}  {name}: {shown}", if ok { "PASS" } else { "FAIL" });
+    for (mst, regime, client_db, first, second) in &snapshots {
+        let client_url = format!("{pg}/{client_db}");
+        let mut db = PgConnection::connect(&client_url).await?;
+        for (name, query) in CHECKS {
+            let value: Option<Decimal> = sqlx::query_scalar(&format!("select ({query})::numeric"))
+                .fetch_one(&mut db)
+                .await?;
+            let ok = value.is_some_and(|v| v.is_zero());
+            failed |= !ok;
+            let shown = value.map_or_else(|| "NULL".into(), |v| v.to_string());
+            println!(
+                "{}  [{mst}/{regime}] {name}: {shown}",
+                if ok { "PASS" } else { "FAIL" }
+            );
+        }
+        db.close().await?;
+        if first != second {
+            failed = true;
+            println!("FAIL  [{mst}/{regime}] idempotent: {first} != {second}");
+        }
+        println!("SNAPSHOT [{mst}/{regime}] {first}");
     }
-    if first != second {
-        failed = true;
-        println!("FAIL  idempotent: {first} != {second}");
-    }
-    println!(
-        "GATE {} | snapshot {first}",
-        if failed { "FAIL" } else { "PASS" }
-    );
+    println!("GATE {}", if failed { "FAIL" } else { "PASS" });
     if failed {
         std::process::exit(1);
     }

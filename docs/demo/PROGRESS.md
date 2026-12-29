@@ -18,8 +18,8 @@
 | 9 | Thuế TNDN tạm tính | DONE | `8211`/`3334`, kết chuyển `8211` hết số dư |
 | 10 | Xây lắp và dịch vụ | DONE | Dự án, chi phí, hợp đồng; WIP khớp `154` |
 | 11 | Chứng từ đính kèm, hoá đơn XML giả | DONE | Upload/parse, chỉ dữ liệu `DEMO` |
-| 12 | Công ty demo thứ 2 theo TT133 | TODO | Gate chạy cả 2 công ty đều PASS |
-| 13 | Kiểm tra UI với demo data | TODO | Mỗi trang chính có dữ liệu; lỗi ghi `BUGS.md` |
+| 12 | Công ty demo thứ 2 theo TT133 | DONE | Gate chạy cả 2 công ty đều PASS |
+| 13 | Kiểm tra UI với demo data | IN_PROGRESS | Mỗi trang chính có dữ liệu; lỗi ghi `BUGS.md` |
 
 ## Nhật ký vòng lặp
 
@@ -102,3 +102,11 @@
   - `POST /api/v1/documents/upload` (`doc_type: "INVOICE"`, `file_name: "demo_hdon_0000999.xml"`, `content_type: "application/xml"`, `content_base64`, `linked_voucher_id`, kiểm tra `GET /api/v1/documents` trước để idempotent).
 - **Bất biến kiểm tra:** `có chứng từ đính kèm XML DEMO` (`documents` có `demo_hdon_0000999.xml` gắn `linked_voucher_id`), parse XML trả về đúng `invoice_no = 0000999`.
 - **Kết quả Mục 11:** `DONE` — `demo_gate` PASS (`snapshot 296|1039|8263407207.2657|252|103`, parse `<HDon>` XML `0000999` và upload `demo_hdon_0000999.xml` gắn `linked_voucher_id`).
+
+### Mục 12 — Công ty demo thứ 2 theo TT133
+- **Cấu hình:** `DEMO_MST=0000000133`, `DEMO_REGIME=TT133_2016`, DB `accounting_client_0000000133` (chạy cùng `0000000099` / `TT99_2025`).
+- **Bất biến kiểm tra:** Cả `0000000099` (`TT99_2025`) và `0000000133` (`TT133_2016`) đều idempotent (`first == second`) và đạt toàn bộ 17 `CHECKS` trong `demo_gate`.
+- **Kết quả Mục 12:** `DONE` — `demo_gate` PASS cho cả 2 công ty:
+  - `0000000099` (`TT99_2025`): `296|1039|8263407207.2657|252|103` (17/17 PASS).
+  - `0000000133` (`TT133_2016`): `295|1028|8226030046.7692|249|105` (17/17 PASS).
+  - Ghi nhận vào `BUGS.md`: `POST /api/v1/trading/sales-returns` hardcode TK `521` nên `TT133_2016` bị `422` (tạm bỏ qua `sales-returns` trên nhánh `TT133_2016` trong `seed_demo.py`).

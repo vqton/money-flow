@@ -22,7 +22,7 @@
 | Khoá năm | Chưa |
 | Xây lắp, dịch vụ | Có (`DA-2026-01`, `HD-DV-2026-01`, WIP khớp `154`) |
 | Chứng từ đính kèm, nhập XML hoá đơn | Có (`demo_hdon_0000999.xml`, parse `<HDon>`) |
-| TT133 (DEMO_REGIME=TT133_2016) | Có nhánh, chưa chạy thử |
+| TT133 (DEMO_REGIME=TT133_2016) | Có (`0000000133`, `demo_gate` PASS; trừ `sales-returns` ghi `BUGS.md`) |
 
 ## Mới từ 4b69731
 - Đã sửa: idempotency của /trading/receipts (migration client 0019), phân trang /accounting/vouchers (limit 1..500, X-Total-Count), .env.example.
