@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { useQuery } from '@tanstack/react-query';
 import { buildIncomeStatementRows, FinancialStatementsPage } from './FinancialStatementsPage';
+import { buildCashFlowRows } from './CashFlowTab';
 
 vi.mock('@tanstack/react-query', async () => {
   const actual = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
@@ -164,6 +165,8 @@ describe('FinancialStatementsPage behavioral states', () => {
     const html = renderToStaticMarkup(<FinancialStatementsPage activePeriod="12/2026" />);
     expect(html).toContain('B01a-DNN');
     expect(html).toContain('B02-DNN');
+    expect(html).toContain('B03-DNN');
+    expect(html).toContain('B09-DNN');
     expect(html).toContain('TT133/2016');
   });
 
@@ -338,6 +341,116 @@ describe('FinancialStatementsPage behavioral states', () => {
     });
     const errHtml = renderToStaticMarkup(<FinancialStatementsPage activePeriod="12/2026" defaultTab="pl" />);
     expect(errHtml).toContain('IS_LOAD_ERR');
+  });
+
+  it('builds structured B 03-DN rows and renders CashFlowTab & FinancialNotesTab states', () => {
+    const cfData = {
+      from_date: '2026-12-01',
+      to_date: '2026-12-31',
+      operating_cash_flow: '65000000',
+      investing_cash_flow: '0',
+      financing_cash_flow: '0',
+      net_cash_flow: '65000000',
+      opening_cash: '3000000000',
+      closing_cash: '3065000000',
+      is_reconciled: true,
+      lines: [
+        { code: '01', name_vi: 'Tiền thu từ bán hàng, CCDV', amount: '110000000' },
+        { code: '02', name_vi: 'Tiền chi trả NCC hàng hóa, DV', amount: '-45000000' },
+        { code: '20', name_vi: 'Lưu chuyển tiền thuần từ HĐKD', amount: '65000000' },
+        { code: '21', name_vi: 'Tiền chi mua sắm TSCĐ', amount: '0' },
+        { code: '30', name_vi: 'Lưu chuyển tiền thuần từ HĐĐT', amount: '0' },
+        { code: '40', name_vi: 'Lưu chuyển tiền thuần từ HĐTC', amount: '0' },
+        { code: '50', name_vi: 'Lưu chuyển tiền thuần trong kỳ', amount: '65000000' },
+        { code: '60', name_vi: 'Tiền và tương đương tiền đầu kỳ', amount: '3000000000' },
+        { code: '70', name_vi: 'Tiền và tương đương tiền cuối kỳ', amount: '3065000000' },
+      ],
+    };
+
+    const fullRows = buildCashFlowRows(cfData, false);
+    expect(fullRows.some((r) => r.code === 'SEC-1')).toBe(true);
+    expect(fullRows.find((r) => r.code === '70')?.note_ref).toBe('V.01');
+    const filteredRows = buildCashFlowRows(cfData, true);
+    expect(filteredRows.some((r) => r.code === '21')).toBe(false);
+    expect(filteredRows.some((r) => r.code === '30')).toBe(true);
+
+    mockedUseQuery.mockImplementation((opts) => {
+      const key = (opts as { queryKey: string[] }).queryKey;
+      if (key[0] === 'report-cf') {
+        return { data: cfData, isLoading: false, isError: false, error: null } as unknown as ReturnType<typeof useQuery>;
+      }
+      if (key[1] === 'financial-notes') {
+        return {
+          data: {
+            as_of: '2026-12-31',
+            period_code: '2026-12',
+            company: {
+              company_id: '0109998888',
+              legal_name: 'Công ty TNHH Minh Tâm',
+              regime_code: 'TT99_2025',
+              fiscal_year_start_month: 1,
+              functional_currency: 'VND',
+            },
+            cash_breakdown: [{ account_code: '1111', name_vi: 'Tiền mặt VND', balance: '100000000' }],
+            fixed_assets: [],
+            inventory_summary: [
+              { sku: 'SP-001', name: 'Laptop Dell', qty_on_hand: '10', total_value: '150000000' },
+            ],
+            taxes: [],
+            equity: [],
+            pnl_breakdown: {
+              period_code: '2026-12',
+              revenue: '100000000',
+              cogs: '80000000',
+              gross_profit: '20000000',
+              operating_expenses: '5000000',
+              net_profit: '15000000',
+            },
+          },
+          isLoading: false,
+          isError: false,
+          error: null,
+        } as unknown as ReturnType<typeof useQuery>;
+      }
+      return { data: undefined, isLoading: false, isError: false, error: null } as unknown as ReturnType<typeof useQuery>;
+    });
+
+    const cfHtml = renderToStaticMarkup(<FinancialStatementsPage activePeriod="12/2026" defaultTab="cf" />);
+    expect(cfHtml).toContain('I. Lưu chuyển tiền từ hoạt động kinh doanh');
+    expect(cfHtml).toContain('(45.000.000)');
+    expect(cfHtml).toContain('V.01');
+
+    const notesHtml = renderToStaticMarkup(<FinancialStatementsPage activePeriod="12/2026" defaultTab="notes" />);
+    expect(notesHtml).toContain('Công ty TNHH Minh Tâm');
+    expect(notesHtml).toContain('V.04 Hàng tồn kho');
+    expect(notesHtml).toContain('SP-001');
+    expect(notesHtml).toContain('Laptop Dell');
+    expect(notesHtml).toContain('Phần VI');
+
+    mockedUseQuery.mockImplementation((opts) => {
+      const key = (opts as { queryKey: string[] }).queryKey;
+      if (key[0] === 'report-cf') {
+        return {
+          data: { ...cfData, is_reconciled: false },
+          isLoading: false,
+          isError: false,
+          error: null,
+        } as unknown as ReturnType<typeof useQuery>;
+      }
+      if (key[1] === 'financial-notes') {
+        return {
+          data: undefined,
+          isLoading: false,
+          isError: true,
+          error: new Error('NOTES_ERR'),
+        } as unknown as ReturnType<typeof useQuery>;
+      }
+      return { data: undefined, isLoading: false, isError: false, error: null } as unknown as ReturnType<typeof useQuery>;
+    });
+    const cfWarnHtml = renderToStaticMarkup(<FinancialStatementsPage activePeriod="12/2026" defaultTab="cf" />);
+    expect(cfWarnHtml).toContain('Cảnh báo lệch đối chiếu tiền');
+    const notesErrHtml = renderToStaticMarkup(<FinancialStatementsPage activePeriod="12/2026" defaultTab="notes" />);
+    expect(notesErrHtml).toContain('NOTES_ERR');
   });
 
   it('renders error alert when balance sheet API fails', () => {

@@ -24,11 +24,9 @@ import {
   ReloadOutlined,
 } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import {
-  reportingApi,
-  type BalanceSheetLineDto,
-  type IncomeStatementDto,
-} from '../../api/client';
+import { reportingApi, type BalanceSheetLineDto, type IncomeStatementDto } from '../../api/client';
+import { CashFlowTab } from './CashFlowTab';
+import { FinancialNotesTab } from './FinancialNotesTab';
 import {
   addDecimalStrings,
   formatReportAmount,
@@ -349,7 +347,11 @@ export function FinancialStatementsPage({
     enabled: Boolean(asOf) && Boolean(periodCode),
   });
 
-  const regimeCode = bsQuery.data?.regime_code ?? isQuery.data?.regime_code ?? 'TT99_2025';
+  const regimeCode =
+    bsQuery.data?.regime_code ??
+    isQuery.data?.regime_code ??
+    notesQuery.data?.company?.regime_code ??
+    'TT99_2025';
   const isTt133 = regimeCode === 'TT133_2016';
 
   const rawBsLines: BalanceSheetLineDto[] = bsQuery.data
@@ -390,6 +392,8 @@ export function FinancialStatementsPage({
 
   const bsFormLabel = bsQuery.data?.form_code ?? (isTt133 ? 'B01a-DNN' : 'B 01-DN');
   const isFormLabel = isQuery.data?.form_code ?? (isTt133 ? 'B02-DNN' : 'B 02-DN');
+  const cfFormLabel = isTt133 ? 'B03-DNN' : 'B 03-DN';
+  const notesFormLabel = isTt133 ? 'B09-DNN' : 'B 09-DN';
   const regimeBadgeLabel = isTt133 ? 'TT133/2016' : 'TT99/2025';
 
   const exportMenuItems = [
@@ -415,11 +419,11 @@ export function FinancialStatementsPage({
     },
     {
       key: 'xlsx-b03',
-      label: 'Xuất B 03-DN (.xlsx)',
+      label: `Xuất ${cfFormLabel} (.xlsx)`,
       onClick: () => {
         void reportingApi
           .downloadExcel('b03-dn', { as_of: asOf })
-          .then(() => message.success('Đã xuất B 03-DN (.xlsx)'))
+          .then(() => message.success(`Đã xuất ${cfFormLabel} (.xlsx)`))
           .catch((err) => message.error(getErrorMessage(err)));
       },
     },
@@ -768,103 +772,43 @@ export function FinancialStatementsPage({
           },
           {
             key: 'notes',
-            label: 'Thuyết minh BCTC (B 09-DN)',
+            label: `Thuyết minh BCTC (${notesFormLabel})`,
             children: (
-              <>
-                {notesQuery.isError && (
-                  <Alert
-                    type="error"
-                    showIcon
-                    style={{ marginBottom: 16 }}
-                    message={`Không tải được B 09-DN: ${getErrorMessage(notesQuery.error)}`}
-                  />
-                )}
-                {notesQuery.isLoading ? (
-                  <Spin />
-                ) : notesQuery.data ? (
-                  <Table
-                    rowKey={(r) => `${r.group}-${r.account_code}`}
-                    size="small"
-                    pagination={false}
-                    dataSource={[
-                      ...notesQuery.data.cash_breakdown.map((x) => ({
-                        group: 'Tiền & Tương đương tiền',
-                        ...x,
-                      })),
-                      ...notesQuery.data.fixed_assets.map((x) => ({
-                        group: 'Tài sản cố định',
-                        ...x,
-                      })),
-                      ...notesQuery.data.taxes.map((x) => ({
-                        group: 'Thuế & Các khoản nộp NSNN',
-                        ...x,
-                      })),
-                      ...notesQuery.data.equity.map((x) => ({ group: 'Vốn chủ sở hữu', ...x })),
-                    ]}
-                    columns={[
-                      { title: 'Nhóm chỉ tiêu', dataIndex: 'group', width: 220 },
-                      { title: 'TK', dataIndex: 'account_code', width: 90 },
-                      { title: 'Diễn giải', dataIndex: 'name_vi' },
-                      {
-                        title: 'Số dư (VND)',
-                        dataIndex: 'balance',
-                        align: 'right' as const,
-                        render: (v: string) => formatReportAmount(v, negativeInParens),
-                      },
-                    ]}
-                  />
-                ) : (
-                  <Typography.Text type="secondary">Chưa có dữ liệu Thuyết minh BCTC.</Typography.Text>
-                )}
-              </>
+              <FinancialNotesTab
+                formLabel={notesFormLabel}
+                data={notesQuery.data}
+                isLoading={notesQuery.isLoading}
+                isError={notesQuery.isError}
+                error={notesQuery.error}
+                negativeInParens={negativeInParens}
+              />
             ),
           },
           {
             key: 'cf',
-            label: `Lưu chuyển Tiền tệ (B 03-DN — ${periodCode})`,
+            label: `Lưu chuyển Tiền tệ (${cfFormLabel} — ${periodCode})`,
             children: (
-              <>
-                {cfQuery.isError && (
-                  <Alert
-                    type="error"
-                    showIcon
-                    style={{ marginBottom: 16 }}
-                    message={`Không tải được B 03-DN: ${getErrorMessage(cfQuery.error)}`}
-                  />
-                )}
-                {cfQuery.isLoading ? (
-                  <Spin />
-                ) : cfQuery.data ? (
-                  <>
-                    <Space wrap style={{ marginBottom: 16 }}>
-                      <Tag color="blue">HĐKD (20): {formatVnd(cfQuery.data.operating_cash_flow)} đ</Tag>
-                      <Tag color="cyan">HĐĐT (30): {formatVnd(cfQuery.data.investing_cash_flow)} đ</Tag>
-                      <Tag color="purple">HĐTC (40): {formatVnd(cfQuery.data.financing_cash_flow)} đ</Tag>
-                      <Tag color={cfQuery.data.is_reconciled ? 'green' : 'red'}>
-                        Tiền cuối kỳ (70): {formatVnd(cfQuery.data.closing_cash)} đ
-                      </Tag>
-                    </Space>
-                    <Table
-                      rowKey="code"
-                      size="small"
-                      pagination={false}
-                      dataSource={cfQuery.data.lines}
-                      columns={[
-                        { title: 'Mã', dataIndex: 'code', width: 70 },
-                        { title: 'Chỉ tiêu (B 03-DN)', dataIndex: 'name_vi' },
-                        {
-                          title: 'Số tiền (VND)',
-                          dataIndex: 'amount',
-                          align: 'right' as const,
-                          render: (v: string) => formatReportAmount(v, negativeInParens),
-                        },
-                      ]}
-                    />
-                  </>
-                ) : (
-                  <Typography.Text type="secondary">Chưa có dữ liệu Lưu chuyển tiền tệ.</Typography.Text>
-                )}
-              </>
+              <CashFlowTab
+                formLabel={cfFormLabel}
+                data={cfQuery.data}
+                isLoading={cfQuery.isLoading}
+                isError={cfQuery.isError}
+                error={cfQuery.error}
+                hideZeroRows={hideZeroRows}
+                negativeInParens={negativeInParens}
+                onJumpToNotes={() => setActiveTab('notes')}
+                onDrillDown={(r) =>
+                  setDrillLine({
+                    code: r.code,
+                    name_vi: r.name_vi,
+                    currentLabel: 'Kỳ này',
+                    currentAmount: r.amount,
+                    priorLabel: 'Kỳ báo cáo',
+                    priorAmount: '0',
+                    accountHint: r.account_hint,
+                  })
+                }
+              />
             ),
           },
         ]}

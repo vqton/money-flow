@@ -30,6 +30,11 @@ Audit-grade double-entry accounting engine for Vietnamese statutory accounting s
   - Regime-aware `TT133_2016` (`B01a-DNN`/`B02-DNN`/`BCTC_TT133`) vs `TT99_2025` (`B 01-DN`/`B 02-DN`/`BCTC_TT99`) reports and dynamic header badge
   - Annual HTKK XML exports: CIT `03/TNDN` (`GET /api/v1/reports/htkk/cit-03tndn?year=`) and PIT `05/QTT-TNCN` (`GET /api/v1/reports/htkk/pit-05qtt?year=`)
   - Admin-only verifiable client backup/verify/restore (`/api/v1/ops/backup*`) with SHA-256 manifest & `DbHealthPage` UI
+- **ERP Shell & Features `015`–`017` (MISA AMIS-Grade Reporting & Navigation):**
+  - Two-plane ERP shell (`AppShell.tsx`): Top Bar Workspace Switcher (`Văn phòng` / `Khách hàng`), User Avatar menu, `+ Lập nhanh` CTA, `Ctrl+K` Command Palette, 5-pillar Client Menu, `is_system_admin`-gated `Quản trị Hệ thống`, and mobile `Drawer`
+  - **015 (`B 01-DN` / `B01a-DNN`):** 5-column Statement of Financial Position (`Chỉ tiêu`, `Mã số`, `Thuyết minh`, `Số cuối năm`, `Số đầu năm`), `Tham số` modal, zero-row filter, `Nạp lại`, Print & Export dropdown, `Thuyết minh` jump, and Drill-Down Drawer
+  - **016 (`B 02-DN` / `B02-DNN`):** 16-line comparative Income Statement (`01`–`60`, `Kỳ này` vs `Kỳ trước`) with `BigInt` exact decimal arithmetic
+  - **017 (`B 03-DN` / `B03-DNN` & `B 09-DN` / `B09-DNN`):** Structured Cash Flow (`I. HĐKD`, `II. HĐĐT`, `III. HĐTC`, reconciliation banner) and collapsible multi-section Financial Notes (`I & II`, `V.01`, `V.04` Inventory, `V.08`, `V.17`, `V.25`, `VI` P&L)
 - **Frontend & Screen Design:** React 19 + TypeScript + Vite 6 + Ant Design 5 (`frontend/`, OpenAPI/TS contract `docs/api/`), complete 48-screen design & audit (`docs/design/D01`–`D14`, `docs/audit/`)
 
 ## Verification
