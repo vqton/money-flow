@@ -196,6 +196,13 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
     retry: false,
   });
 
+  const { data: companyProfile } = useQuery({
+    queryKey: ['accounting', 'company-profile', activeCompanyId],
+    queryFn: setupApi.getConfig,
+    enabled: Boolean(activeCompanyId),
+    retry: false,
+  });
+
   const kpisQuery = useQuery({
     queryKey: ['reporting', 'dashboard-kpis', activeCompanyId],
     queryFn: () => reportingApi.dashboardKpis(),
@@ -267,6 +274,8 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
 
   const activeClient = clients.find((c) => c.company_id === activeCompanyId);
   const detailClient = clients.find((c) => c.company_id === selectedClientId);
+  const regimeLabel =
+    companyProfile?.regime_code === 'TT133_2016' ? 'TT133/2016' : 'TT99/2025';
 
   return (
     <AppShell
@@ -275,6 +284,7 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       clientsLoading={clientsLoading}
       activeRoute={route}
       activePeriod={activePeriod}
+      regimeLabel={regimeLabel}
       periods={periods}
       enableConstruction={enableConstruction}
       enableServices={enableServices}

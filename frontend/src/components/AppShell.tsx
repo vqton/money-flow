@@ -210,19 +210,21 @@ export function AppShell({
       <Layout>
         <Header
           style={{
-            height: 56,
-            lineHeight: '56px',
+            height: 'auto',
+            minHeight: 56,
+            lineHeight: 'normal',
             background: '#fff',
             borderBottom: '1px solid #e2e8f0',
-            padding: '0 20px',
+            padding: '8px 20px',
             display: 'flex',
+            flexWrap: 'wrap',
             justifyContent: 'space-between',
             alignItems: 'center',
-            gap: 12,
+            gap: 8,
             minWidth: 0,
           }}
         >
-          <Space size="small" style={{ minWidth: 0 }}>
+          <Space wrap size="small" style={{ minWidth: 0, flex: '1 1 auto' }}>
             <ClientSelector
               clients={clients}
               activeCompanyId={me.active_company_id}

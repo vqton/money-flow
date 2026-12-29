@@ -31,8 +31,12 @@ export function PurchaseListPage({
   return (
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Danh sách Hóa đơn Mua hàng</Typography.Title>}
+      styles={{
+        header: { flexWrap: 'wrap', gap: 8, paddingTop: 12, paddingBottom: 12 },
+        title: { flex: '1 1 auto', overflow: 'visible', whiteSpace: 'normal' },
+      }}
       extra={
-        <Space>
+        <Space wrap>
           {onPurchaseReturn && (
             <Button icon={<RollbackOutlined />} onClick={onPurchaseReturn}>
               Trả lại hàng mua

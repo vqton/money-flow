@@ -17,6 +17,18 @@ vi.mock('@tanstack/react-query', () => ({
         isLoading: false,
       };
     }
+    if (queryKey[0] === 'accounting' && queryKey[1] === 'company-profile') {
+      return {
+        data: {
+          company_id: String(queryKey[2] ?? '0300000001'),
+          legal_name: queryKey[2] === '0300000002' ? 'Company B' : 'Company A',
+          regime_code: queryKey[2] === '0300000002' ? 'TT133_2016' : 'TT99_2025',
+          fiscal_year_start_month: 1,
+          functional_currency: 'VND',
+        },
+        isLoading: false,
+      };
+    }
     if (queryKey[0] === 'accounting' && queryKey[1] === 'periods') {
       return {
         data: [{ period_code: '2026-12', start_date: '2026-12-01', end_date: '2026-12-31', is_closed: false }],
@@ -70,6 +82,7 @@ describe('WorkspacePage client context & cache safety', () => {
     );
     expect(htmlA).toContain('0300000001');
     expect(htmlA).toContain('Company A');
+    expect(htmlA).toContain('TT99/2025');
 
     const htmlB = renderToStaticMarkup(
       <WorkspacePage
@@ -79,6 +92,7 @@ describe('WorkspacePage client context & cache safety', () => {
     );
     expect(htmlB).toContain('0300000002');
     expect(htmlB).toContain('Company B');
+    expect(htmlB).toContain('TT133/2016');
     expect(htmlA).toContain('1.250.000');
     expect(htmlA).toContain('880.000');
 

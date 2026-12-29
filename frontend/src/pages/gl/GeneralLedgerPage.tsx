@@ -103,10 +103,13 @@ export function GeneralLedgerPage({ activePeriod = '' }: { activePeriod?: string
           </Space>
         )}
       </Space>
-      <Table<GeneralLedgerEntryDto>
-        rowKey={(r, idx) => `${r.voucher_id}-${r.account_code}-${r.debit}-${r.credit}-${idx ?? 0}`}
+      <Table<GeneralLedgerEntryDto & { _rowKey: string }>
+        rowKey="_rowKey"
         loading={ledgerQuery.isLoading}
-        dataSource={ledgerQuery.data?.entries ?? []}
+        dataSource={(ledgerQuery.data?.entries ?? []).map((entry, idx) => ({
+          ...entry,
+          _rowKey: `${entry.voucher_id}-${entry.account_code}-${idx}`,
+        }))}
         pagination={{ pageSize: 20, showSizeChanger: false }}
         locale={{ emptyText: `Chưa có phát sinh cho TK ${account} trong kỳ` }}
         columns={[

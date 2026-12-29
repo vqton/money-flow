@@ -62,8 +62,9 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
   return (
     <Card
       title={<Typography.Title level={4} style={{ margin: 0 }}>Báo cáo Tài chính ({periodCode})</Typography.Title>}
+      styles={{ header: { flexWrap: 'wrap', gap: 8, paddingTop: 12, paddingBottom: 12 } }}
       extra={
-        <Space>
+        <Space wrap>
           <Button
             onClick={() => {
               void reportingApi
