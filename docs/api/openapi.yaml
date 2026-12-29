@@ -1364,6 +1364,67 @@ paths:
           description: Idempotency key conflict
         '422':
           description: Closed period or invalid delta
+  /reports/htkk/cit-03tndn:
+    get:
+      summary: Export annual CIT finalization HTKK XML (03/TNDN)
+      parameters:
+        - name: year
+          in: query
+          required: true
+          schema: { type: integer, minimum: 2000, maximum: 2100 }
+      responses:
+        '200':
+          description: HTKK 03/TNDN UTF-8 XML document
+          content:
+            application/xml:
+              schema: { type: string }
+        '422': { description: Invalid tax year or missing taxpayer profile }
+  /reports/htkk/pit-05qtt:
+    get:
+      summary: Export annual PIT finalization HTKK XML (05/QTT-TNCN)
+      parameters:
+        - name: year
+          in: query
+          required: true
+          schema: { type: integer, minimum: 2000, maximum: 2100 }
+      responses:
+        '200':
+          description: HTKK 05/QTT-TNCN UTF-8 XML document
+          content:
+            application/xml:
+              schema: { type: string }
+        '422': { description: Invalid tax year or missing taxpayer profile }
+  /ops/backup:
+    post:
+      summary: Export verifiable client backup snapshot with SHA-256 manifest (Admin only)
+      responses:
+        '200':
+          description: Portable client backup bundle
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientBackupBundle' }
+        '403': { description: Admin role required }
+  /ops/backup/verify:
+    post:
+      summary: Verify SHA-256 integrity of a client backup bundle (Admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientBackupBundle' }
+      responses:
+        '200': { description: Verification result }
+  /ops/backup/restore:
+    post:
+      summary: Restore a verified client backup bundle into an empty target client DB (Admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientBackupBundle' }
+      responses:
+        '200': { description: Snapshot restored }
+        '422': { description: MST mismatch, checksum mismatch, or non-empty target client }
 components:
   schemas:
     LoginRequest:
@@ -1539,6 +1600,8 @@ components:
       type: object
       required: [period_code, output_vat, input_vat, net_vat_payable]
       properties:
+        regime_code: { type: string }
+        form_code: { type: string }
         period_code: { type: string }
         output_vat: { type: string }
         input_vat: { type: string }
@@ -1546,6 +1609,8 @@ components:
     IncomeStatement:
       type: object
       required:
+        - regime_code
+        - form_code
         - period_code
         - gross_revenue
         - revenue_deductions
@@ -1563,6 +1628,8 @@ components:
         - cit_expense
         - net_profit
       properties:
+        regime_code: { type: string }
+        form_code: { type: string }
         period_code: { type: string }
         gross_revenue: { type: string }
         revenue_deductions: { type: string }
@@ -1584,8 +1651,10 @@ components:
           $ref: '#/components/schemas/IncomeStatement'
     BalanceSheet:
       type: object
-      required: [as_of, fiscal_year_start, total_assets, total_liabilities, total_equity, is_balanced, lines]
+      required: [regime_code, form_code, as_of, fiscal_year_start, total_assets, total_liabilities, total_equity, is_balanced, lines]
       properties:
+        regime_code: { type: string }
+        form_code: { type: string }
         as_of: { type: string, format: date }
         fiscal_year_start: { type: string, format: date }
         total_assets: { type: string }
@@ -1615,6 +1684,8 @@ components:
       type: object
       required: [period_code, start_date, end_date, is_closed]
       properties:
+        regime_code: { type: string }
+        form_code: { type: string }
         period_code: { type: string }
         start_date: { type: string, format: date }
         end_date: { type: string, format: date }
@@ -1995,6 +2066,8 @@ components:
       type: object
       required: [period_code, run_no, total_cogs_delta, replayed, items]
       properties:
+        regime_code: { type: string }
+        form_code: { type: string }
         period_code: { type: string }
         run_no: { type: integer }
         voucher_id: { type: [integer, 'null'] }
@@ -2117,6 +2190,8 @@ components:
       type: object
       required: [period_code, reference_period_code, delta_gross, delta_employer_ins, delta_employee_ins, delta_pit, delta_net, expense_account_code, reason, idempotency_key]
       properties:
+        regime_code: { type: string }
+        form_code: { type: string }
         period_code: { type: string }
         reference_period_code: { type: string }
         delta_gross: { type: string }
@@ -2145,3 +2220,22 @@ components:
         insurance_account_code: { type: string }
         reason: { type: string }
         created_at: { type: string, format: date-time }
+    BackupManifest:
+      type: object
+      required: [version, company_id, regime_code, created_at, created_by, row_counts, sha256_checksum]
+      properties:
+        version: { type: string }
+        company_id: { type: string }
+        regime_code: { type: string }
+        created_at: { type: string, format: date-time }
+        created_by: { type: integer }
+        row_counts:
+          type: object
+          additionalProperties: { type: integer }
+        sha256_checksum: { type: string }
+    ClientBackupBundle:
+      type: object
+      required: [manifest, data]
+      properties:
+        manifest: { $ref: '#/components/schemas/BackupManifest' }
+        data: { type: object }

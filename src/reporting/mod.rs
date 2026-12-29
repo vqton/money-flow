@@ -5,6 +5,7 @@ pub mod cash_flow;
 pub mod excel_export;
 pub mod financial_notes;
 pub mod htkk_xml;
+pub mod tax_finalization;
 pub mod tax_ledger;
 
 use crate::{
@@ -52,9 +53,34 @@ pub fn compute_vat_net(output_vat: Decimal, input_vat: Decimal) -> Decimal {
     output_vat - input_vat
 }
 
-/// Income Statement (`B 02-DN`) DTO per Circular 99/2025/TT-BTC (D-02).
+/// Returns the active client's `regime_code` (`TT99_2025` or `TT133_2016`), defaulting to `TT99_2025`.
+pub async fn load_client_regime_code(pool: &PgPool, company_id: &str) -> Result<String, ApiError> {
+    let regime = sqlx::query_scalar::<_, String>(
+        "SELECT regime_code FROM company_profile WHERE company_id = $1",
+    )
+    .bind(company_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    Ok(regime.unwrap_or_else(|| "TT99_2025".to_string()))
+}
+
+/// Returns `(balance_sheet_form_code, income_statement_form_code)` for the accounting regime.
+pub fn form_codes_for_regime(regime_code: &str) -> (&'static str, &'static str) {
+    if regime_code == "TT133_2016" {
+        ("B01a-DNN", "B02-DNN")
+    } else {
+        ("B 01-DN", "B 02-DN")
+    }
+}
+
+/// Income Statement (`B 02-DN` / `B02-DNN`) DTO per Circular 99/2025/TT-BTC or 133/2016/TT-BTC.
 #[derive(Debug, Serialize)]
 pub struct IncomeStatementDto {
+    /// Accounting regime code (`TT99_2025` or `TT133_2016`).
+    pub regime_code: String,
+    /// Statutory form code (`B 02-DN` or `B02-DNN`).
+    pub form_code: String,
     /// Period code.
     pub period_code: String,
     /// Gross revenue (`511*`, Line 01).
@@ -164,14 +190,18 @@ pub(crate) async fn compute_income_statement_for_period(
         }
     };
 
+    let regime_code = load_client_regime_code(pool, company_id).await?;
+    let (_, form_code) = form_codes_for_regime(&regime_code);
+
     let (
         gross_revenue,
         revenue_deductions,
         cogs,
         financial_income,
         financial_expenses,
-        selling_expenses,
-        admin_expenses,
+        selling_641,
+        admin_642_all,
+        selling_6421,
         other_income,
         other_expenses,
         cit_expense,
@@ -183,11 +213,17 @@ pub(crate) async fn compute_income_statement_for_period(
         sum_prefix("635", false),
         sum_prefix("641", false),
         sum_prefix("642", false),
+        sum_prefix("6421", false),
         sum_prefix("711", true),
         sum_prefix("811", false),
         sum_prefix("821", false),
     )?;
 
+    let (selling_expenses, admin_expenses) = if regime_code == "TT133_2016" {
+        (selling_641 + selling_6421, admin_642_all - selling_6421)
+    } else {
+        (selling_641, admin_642_all)
+    };
     let revenue = gross_revenue - revenue_deductions;
     let gross_profit = revenue - cogs;
     let operating_expenses = selling_expenses + admin_expenses;
@@ -196,6 +232,8 @@ pub(crate) async fn compute_income_statement_for_period(
     let net_profit = operating_profit + other_income - other_expenses - cit_expense;
 
     Ok(IncomeStatementDto {
+        regime_code,
+        form_code: form_code.to_string(),
         period_code: period_code.to_string(),
         gross_revenue,
         revenue_deductions,
@@ -258,14 +296,18 @@ pub(crate) async fn compute_income_statement_for_range(
         }
     };
 
+    let regime_code = load_client_regime_code(pool, company_id).await?;
+    let (_, form_code) = form_codes_for_regime(&regime_code);
+
     let (
         gross_revenue,
         revenue_deductions,
         cogs,
         financial_income,
         financial_expenses,
-        selling_expenses,
-        admin_expenses,
+        selling_641,
+        admin_642_all,
+        selling_6421,
         other_income,
         other_expenses,
         cit_expense,
@@ -277,11 +319,17 @@ pub(crate) async fn compute_income_statement_for_range(
         sum_prefix("635", false),
         sum_prefix("641", false),
         sum_prefix("642", false),
+        sum_prefix("6421", false),
         sum_prefix("711", true),
         sum_prefix("811", false),
         sum_prefix("821", false),
     )?;
 
+    let (selling_expenses, admin_expenses) = if regime_code == "TT133_2016" {
+        (selling_641 + selling_6421, admin_642_all - selling_6421)
+    } else {
+        (selling_641, admin_642_all)
+    };
     let revenue = gross_revenue - revenue_deductions;
     let gross_profit = revenue - cogs;
     let operating_expenses = selling_expenses + admin_expenses;
@@ -290,6 +338,8 @@ pub(crate) async fn compute_income_statement_for_range(
     let net_profit = operating_profit + other_income - other_expenses - cit_expense;
 
     Ok(IncomeStatementDto {
+        regime_code,
+        form_code: form_code.to_string(),
         period_code: format!("{from_date}..{to_date}"),
         gross_revenue,
         revenue_deductions,

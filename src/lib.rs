@@ -115,6 +115,8 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(reporting::tax_ledger::post_cit_provision)
         .service(reporting::htkk_xml::export_htkk_vat_01gtgt)
         .service(reporting::htkk_xml::export_htkk_bctc)
+        .service(reporting::tax_finalization::export_htkk_cit_03tndn)
+        .service(reporting::tax_finalization::export_htkk_pit_05qtt)
         .service(reporting::excel_export::export_statutory_excel)
         .service(reporting::income_statement)
         .service(reporting::b01_dn::balance_sheet)
@@ -144,6 +146,9 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(ops::download_document)
         .service(ops::list_documents)
         .service(ops::list_audit_logs)
+        .service(ops::backup::export_client_backup)
+        .service(ops::backup::verify_client_backup)
+        .service(ops::backup::restore_client_backup)
         .service(ops::db_health)
         .service(ops::readiness);
 }

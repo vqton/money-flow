@@ -1,5 +1,7 @@
 //! Documents, Production Hardening (DB health), and Readiness endpoints.
 
+pub mod backup;
+
 use crate::{
     accounting_core::context::ActiveClient, config::AppConfig, error::ApiError,
     firm::auth::AuthenticatedUser,

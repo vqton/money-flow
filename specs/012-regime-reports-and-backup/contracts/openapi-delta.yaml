@@ -1,0 +1,93 @@
+openapi: 3.0.3
+info:
+  title: money-flow API Delta (012-regime-reports-and-backup)
+  version: 0.1.0
+paths:
+  /reports/htkk/cit-03tndn:
+    get:
+      summary: Export annual CIT finalization HTKK XML (03/TNDN)
+      parameters:
+        - name: year
+          in: query
+          required: true
+          schema: { type: integer, minimum: 2000, maximum: 2100 }
+      responses:
+        '200':
+          description: HTKK 03/TNDN UTF-8 XML document
+          content:
+            application/xml:
+              schema: { type: string }
+        '422':
+          description: Invalid tax year or missing taxpayer profile
+  /reports/htkk/pit-05qtt:
+    get:
+      summary: Export annual PIT finalization HTKK XML (05/QTT-TNCN)
+      parameters:
+        - name: year
+          in: query
+          required: true
+          schema: { type: integer, minimum: 2000, maximum: 2100 }
+      responses:
+        '200':
+          description: HTKK 05/QTT-TNCN UTF-8 XML document
+          content:
+            application/xml:
+              schema: { type: string }
+        '422':
+          description: Invalid tax year or missing taxpayer profile
+  /ops/backup:
+    post:
+      summary: Export verifiable client backup snapshot with SHA-256 manifest (Admin only)
+      responses:
+        '200':
+          description: Portable client backup bundle
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientBackupBundle' }
+        '403':
+          description: Admin role required
+  /ops/backup/verify:
+    post:
+      summary: Verify SHA-256 integrity of a client backup bundle (Admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientBackupBundle' }
+      responses:
+        '200':
+          description: Verification result
+  /ops/backup/restore:
+    post:
+      summary: Restore a verified client backup bundle into an empty target client DB (Admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClientBackupBundle' }
+      responses:
+        '200':
+          description: Snapshot restored
+        '422':
+          description: MST mismatch, checksum mismatch, or non-empty target client
+components:
+  schemas:
+    BackupManifest:
+      type: object
+      required: [version, company_id, regime_code, created_at, created_by, row_counts, sha256_checksum]
+      properties:
+        version: { type: string }
+        company_id: { type: string }
+        regime_code: { type: string }
+        created_at: { type: string, format: date-time }
+        created_by: { type: integer }
+        row_counts:
+          type: object
+          additionalProperties: { type: integer }
+        sha256_checksum: { type: string }
+    ClientBackupBundle:
+      type: object
+      required: [manifest, data]
+      properties:
+        manifest: { $ref: '#/components/schemas/BackupManifest' }
+        data: { type: object }

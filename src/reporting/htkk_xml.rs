@@ -120,7 +120,11 @@ pub struct HtkkTaxpayerHeader {
     pub legal_name: String,
 }
 
-fn write_elem(w: &mut Writer<Cursor<Vec<u8>>>, tag: &str, text: &str) -> Result<(), ApiError> {
+pub(crate) fn write_elem(
+    w: &mut Writer<Cursor<Vec<u8>>>,
+    tag: &str,
+    text: &str,
+) -> Result<(), ApiError> {
     w.write_event(Event::Start(BytesStart::new(tag)))
         .map_err(|e| ApiError::Internal(e.to_string()))?;
     w.write_event(Event::Text(BytesText::new(text)))
@@ -129,17 +133,17 @@ fn write_elem(w: &mut Writer<Cursor<Vec<u8>>>, tag: &str, text: &str) -> Result<
         .map_err(|e| ApiError::Internal(e.to_string()))
 }
 
-fn write_start(w: &mut Writer<Cursor<Vec<u8>>>, tag: &str) -> Result<(), ApiError> {
+pub(crate) fn write_start(w: &mut Writer<Cursor<Vec<u8>>>, tag: &str) -> Result<(), ApiError> {
     w.write_event(Event::Start(BytesStart::new(tag)))
         .map_err(|e| ApiError::Internal(e.to_string()))
 }
 
-fn write_end(w: &mut Writer<Cursor<Vec<u8>>>, tag: &str) -> Result<(), ApiError> {
+pub(crate) fn write_end(w: &mut Writer<Cursor<Vec<u8>>>, tag: &str) -> Result<(), ApiError> {
     w.write_event(Event::End(BytesEnd::new(tag)))
         .map_err(|e| ApiError::Internal(e.to_string()))
 }
 
-fn write_envelope_header(
+pub(crate) fn write_envelope_header(
     w: &mut Writer<Cursor<Vec<u8>>>,
     form_code: &str,
     form_name: &str,
@@ -269,8 +273,9 @@ pub fn build_vat_01gtgt_xml(
     String::from_utf8(w.into_inner().into_inner()).map_err(|e| ApiError::Internal(e.to_string()))
 }
 
-/// Builds an HTKK UTF-8 XML document for annual `BCTC` (`B 01-DN`, `B 02-DN`, `B 03-DN`).
-pub fn build_bctc_xml(
+/// Builds an HTKK UTF-8 XML document for annual `BCTC` parameterized by regime (`TT99_2025` vs `TT133_2016`).
+pub fn build_bctc_xml_for_regime(
+    regime_code: &str,
     taxpayer: &HtkkTaxpayerHeader,
     bs: &BalanceSheetDto,
     is: &IncomeStatementDto,
@@ -278,23 +283,35 @@ pub fn build_bctc_xml(
 ) -> Result<String, ApiError> {
     if !bs.is_balanced {
         return Err(ApiError::UnprocessableEntity(
-            "cannot export HTKK BCTC XML: B 01-DN is unbalanced (total_assets != total_liabilities + total_equity)".to_string(),
+            "cannot export HTKK BCTC XML: Balance Sheet is unbalanced (total_assets != total_liabilities + total_equity)".to_string(),
         ));
     }
 
+    let is_tt133 = regime_code == "TT133_2016";
+    let (ma_tkhai, ten_tkhai, b01_tag, b02_tag, b03_tag) = if is_tt133 {
+        (
+            "BCTC_TT133",
+            "Bộ Báo cáo Tài chính Doanh nghiệp nhỏ và vừa (TT 133/2016/TT-BTC)",
+            "B01a_DNN",
+            "B02_DNN",
+            "B03_DNN",
+        )
+    } else {
+        (
+            "BCTC_TT99",
+            "Bộ Báo cáo Tài chính (TT 99/2025/TT-BTC)",
+            "B01_DN",
+            "B02_DN",
+            "B03_DN",
+        )
+    };
+
     let mut w = Writer::new_with_indent(Cursor::new(Vec::new()), b' ', 2);
     let year_label = bs.as_of.format("%Y").to_string();
-    write_envelope_header(
-        &mut w,
-        "BCTC_TT99",
-        "Bộ Báo cáo Tài chính (TT 99/2025/TT-BTC)",
-        "Y",
-        &year_label,
-        taxpayer,
-    )?;
+    write_envelope_header(&mut w, ma_tkhai, ten_tkhai, "Y", &year_label, taxpayer)?;
 
     write_start(&mut w, "CTieuTKhaiChinh")?;
-    write_start(&mut w, "B01_DN")?;
+    write_start(&mut w, b01_tag)?;
     for line in &bs.lines {
         write_elem(
             &mut w,
@@ -302,34 +319,56 @@ pub fn build_bctc_xml(
             &line.closing_amount.round_dp(0).to_string(),
         )?;
     }
-    write_end(&mut w, "B01_DN")?;
+    write_end(&mut w, b01_tag)?;
 
-    write_start(&mut w, "B02_DN")?;
-    write_elem(&mut w, "ct01", &is.gross_revenue.round_dp(0).to_string())?;
-    write_elem(
-        &mut w,
-        "ct02",
-        &is.revenue_deductions.round_dp(0).to_string(),
-    )?;
-    write_elem(&mut w, "ct10", &is.revenue.round_dp(0).to_string())?;
-    write_elem(&mut w, "ct11", &is.cogs.round_dp(0).to_string())?;
-    write_elem(&mut w, "ct20", &is.gross_profit.round_dp(0).to_string())?;
-    write_elem(&mut w, "ct22", &is.financial_income.round_dp(0).to_string())?;
-    write_elem(
-        &mut w,
-        "ct23",
-        &is.financial_expenses.round_dp(0).to_string(),
-    )?;
-    write_elem(&mut w, "ct25", &is.selling_expenses.round_dp(0).to_string())?;
-    write_elem(&mut w, "ct26", &is.admin_expenses.round_dp(0).to_string())?;
-    write_elem(&mut w, "ct30", &is.operating_profit.round_dp(0).to_string())?;
-    write_elem(&mut w, "ct31", &is.other_income.round_dp(0).to_string())?;
-    write_elem(&mut w, "ct32", &is.other_expenses.round_dp(0).to_string())?;
-    write_elem(&mut w, "ct51", &is.cit_expense.round_dp(0).to_string())?;
-    write_elem(&mut w, "ct60", &is.net_profit.round_dp(0).to_string())?;
-    write_end(&mut w, "B02_DN")?;
+    write_start(&mut w, b02_tag)?;
+    if is_tt133 {
+        write_elem(&mut w, "ct01", &is.revenue.round_dp(0).to_string())?;
+        write_elem(&mut w, "ct11", &is.cogs.round_dp(0).to_string())?;
+        write_elem(&mut w, "ct20", &is.gross_profit.round_dp(0).to_string())?;
+        write_elem(&mut w, "ct21", &is.financial_income.round_dp(0).to_string())?;
+        write_elem(
+            &mut w,
+            "ct22",
+            &is.financial_expenses.round_dp(0).to_string(),
+        )?;
+        write_elem(
+            &mut w,
+            "ct24",
+            &is.operating_expenses.round_dp(0).to_string(),
+        )?;
+        write_elem(&mut w, "ct30", &is.operating_profit.round_dp(0).to_string())?;
+        write_elem(&mut w, "ct31", &is.other_income.round_dp(0).to_string())?;
+        write_elem(&mut w, "ct32", &is.other_expenses.round_dp(0).to_string())?;
+        write_elem(&mut w, "ct51", &is.cit_expense.round_dp(0).to_string())?;
+        write_elem(&mut w, "ct60", &is.net_profit.round_dp(0).to_string())?;
+    } else {
+        write_elem(&mut w, "ct01", &is.gross_revenue.round_dp(0).to_string())?;
+        write_elem(
+            &mut w,
+            "ct02",
+            &is.revenue_deductions.round_dp(0).to_string(),
+        )?;
+        write_elem(&mut w, "ct10", &is.revenue.round_dp(0).to_string())?;
+        write_elem(&mut w, "ct11", &is.cogs.round_dp(0).to_string())?;
+        write_elem(&mut w, "ct20", &is.gross_profit.round_dp(0).to_string())?;
+        write_elem(&mut w, "ct22", &is.financial_income.round_dp(0).to_string())?;
+        write_elem(
+            &mut w,
+            "ct23",
+            &is.financial_expenses.round_dp(0).to_string(),
+        )?;
+        write_elem(&mut w, "ct25", &is.selling_expenses.round_dp(0).to_string())?;
+        write_elem(&mut w, "ct26", &is.admin_expenses.round_dp(0).to_string())?;
+        write_elem(&mut w, "ct30", &is.operating_profit.round_dp(0).to_string())?;
+        write_elem(&mut w, "ct31", &is.other_income.round_dp(0).to_string())?;
+        write_elem(&mut w, "ct32", &is.other_expenses.round_dp(0).to_string())?;
+        write_elem(&mut w, "ct51", &is.cit_expense.round_dp(0).to_string())?;
+        write_elem(&mut w, "ct60", &is.net_profit.round_dp(0).to_string())?;
+    }
+    write_end(&mut w, b02_tag)?;
 
-    write_start(&mut w, "B03_DN")?;
+    write_start(&mut w, b03_tag)?;
     for line in &cf.lines {
         write_elem(
             &mut w,
@@ -337,13 +376,23 @@ pub fn build_bctc_xml(
             &line.amount.round_dp(0).to_string(),
         )?;
     }
-    write_end(&mut w, "B03_DN")?;
+    write_end(&mut w, b03_tag)?;
     write_end(&mut w, "CTieuTKhaiChinh")?;
 
     write_end(&mut w, "HSoKhaiThue")?;
     write_end(&mut w, "HSoThueDTu")?;
 
     String::from_utf8(w.into_inner().into_inner()).map_err(|e| ApiError::Internal(e.to_string()))
+}
+
+/// Builds an HTKK UTF-8 XML document for annual `BCTC` using `bs.regime_code`.
+pub fn build_bctc_xml(
+    taxpayer: &HtkkTaxpayerHeader,
+    bs: &BalanceSheetDto,
+    is: &IncomeStatementDto,
+    cf: &CashFlowStatementDto,
+) -> Result<String, ApiError> {
+    build_bctc_xml_for_regime(&bs.regime_code, taxpayer, bs, is, cf)
 }
 
 /// Query for `GET /api/v1/tax/htkk/vat-01gtgt`.
@@ -362,7 +411,7 @@ pub struct HtkkBctcQuery {
     pub period_code: String,
 }
 
-async fn load_taxpayer_header(
+pub(crate) async fn load_taxpayer_header(
     pool: &PgPool,
     company_id: &str,
 ) -> Result<HtkkTaxpayerHeader, ApiError> {
@@ -372,7 +421,13 @@ async fn load_taxpayer_header(
             .fetch_optional(pool)
             .await
             .map_err(|e| ApiError::Internal(e.to_string()))?
-            .unwrap_or_else(|| company_id.to_string());
+            .map(|s: String| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                ApiError::UnprocessableEntity(
+                    "missing company_profile or legal_name for HTKK XML export".to_string(),
+                )
+            })?;
 
     Ok(HtkkTaxpayerHeader {
         mst: company_id.to_string(),
@@ -380,7 +435,7 @@ async fn load_taxpayer_header(
     })
 }
 
-async fn record_export_audit(
+pub(crate) async fn record_export_audit(
     pool: &PgPool,
     company_id: &str,
     user_id: i64,
@@ -580,6 +635,8 @@ mod tests {
         };
         let as_of = NaiveDate::from_ymd_opt(2026, 12, 31).expect("d");
         let unbalanced_bs = BalanceSheetDto {
+            regime_code: "TT99_2025".to_string(),
+            form_code: "B 01-DN".to_string(),
             as_of,
             fiscal_year_start: NaiveDate::from_ymd_opt(2026, 1, 1).expect("d"),
             total_assets: Decimal::new(100, 0),
@@ -589,6 +646,8 @@ mod tests {
             lines: vec![],
         };
         let is = IncomeStatementDto {
+            regime_code: "TT99_2025".to_string(),
+            form_code: "B 02-DN".to_string(),
             period_code: "2026-12".to_string(),
             gross_revenue: Decimal::new(500, 0),
             revenue_deductions: Decimal::ZERO,
@@ -635,7 +694,15 @@ mod tests {
         };
         let xml = build_bctc_xml(&taxpayer, &balanced_bs, &is, &cf).expect("bctc xml");
         assert!(xml.contains("<maTKhai>BCTC_TT99</maTKhai>"));
+        assert!(xml.contains("<B01_DN>"));
         assert!(xml.contains("<ct270>100</ct270>"));
         assert!(xml.contains("<ct60>100</ct60>"));
+
+        let tt133_xml = build_bctc_xml_for_regime("TT133_2016", &taxpayer, &balanced_bs, &is, &cf)
+            .expect("tt133 bctc xml");
+        assert!(tt133_xml.contains("<maTKhai>BCTC_TT133</maTKhai>"));
+        assert!(tt133_xml.contains("<B01a_DNN>"));
+        assert!(tt133_xml.contains("<B02_DNN>"));
+        assert!(tt133_xml.contains("<B03_DNN>"));
     }
 }

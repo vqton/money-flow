@@ -5,7 +5,9 @@ use crate::{
     config::AppConfig,
     error::ApiError,
     firm::auth::AuthenticatedUser,
-    reporting::{AsOfQuery, check_balance_sheet_equilibrium},
+    reporting::{
+        AsOfQuery, check_balance_sheet_equilibrium, form_codes_for_regime, load_client_regime_code,
+    },
 };
 use actix_web::{HttpResponse, get, web};
 use chrono::{Datelike, NaiveDate};
@@ -26,9 +28,13 @@ pub struct BalanceSheetLineDto {
     pub closing_amount: Decimal,
 }
 
-/// Statement of Financial Position (`B 01-DN`) DTO.
+/// Statement of Financial Position (`B 01-DN` / `B01a-DNN`) DTO.
 #[derive(Debug, Serialize)]
 pub struct BalanceSheetDto {
+    /// Accounting regime code (`TT99_2025` or `TT133_2016`).
+    pub regime_code: String,
+    /// Statutory form code (`B 01-DN` or `B01a-DNN`).
+    pub form_code: String,
     /// Cut-off date (`YYYY-MM-DD`).
     pub as_of: NaiveDate,
     /// Fiscal year start date (`YYYY-MM-DD`).
@@ -283,6 +289,15 @@ pub async fn compute_balance_sheet_for_date(
     let open_long = open_fa + open.other_long_260;
     let close_long = close_fa + close.other_long_260;
 
+    let regime_code = load_client_regime_code(pool, company_id).await?;
+    let (form_code, _) = form_codes_for_regime(&regime_code);
+    let (total_assets_code, liab_code, equity_code, total_resources_code) =
+        if regime_code == "TT133_2016" {
+            ("300", "400", "500", "600")
+        } else {
+            ("270", "300", "400", "440")
+        };
+
     let lines = vec![
         line("100", "A. TÀI SẢN NGẮN HẠN", open_short, close_short),
         line(
@@ -343,13 +358,13 @@ pub async fn compute_balance_sheet_for_date(
             close.other_long_260,
         ),
         line(
-            "270",
+            total_assets_code,
             "TỔNG CỘNG TÀI SẢN",
             open.total_assets,
             close.total_assets,
         ),
         line(
-            "300",
+            liab_code,
             "C. NỢ PHẢI TRẢ",
             open.total_liabilities,
             close.total_liabilities,
@@ -397,7 +412,7 @@ pub async fn compute_balance_sheet_for_date(
             close.loans_320,
         ),
         line(
-            "400",
+            equity_code,
             "D. VỐN CHỦ SỞ HỮU",
             open.total_equity,
             close.total_equity,
@@ -415,7 +430,7 @@ pub async fn compute_balance_sheet_for_date(
             close.retained_421,
         ),
         line(
-            "440",
+            total_resources_code,
             "TỔNG CỘNG NGUỒN VỐN",
             open.total_liabilities + open.total_equity,
             close.total_liabilities + close.total_equity,
@@ -429,6 +444,8 @@ pub async fn compute_balance_sheet_for_date(
     );
 
     Ok(BalanceSheetDto {
+        regime_code,
+        form_code: form_code.to_string(),
         as_of,
         fiscal_year_start: fy_start,
         total_assets: close.total_assets,
