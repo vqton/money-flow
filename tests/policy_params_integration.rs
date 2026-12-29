@@ -138,7 +138,7 @@ async fn policy_params_rbac_overlap_and_payroll_resolution() {
         StatusCode::UNPROCESSABLE_ENTITY
     );
 
-    // Date-aware payroll policy resolution
+    // Date-aware & region-aware payroll policy resolution
     let p25 = load_payroll_policy_for_date(&pool, NaiveDate::from_ymd_opt(2025, 12, 31).unwrap())
         .await
         .expect("2025");
@@ -151,10 +151,28 @@ async fn policy_params_rbac_overlap_and_payroll_resolution() {
     let p26 = load_payroll_policy_for_date(&pool, NaiveDate::from_ymd_opt(2026, 12, 31).unwrap())
         .await
         .expect("2026");
+    let p26_r4 = accounting::payroll::load_payroll_policy_for_date_and_region(
+        &pool,
+        NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+        4,
+    )
+    .await
+    .expect("2026 region 4");
+    let p27_r1 = accounting::payroll::load_payroll_policy_for_date_and_region(
+        &pool,
+        NaiveDate::from_ymd_opt(2027, 1, 15).unwrap(),
+        1,
+    )
+    .await
+    .expect("2027 region 1");
     assert_eq!(p25.personal_deduction, Decimal::new(11_000_000, 0));
+    assert_eq!(p25.unemployment_cap, Decimal::new(99_200_000, 0));
     assert_eq!(p26_h1.insurance_cap, Decimal::new(46_800_000, 0));
     assert_eq!(p26_h2.insurance_cap, Decimal::new(50_600_000, 0));
     assert_eq!(p26.personal_deduction, Decimal::new(15_500_000, 0));
     assert_eq!(p26.dependent_deduction, Decimal::new(6_200_000, 0));
     assert_eq!(p26.insurance_cap, Decimal::new(50_600_000, 0));
+    assert_eq!(p26.unemployment_cap, Decimal::new(106_200_000, 0));
+    assert_eq!(p26_r4.unemployment_cap, Decimal::new(74_000_000, 0));
+    assert_eq!(p27_r1.unemployment_cap, Decimal::new(114_000_000, 0));
 }

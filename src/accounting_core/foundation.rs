@@ -142,6 +142,8 @@ pub struct CompanyProfileDto {
     pub fiscal_year_start_month: i16,
     /// Functional currency (`VND`).
     pub functional_currency: String,
+    /// Statutory minimum wage region (`1..=4`).
+    pub wage_region: i16,
 }
 
 /// Returns the active client's `company_profile`.
@@ -152,8 +154,8 @@ pub async fn get_company_profile(
     user: AuthenticatedUser,
 ) -> Result<HttpResponse, ApiError> {
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-    let row = sqlx::query_as::<_, (String, String, String, i16, String)>(
-        "SELECT company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency
+    let row = sqlx::query_as::<_, (String, String, String, i16, String, i16)>(
+        "SELECT company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency, wage_region
          FROM company_profile WHERE company_id = $1",
     )
     .bind(&client.company_id)
@@ -161,8 +163,14 @@ pub async fn get_company_profile(
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    let (company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency) =
-        row.ok_or_else(|| ApiError::NotFound("company_profile not initialized".to_string()))?;
+    let (
+        company_id,
+        legal_name,
+        regime_code,
+        fiscal_year_start_month,
+        functional_currency,
+        wage_region,
+    ) = row.ok_or_else(|| ApiError::NotFound("company_profile not initialized".to_string()))?;
 
     Ok(HttpResponse::Ok().json(CompanyProfileDto {
         company_id,
@@ -170,6 +178,7 @@ pub async fn get_company_profile(
         regime_code,
         fiscal_year_start_month,
         functional_currency,
+        wage_region,
     }))
 }
 

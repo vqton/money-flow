@@ -109,6 +109,19 @@ pub struct ActivateClientRequest {
     pub fiscal_year_start_month: u8,
     /// Functional currency (default `VND`).
     pub functional_currency: String,
+    /// Statutory minimum wage region (`1..=4`, default `1`).
+    #[serde(default)]
+    pub wage_region: Option<i16>,
+}
+
+fn validate_wage_region(region: Option<i16>) -> Result<i16, ApiError> {
+    let val = region.unwrap_or(1);
+    if !(1..=4).contains(&val) {
+        return Err(ApiError::UnprocessableEntity(
+            "wage_region must be between 1 and 4".to_string(),
+        ));
+    }
+    Ok(val)
 }
 
 /// Runs readiness checks, writes `company_profile` in the client DB, and activates the client.
@@ -124,6 +137,7 @@ pub async fn activate_client(
     crate::firm::auth::require_admin(&user)?;
     let regime = validate_regime_code(&body.regime_code)?;
     let fiscal_month = validate_fiscal_month(body.fiscal_year_start_month)?;
+    let wage_region = validate_wage_region(body.wage_region)?;
     let currency = body.functional_currency.trim();
     if currency.is_empty() {
         return Err(ApiError::UnprocessableEntity(
@@ -151,19 +165,21 @@ pub async fn activate_client(
         })?;
 
     sqlx::query(
-        "INSERT INTO company_profile (company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency)
-         VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO company_profile (company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency, wage_region)
+         VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (company_id) DO UPDATE SET
            legal_name = EXCLUDED.legal_name,
            regime_code = EXCLUDED.regime_code,
            fiscal_year_start_month = EXCLUDED.fiscal_year_start_month,
-           functional_currency = EXCLUDED.functional_currency",
+           functional_currency = EXCLUDED.functional_currency,
+           wage_region = EXCLUDED.wage_region",
     )
     .bind(&mst)
     .bind(&legal_name)
     .bind(regime)
     .bind(fiscal_month as i16)
     .bind(currency)
+    .bind(wage_region)
     .execute(&client_pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;

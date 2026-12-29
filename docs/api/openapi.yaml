@@ -64,6 +64,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ClientCompany'
+  /firm/clients/{company_id}/activate:
+    post:
+      summary: Configure company_profile and activate client company
+      parameters:
+        - name: company_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [regime_code, fiscal_year_start_month, functional_currency]
+              properties:
+                regime_code: { type: string, enum: [TT99_2025, TT133_2016] }
+                fiscal_year_start_month: { type: integer, minimum: 1, maximum: 12 }
+                functional_currency: { type: string }
+                wage_region: { type: integer, minimum: 1, maximum: 4, default: 1 }
+      responses:
+        '200':
+          description: Activated
+        '422':
+          description: Validation failed
   /firm/clients/{company_id}/switch:
     post:
       summary: Switch active client company
@@ -1491,13 +1517,14 @@ components:
         legal_name: { type: string }
     CompanyProfile:
       type: object
-      required: [company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency]
+      required: [company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency, wage_region]
       properties:
         company_id: { type: string }
         legal_name: { type: string }
         regime_code: { type: string }
         fiscal_year_start_month: { type: integer }
         functional_currency: { type: string }
+        wage_region: { type: integer, minimum: 1, maximum: 4, default: 1 }
     Period:
       type: object
       required: [period_code, start_date, end_date, is_closed]

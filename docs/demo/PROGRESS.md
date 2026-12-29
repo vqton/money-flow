@@ -9,7 +9,7 @@
 |---|---|---|---|
 | 1 | Biểu thuế TNCN 2026 (chi tiết A) | DONE | Luật 109/2025/QH15 Điều 9 (5 bậc từ 2026; giữ 7 bậc <= 2025) |
 | 2 | Trần BHXH/BHYT theo ngày (B) | DONE | NĐ 161/2026: 2.530.000 (trần 50,6 triệu) từ 01/07/2026 |
-| 3 | Trần BHTN theo lương tối thiểu vùng (C) | TODO | 20 x lương tối thiểu vùng; `company_profile.wage_region` |
+| 3 | Trần BHTN theo lương tối thiểu vùng (C) | DONE | 20 x lương tối thiểu vùng; `company_profile.wage_region` |
 | 4 | An toàn seed_demo_company (D) | TODO | Kiểm tra host local (`127.0.0.1`, `localhost`, `::1`) |
 | 5 | VAT mua/bán trong seed_demo_company (E) | TODO | `demo-pur-20261205` đổi sang 8% (`1331`=8M, `331`=108M) |
 | 6 | Trả hàng mua | TODO | `RETURN_OUT`, công nợ 331 & kho khớp |
@@ -35,3 +35,13 @@
 - **Thay đổi dự kiến:** Đóng dòng `INSURANCE_BASE_REF_SALARY` (`2.340.000`, `2024-07-01`) tại `2026-06-30` nếu chưa có dòng `>= 2026-07-01`; thêm dòng `2.530.000` hiệu lực từ `2026-07-01` (`NĐ 161/2026/NĐ-CP`) không đè dòng admin tự thêm.
 - **Bất biến kiểm tra:** `2026-06-30` -> `insurance_cap = 46.800.000`; `2026-07-01` & `2026-12-31` -> `insurance_cap = 50.600.000`.
 - **Kết quả Mục 2:** `DONE` — `cargo fmt --check`, `cargo test`, `cargo clippy --all-targets -- -D warnings`, `policy_params_integration`, và `demo_gate` PASS (`snapshot 275|994|7527423999.3681|249|105`, 50 chứng từ).
+
+### Mục 3 — Trần BHTN theo lương tối thiểu vùng (chi tiết C)
+- **Migrations / Modules:** `migrations/control/0006_regional_min_wage_bhtn.sql`, `migrations/client/0020_company_wage_region.sql`, `src/firm/onboarding.rs`, `src/accounting_core/foundation.rs`, `src/payroll/mod.rs`, `docs/api/openapi.yaml`.
+- **Đối chiếu văn bản gốc:**
+  - NĐ 74/2024/NĐ-CP (01/07/2024–31/12/2025): `4.960.000 / 4.410.000 / 3.860.000 / 3.450.000`.
+  - NĐ 293/2025/NĐ-CP (2026): `5.310.000 / 4.730.000 / 4.140.000 / 3.700.000`.
+  - NĐ 399/2026/NĐ-CP (từ 01/01/2027): `5.700.000 / 5.080.000 / 4.450.000 / 4.040.000`.
+- **Giả định cần chủ dự án xác nhận:** Mặc định `company_profile.wage_region = 1` (Vùng I) khi kích hoạt nếu không truyền `wage_region` và cho các công ty đã có.
+- **Bất biến kiểm tra:** Kỳ 2025 Vùng I (`gross = insurance_base = 60M`): BHXH `3.744.000` + BHYT `702.000` + BHTN `600.000` = `5.046.000`.
+- **Kết quả Mục 3:** `DONE` — `cargo fmt --check`, `cargo test` (75 unit + 1 CLI), `cargo clippy --all-targets -- -D warnings`, `policy_params_integration` (4.43s), và `demo_gate` PASS (`snapshot 275|994|7527423999.3681|249|105`, 50 chứng từ).

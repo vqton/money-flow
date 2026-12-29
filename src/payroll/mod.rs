@@ -131,8 +131,10 @@ pub struct PayrollPolicy {
     pub personal_deduction: Decimal,
     /// Monthly dependent deduction (e.g. `6,200,000` in 2026, `4,400,000` in 2025).
     pub dependent_deduction: Decimal,
-    /// Maximum social insurance contribution base (`20 * INSURANCE_BASE_REF_SALARY`).
+    /// Maximum BHXH/BHYT contribution base (`20 * INSURANCE_BASE_REF_SALARY`).
     pub insurance_cap: Decimal,
+    /// Maximum BHTN contribution base (`20 * REGIONAL_MIN_WAGE_{1..4}`).
+    pub unemployment_cap: Decimal,
     /// `true` for 2026+ 5-bracket PIT (Law 109/2025/QH15 Art. 9); `false` for <= 2025 7-bracket PIT.
     pub use_five_bracket_pit: bool,
 }
@@ -143,30 +145,56 @@ impl Default for PayrollPolicy {
             personal_deduction: Decimal::new(PIT_PERSONAL_DEDUCTION_2026, 0),
             dependent_deduction: Decimal::new(PIT_DEPENDENT_DEDUCTION_2026, 0),
             insurance_cap: Decimal::new(46_800_000, 0),
+            unemployment_cap: Decimal::new(106_200_000, 0),
             use_five_bracket_pit: true,
         }
     }
 }
 
-/// Loads `PayrollPolicy` effective on `as_of` from Control Plane `statutory_policy_params`.
-pub async fn load_payroll_policy_for_date(
+/// Loads `PayrollPolicy` effective on `as_of` for `wage_region` (`1..=4`) from Control Plane `statutory_policy_params`.
+pub async fn load_payroll_policy_for_date_and_region(
     control_pool: &PgPool,
     as_of: NaiveDate,
+    wage_region: i16,
 ) -> Result<PayrollPolicy, ApiError> {
     use crate::firm::policy_params::resolve_policy_value;
+    if !(1..=4).contains(&wage_region) {
+        return Err(ApiError::UnprocessableEntity(
+            "wage_region must be between 1 and 4".to_string(),
+        ));
+    }
     let pit_2026_start = NaiveDate::from_ymd_opt(2026, 1, 1).expect("valid 2026-01-01 date");
-    let (personal_deduction, dependent_deduction, ref_salary, cap_mult) = tokio::try_join!(
+    let min_wage_key = format!("REGIONAL_MIN_WAGE_{wage_region}");
+    let (
+        personal_deduction,
+        dependent_deduction,
+        ref_salary,
+        cap_mult,
+        regional_min_wage,
+        bhtn_mult,
+    ) = tokio::try_join!(
         resolve_policy_value(control_pool, "PIT_PERSONAL_DEDUCTION", as_of),
         resolve_policy_value(control_pool, "PIT_DEPENDENT_DEDUCTION", as_of),
         resolve_policy_value(control_pool, "INSURANCE_BASE_REF_SALARY", as_of),
         resolve_policy_value(control_pool, "INSURANCE_CAP_MULTIPLIER", as_of),
+        resolve_policy_value(control_pool, &min_wage_key, as_of),
+        resolve_policy_value(control_pool, "UNEMPLOYMENT_CAP_MULTIPLIER", as_of),
     )?;
     Ok(PayrollPolicy {
         personal_deduction,
         dependent_deduction,
         insurance_cap: (ref_salary * cap_mult).round_dp(0),
+        unemployment_cap: (regional_min_wage * bhtn_mult).round_dp(0),
         use_five_bracket_pit: as_of >= pit_2026_start,
     })
+}
+
+/// Loads `PayrollPolicy` effective on `as_of` (Region I default) from Control Plane `statutory_policy_params`.
+pub async fn load_payroll_policy_for_date(
+    control_pool: &PgPool,
+    as_of: NaiveDate,
+) -> Result<PayrollPolicy, ApiError> {
+    load_payroll_policy_for_date_and_region(control_pool, as_of, 1).await
 }
 
 /// Computes statutory Vietnamese payroll deductions & employer contributions using an explicit `PayrollPolicy`.
@@ -177,20 +205,23 @@ pub fn calculate_employee_payroll_with_policy(
     policy: PayrollPolicy,
 ) -> EmployeePayrollCalc {
     let pct = |num: i64, scale: u32| Decimal::new(num, scale);
-    let capped_ins_base =
-        if policy.insurance_cap > Decimal::ZERO && insurance_base > policy.insurance_cap {
-            policy.insurance_cap
+    let cap_base = |cap: Decimal| {
+        if cap > Decimal::ZERO && insurance_base > cap {
+            cap
         } else {
             insurance_base
-        };
+        }
+    };
+    let capped_ins_base = cap_base(policy.insurance_cap);
+    let capped_bhtn_base = cap_base(policy.unemployment_cap);
 
     let emp_bhxh = (capped_ins_base * pct(8, 2)).round_dp(0);
     let emp_bhyt = (capped_ins_base * pct(15, 3)).round_dp(0);
-    let emp_bhtn = (capped_ins_base * pct(1, 2)).round_dp(0);
+    let emp_bhtn = (capped_bhtn_base * pct(1, 2)).round_dp(0);
 
     let er_bhxh = (capped_ins_base * pct(175, 3)).round_dp(0);
     let er_bhyt = (capped_ins_base * pct(3, 2)).round_dp(0);
-    let er_bhtn = (capped_ins_base * pct(1, 2)).round_dp(0);
+    let er_bhtn = (capped_bhtn_base * pct(1, 2)).round_dp(0);
     let er_kpcd = (capped_ins_base * pct(2, 2)).round_dp(0);
 
     let emp_ins = emp_bhxh + emp_bhyt + emp_bhtn;
@@ -383,7 +414,17 @@ pub async fn run_payroll(
     let mut sum_3386 = Decimal::ZERO;
     let mut sum_3382 = Decimal::ZERO;
 
-    let policy = load_payroll_policy_for_date(control_pool.get_ref(), period_end).await?;
+    let wage_region: i16 =
+        sqlx::query_scalar("SELECT wage_region FROM company_profile WHERE company_id = $1")
+            .bind(&client.company_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?
+            .unwrap_or(1);
+
+    let policy =
+        load_payroll_policy_for_date_and_region(control_pool.get_ref(), period_end, wage_region)
+            .await?;
 
     let mut computed_lines = Vec::with_capacity(employees.len());
     for (emp_id, base_sal, ins_sal, deps, exp_acc) in employees {
@@ -552,6 +593,7 @@ mod tests {
             personal_deduction: Decimal::new(11_000_000, 0),
             dependent_deduction: Decimal::new(4_400_000, 0),
             insurance_cap: Decimal::new(46_800_000, 0),
+            unemployment_cap: Decimal::new(99_200_000, 0),
             use_five_bracket_pit: false,
         };
         let c25 = calculate_employee_payroll_with_policy(
@@ -560,11 +602,21 @@ mod tests {
             0,
             policy_2025,
         );
-        // Capped at 46.8M -> emp_ins = 10.5% * 46.8M = 4,914,000
-        assert_eq!(c25.total_employee_ins(), Decimal::new(4_914_000, 0));
-        // 2025 7-bracket PIT on (60M - 4.914M - 11M) = 44.086M:
-        // 5M*5% + 5M*10% + 8M*15% + 14M*20% + 12.086M*25% = 7,771,500
-        assert_eq!(c25.pit, Decimal::new(7_771_500, 0));
+        // 2025 Region I: BHXH+BHYT capped at 46.8M (3,744,000 + 702,000), BHTN on 60M (600,000) -> 5,046,000
+        assert_eq!(c25.emp_bhxh, Decimal::new(3_744_000, 0));
+        assert_eq!(c25.emp_bhyt, Decimal::new(702_000, 0));
+        assert_eq!(c25.emp_bhtn, Decimal::new(600_000, 0));
+        assert_eq!(c25.total_employee_ins(), Decimal::new(5_046_000, 0));
+
+        // 2026 Region I: BHTN capped at 106.2M (20 * 5.31M) when insurance_base = 120M
+        let c26_high = calculate_employee_payroll_with_policy(
+            Decimal::new(120_000_000, 0),
+            Decimal::new(120_000_000, 0),
+            0,
+            PayrollPolicy::default(),
+        );
+        assert_eq!(c26_high.emp_bhtn, Decimal::new(1_062_000, 0));
+        assert_eq!(c26_high.er_bhtn, Decimal::new(1_062_000, 0));
 
         let c26 = calculate_employee_payroll_with_policy(
             Decimal::new(60_000_000, 0),
