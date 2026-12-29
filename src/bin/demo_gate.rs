@@ -74,6 +74,14 @@ const CHECKS: &[(&str, &str)] = &[
         "có trả hàng mua RETURN_OUT",
         "select case when count(*) > 0 then 0 else 1 end from inventory_movements where movement_type='RETURN_OUT'",
     ),
+    (
+        "có chứng từ đảo FULL_REVERSAL",
+        "select case when count(*) > 0 then 0 else 1 end from vouchers where correction_type='FULL_REVERSAL' and status='POSTED'",
+    ),
+    (
+        "có chứng từ điều chỉnh ADJUSTMENT",
+        "select case when count(*) > 0 then 0 else 1 end from vouchers where correction_type='ADJUSTMENT' and status='POSTED'",
+    ),
 ];
 
 const SNAPSHOT: &str = "select concat_ws('|', (select count(*) from vouchers), (select count(*) from voucher_lines),

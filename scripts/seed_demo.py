@@ -223,6 +223,41 @@ def run_month(month, ids):
     direct("CASH_OUT", day(month, 15), 4_200_000, "641" if REGIME == "TT99_2025" else "6421",
            f"demo-ship-{month}", "Chi phí giao hàng", vat=336_000)
 
+    exp_acc = "642" if REGIME == "TT99_2025" else "6422"
+    void_src = post("/api/v1/accounting/vouchers", {
+        "posting_date": day(month, 16),
+        "description": "DEMO Chi phí hạch toán nhầm (sẽ huỷ)",
+        "idempotency_key": f"demo-void-src-{month}",
+        "lines": [
+            {"account_code": exp_acc, "debit": "500000", "credit": "0"},
+            {"account_code": "1111", "debit": "0", "credit": "500000"},
+        ],
+    })
+    if void_src["status"] == "POSTED":
+        post(f"/api/v1/accounting/vouchers/{void_src['id']}/void", {
+            "reason": "DEMO Huỷ chứng từ hạch toán nhầm",
+        })
+
+    adj_src = post("/api/v1/accounting/vouchers", {
+        "posting_date": day(month, 17),
+        "description": "DEMO Chi phí văn phòng phẩm",
+        "idempotency_key": f"demo-adj-src-{month}",
+        "lines": [
+            {"account_code": exp_acc, "debit": "1000000", "credit": "0"},
+            {"account_code": "1111", "debit": "0", "credit": "1000000"},
+        ],
+    })
+    post(f"/api/v1/accounting/vouchers/{adj_src['id']}/adjust", {
+        "posting_date": day(month, 18),
+        "description": "DEMO Điều chỉnh bổ sung chi phí văn phòng phẩm",
+        "reason": "DEMO Điều chỉnh bổ sung hoá đơn thiếu",
+        "idempotency_key": f"demo-adj-{month}",
+        "lines": [
+            {"account_code": exp_acc, "debit": "200000", "credit": "0"},
+            {"account_code": "1111", "debit": "0", "credit": "200000"},
+        ],
+    })
+
     if month != MONTHS[0]:  # trả lương kỳ trước
         prev = f"{YEAR}-{month - 1:02}"
         run = next(r for r in get("/api/v1/payroll/runs") if r["period_code"] == prev)

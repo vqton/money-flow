@@ -13,7 +13,7 @@
 | 4 | An toàn seed_demo_company (D) | DONE | Kiểm tra host local (`127.0.0.1`, `localhost`, `::1`) |
 | 5 | VAT mua/bán trong seed_demo_company (E) | DONE | `demo-pur-20261205` đổi sang 8% (`1331`=8M, `331`=108M) |
 | 6 | Trả hàng mua | DONE | `RETURN_OUT`, công nợ 331 & kho khớp |
-| 7 | Huỷ và điều chỉnh chứng từ (void, adjust) | TODO | Chứng từ đảo, sổ cái & sổ phụ khớp |
+| 7 | Huỷ và điều chỉnh chứng từ (void, adjust) | DONE | Chứng từ đảo, sổ cái & sổ phụ khớp |
 | 8 | Ngoại tệ: tỷ giá, đánh giá lại cuối kỳ | TODO | Chênh lệch tỷ giá, kỳ đóng được |
 | 9 | Thuế TNDN tạm tính | TODO | `8211`/`3334`, kết chuyển `8211` hết số dư |
 | 10 | Xây lắp và dịch vụ | TODO | Dự án, chi phí, hợp đồng; WIP khớp `154` |
@@ -63,3 +63,11 @@
 - **Bút toán kỳ vọng:** `Dr 331 / Cr 156` theo đơn giá nhập gốc; giảm công nợ NCC trên `ar_ap_ledger` (`DECREASE`) và ghi `inventory_movements` (`RETURN_OUT`).
 - **Bất biến kiểm tra:** `có trả hàng mua RETURN_OUT` (> 0 dòng), `công nợ NCC lệch 331 = 0`, `kho lệch 156 = 0`, `tồn kho âm = 0`, `TK 5-9 còn số dư = 0`.
 - **Kết quả Mục 6:** `DONE` — `demo_gate` PASS (`snapshot 276|996|7440097242.4075|252|103`, `inventory_movements` tăng từ 249 lên 252 gồm 3 `RETURN_OUT` cho 3 kỳ, `công nợ NCC lệch 331: 0`, `kho lệch 156: 0`).
+
+### Mục 7 — Huỷ và điều chỉnh chứng từ (`void`, `adjust`)
+- **Endpoints / Payloads:**
+  - `POST /api/v1/accounting/vouchers` (`demo-void-src-{month}`, `Dr 642 / Cr 1111 = 500.000`) -> `POST /api/v1/accounting/vouchers/{id}/void` (`{"reason": "DEMO Huỷ chứng từ hạch toán nhầm"}`).
+  - `POST /api/v1/accounting/vouchers` (`demo-adj-src-{month}`, `Dr 642 / Cr 1111 = 1.000.000`) -> `POST /api/v1/accounting/vouchers/{id}/adjust` (`idempotency_key: "demo-adj-{month}"`, `Dr 642 / Cr 1111 = 200.000`).
+- **Bút toán kỳ vọng:** Chứng từ gốc bị void chuyển `status = 'REVERSED'`, sinh chứng từ đảo `correction_type = 'FULL_REVERSAL'` (`Dr 1111 / Cr 642 = 500.000`) triệt tiêu về 0; chứng từ điều chỉnh sinh `correction_type = 'ADJUSTMENT'` (`POSTED`).
+- **Bất biến kiểm tra:** `có chứng từ đảo FULL_REVERSAL`, `có chứng từ điều chỉnh ADJUSTMENT`, `bút toán lệch = 0`, `quỹ âm theo thời điểm = 0`, `TK 5-9 còn số dư = 0`.
+- **Kết quả Mục 7:** `DONE` — `demo_gate` PASS (`snapshot 288|1020|7453897242.4075|252|103`, tăng 12 chứng từ gồm 3 cặp `REVERSED`/`FULL_REVERSAL` và 3 cặp `adj_src`/`ADJUSTMENT`, `bút toán lệch: 0`, `quỹ âm theo thời điểm: 0`).
