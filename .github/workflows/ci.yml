@@ -101,6 +101,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -121,6 +123,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -148,6 +152,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -157,8 +163,25 @@ jobs:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      - uses: taiki-e/install-action@nextest
+
+      # nextest runs test binaries in parallel. --no-fail-fast reports every
+      # failure in one run.
       - name: Run workspace tests
-        run: cargo test --workspace --locked
+        run: cargo nextest run --workspace --locked --no-fail-fast --no-tests=warn
+
+      # nextest does not run doctests. They behave the same on both OSes, so
+      # run them once. Skipped when the workspace has no library crate.
+      - name: Run doctests
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          libs=$(cargo metadata --no-deps --format-version 1 --locked \
+            | jq '[.packages[].targets[] | select(.doctest)] | length')
+          if [ "$libs" -gt 0 ]; then
+            cargo test --workspace --doc --locked
+          fi
 
   # The one check to require in branch protection. It passes when every job
   # passed or was legitimately skipped, and fails on any failure or cancel.
