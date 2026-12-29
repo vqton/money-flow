@@ -14,7 +14,7 @@
 | 5 | VAT mua/bán trong seed_demo_company (E) | DONE | `demo-pur-20261205` đổi sang 8% (`1331`=8M, `331`=108M) |
 | 6 | Trả hàng mua | DONE | `RETURN_OUT`, công nợ 331 & kho khớp |
 | 7 | Huỷ và điều chỉnh chứng từ (void, adjust) | DONE | Chứng từ đảo, sổ cái & sổ phụ khớp |
-| 8 | Ngoại tệ: tỷ giá, đánh giá lại cuối kỳ | TODO | Chênh lệch tỷ giá, kỳ đóng được |
+| 8 | Ngoại tệ: tỷ giá, đánh giá lại cuối kỳ | DONE | Chênh lệch tỷ giá, kỳ đóng được |
 | 9 | Thuế TNDN tạm tính | TODO | `8211`/`3334`, kết chuyển `8211` hết số dư |
 | 10 | Xây lắp và dịch vụ | TODO | Dự án, chi phí, hợp đồng; WIP khớp `154` |
 | 11 | Chứng từ đính kèm, hoá đơn XML giả | TODO | Upload/parse, chỉ dữ liệu `DEMO` |
@@ -71,3 +71,12 @@
 - **Bút toán kỳ vọng:** Chứng từ gốc bị void chuyển `status = 'REVERSED'`, sinh chứng từ đảo `correction_type = 'FULL_REVERSAL'` (`Dr 1111 / Cr 642 = 500.000`) triệt tiêu về 0; chứng từ điều chỉnh sinh `correction_type = 'ADJUSTMENT'` (`POSTED`).
 - **Bất biến kiểm tra:** `có chứng từ đảo FULL_REVERSAL`, `có chứng từ điều chỉnh ADJUSTMENT`, `bút toán lệch = 0`, `quỹ âm theo thời điểm = 0`, `TK 5-9 còn số dư = 0`.
 - **Kết quả Mục 7:** `DONE` — `demo_gate` PASS (`snapshot 288|1020|7453897242.4075|252|103`, tăng 12 chứng từ gồm 3 cặp `REVERSED`/`FULL_REVERSAL` và 3 cặp `adj_src`/`ADJUSTMENT`, `bút toán lệch: 0`, `quỹ âm theo thời điểm: 0`).
+
+### Mục 8 — Ngoại tệ: tỷ giá, đánh giá lại cuối kỳ
+- **Endpoints / Payloads:**
+  - `POST /api/v1/accounting/exchange-rates` (`USD` đầu kỳ & cuối kỳ).
+  - `POST /api/v1/accounting/vouchers` (`demo-fx-dep-1` kỳ đầu: `Dr 1122 / Cr 1121 = 25.000.000` = `1.000 USD @ 25.000`).
+  - `POST /api/v1/accounting/periods/{period}/fx-revaluation` (`demo-fx-reval-{period}`, `closing_rate` tăng 100 VND/USD mỗi kỳ).
+- **Bút toán kỳ vọng:** `Dr 1122 / Cr 413 = 100.000` mỗi kỳ; ghi `fx_revaluation_runs` và `exchange_rates`; kỳ đóng được bình thường.
+- **Bất biến kiểm tra:** `có chênh lệch tỷ giá FX` (`exchange_rates` > 0 và `fx_revaluation_runs.voucher_id IS NOT NULL` > 0), `kỳ chưa đóng = 0`, `bút toán lệch = 0`.
+- **Kết quả Mục 8:** `DONE` — `demo_gate` PASS (`snapshot 292|1028|7479197242.4075|252|103`, TK `1122` = `25.300.000`, `có chênh lệch tỷ giá FX: 0`, `kỳ chưa đóng: 0`).

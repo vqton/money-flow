@@ -263,11 +263,38 @@ def run_month(month, ids):
         run = next(r for r in get("/api/v1/payroll/runs") if r["period_code"] == prev)
         direct("BANK_OUT", day(month, 10), int(float(run["total_net"])), "334", f"demo-salary-{prev}", f"Trả lương {prev}")
 
+    idx = MONTHS.index(month)
+    open_rate = 25_000 + idx * 100
+    close_rate = 25_100 + idx * 100
+    if idx == 0:
+        post("/api/v1/accounting/vouchers", {
+            "posting_date": day(month, 10),
+            "description": "DEMO Nộp 1.000 USD vào TK ngân hàng ngoại tệ (tỷ giá 25.000)",
+            "idempotency_key": "demo-fx-dep-1",
+            "lines": [
+                {"account_code": "1122", "debit": "25000000", "credit": "0"},
+                {"account_code": "1121", "debit": "0", "credit": "25000000"},
+            ],
+        })
+    post("/api/v1/accounting/exchange-rates", {"currency_code": "USD", "rate_date": day(month, 1), "rate": str(open_rate)})
+    post("/api/v1/accounting/exchange-rates", {"currency_code": "USD", "rate_date": day(month, 31), "rate": str(close_rate)})
+
     # Cuối kỳ, đúng thứ tự.
     post("/api/v1/payroll/runs", {"period_code": period, "idempotency_key": f"demo-pay-{period}"})
     post("/api/v1/assets/depreciate-period", {"period_code": period, "idempotency_key": f"demo-dep-{period}"})
     post("/api/v1/assets/amortize-period", {"period_code": period, "idempotency_key": f"demo-amo-{period}"})
     post("/api/v1/trading/recalculate-cost", {"posting_date": day(month, 31)})
+    post(f"/api/v1/accounting/periods/{period}/fx-revaluation", {
+        "currency_code": "USD",
+        "closing_rate": str(close_rate),
+        "monetary_items": [{
+            "account_code": "1122",
+            "is_asset": True,
+            "foreign_amount": "1000",
+            "book_vnd_amount": str(1000 * open_rate),
+        }],
+        "idempotency_key": f"demo-fx-reval-{period}",
+    })
     post(f"/api/v1/accounting/periods/{period}/vat-netting")
     post(f"/api/v1/accounting/periods/{period}/closing-entries")
     post(f"/api/v1/accounting/periods/{period}/close")

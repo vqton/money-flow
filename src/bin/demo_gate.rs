@@ -82,6 +82,10 @@ const CHECKS: &[(&str, &str)] = &[
         "có chứng từ điều chỉnh ADJUSTMENT",
         "select case when count(*) > 0 then 0 else 1 end from vouchers where correction_type='ADJUSTMENT' and status='POSTED'",
     ),
+    (
+        "có chênh lệch tỷ giá FX",
+        "select case when (select count(*) from exchange_rates) > 0 and (select count(*) from fx_revaluation_runs where voucher_id is not null) > 0 then 0 else 1 end",
+    ),
 ];
 
 const SNAPSHOT: &str = "select concat_ws('|', (select count(*) from vouchers), (select count(*) from voucher_lines),
