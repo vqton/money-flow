@@ -142,11 +142,19 @@ async fn policy_params_rbac_overlap_and_payroll_resolution() {
     let p25 = load_payroll_policy_for_date(&pool, NaiveDate::from_ymd_opt(2025, 12, 31).unwrap())
         .await
         .expect("2025");
+    let p26_h1 = load_payroll_policy_for_date(&pool, NaiveDate::from_ymd_opt(2026, 6, 30).unwrap())
+        .await
+        .expect("2026-06-30");
+    let p26_h2 = load_payroll_policy_for_date(&pool, NaiveDate::from_ymd_opt(2026, 7, 1).unwrap())
+        .await
+        .expect("2026-07-01");
     let p26 = load_payroll_policy_for_date(&pool, NaiveDate::from_ymd_opt(2026, 12, 31).unwrap())
         .await
         .expect("2026");
     assert_eq!(p25.personal_deduction, Decimal::new(11_000_000, 0));
+    assert_eq!(p26_h1.insurance_cap, Decimal::new(46_800_000, 0));
+    assert_eq!(p26_h2.insurance_cap, Decimal::new(50_600_000, 0));
     assert_eq!(p26.personal_deduction, Decimal::new(15_500_000, 0));
     assert_eq!(p26.dependent_deduction, Decimal::new(6_200_000, 0));
-    assert_eq!(p26.insurance_cap, Decimal::new(46_800_000, 0));
+    assert_eq!(p26.insurance_cap, Decimal::new(50_600_000, 0));
 }

@@ -31,7 +31,7 @@
 
 ## Phát hiện (chưa sửa)
 1. ~~Biểu thuế TNCN 7 bậc~~ -> **Đã sửa (Mục 1):** Biểu 5 bậc (Luật 109/2025/QH15 Điều 9) áp dụng từ 2026-01-01, giữ 7 bậc <= 2025.
-2. Trần BHXH: tham số 2.340.000 để ngỏ; NĐ 161/2026 đặt lương cơ sở 2.530.000 từ 01/07/2026 (trần 50,6 triệu).
+2. ~~Trần BHXH: tham số 2.340.000 để ngỏ~~ -> **Đã sửa (Mục 2):** `migrations/control/0005_insurance_ref_salary_2026_07.sql` đóng `2.340.000` tại `2026-06-30` và thêm `2.530.000` từ `2026-07-01` (NĐ 161/2026/NĐ-CP, trần 50,6 triệu).
 3. Trần BHTN đang dùng chung trần BHXH; BHTN tính theo 20 lần lương tối thiểu vùng.
 4. seed_demo_company: DROP DATABASE ... WITH (FORCE) không kiểm tra host; INSERT thẳng vào bảng, không qua API.
 5. seed_demo_company: mua laptop VAT 10% nhưng bán 8% cùng tháng 12/2026.

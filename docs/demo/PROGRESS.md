@@ -8,7 +8,7 @@
 | # | Mục | Trạng thái | Ghi chú |
 |---|---|---|---|
 | 1 | Biểu thuế TNCN 2026 (chi tiết A) | DONE | Luật 109/2025/QH15 Điều 9 (5 bậc từ 2026; giữ 7 bậc <= 2025) |
-| 2 | Trần BHXH/BHYT theo ngày (B) | TODO | NĐ 161/2026: 2.530.000 (trần 50,6 triệu) từ 01/07/2026 |
+| 2 | Trần BHXH/BHYT theo ngày (B) | DONE | NĐ 161/2026: 2.530.000 (trần 50,6 triệu) từ 01/07/2026 |
 | 3 | Trần BHTN theo lương tối thiểu vùng (C) | TODO | 20 x lương tối thiểu vùng; `company_profile.wage_region` |
 | 4 | An toàn seed_demo_company (D) | TODO | Kiểm tra host local (`127.0.0.1`, `localhost`, `::1`) |
 | 5 | VAT mua/bán trong seed_demo_company (E) | TODO | `demo-pur-20261205` đổi sang 8% (`1331`=8M, `331`=108M) |
@@ -29,3 +29,9 @@
 - **Bút toán kỳ vọng:** `Dr 642/641/622` = `gross + employer_ins`, `Cr 334` = `net`, `Cr 3382/3383/3384/3386` = `BH + KPCĐ`, `Cr 3335` = `pit` (cân bằng `Dr == Cr`).
 - **Bất biến kiểm tra:** Mốc 5 bậc (10M -> 500k, 30M -> 2.5M, 60M -> 8.5M, 100M -> 20.5M, 110M -> 24M), `payroll_calculation_balances_zero_sum` (PIT 310k, net 27.590k), NV-003 (gross 45M, BH 30M, 2 NPT -> PIT 895k), kỳ 2025 giữ 7 bậc.
 - **Kết quả Mục 1:** `DONE` — `cargo fmt --check`, `cargo test` (75 unit + 1 CLI), `cargo clippy --all-targets -- -D warnings`, `policy_params_integration`, `subsystems_2a_2c_integration`, và `demo_gate` PASS (`snapshot 275|994|7527423999.3681|249|105`, 50 chứng từ). Ghi chú: `contract_alignment` fail trên DB chưa reset (`422` khi đóng kỳ `2026-12` đã tồn tại).
+
+### Mục 2 — Trần BHXH/BHYT theo ngày (chi tiết B)
+- **Migration / Test:** `migrations/control/0005_insurance_ref_salary_2026_07.sql`, `tests/policy_params_integration.rs`.
+- **Thay đổi dự kiến:** Đóng dòng `INSURANCE_BASE_REF_SALARY` (`2.340.000`, `2024-07-01`) tại `2026-06-30` nếu chưa có dòng `>= 2026-07-01`; thêm dòng `2.530.000` hiệu lực từ `2026-07-01` (`NĐ 161/2026/NĐ-CP`) không đè dòng admin tự thêm.
+- **Bất biến kiểm tra:** `2026-06-30` -> `insurance_cap = 46.800.000`; `2026-07-01` & `2026-12-31` -> `insurance_cap = 50.600.000`.
+- **Kết quả Mục 2:** `DONE` — `cargo fmt --check`, `cargo test`, `cargo clippy --all-targets -- -D warnings`, `policy_params_integration`, và `demo_gate` PASS (`snapshot 275|994|7527423999.3681|249|105`, 50 chứng từ).
