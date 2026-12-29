@@ -265,11 +265,24 @@ pub struct GoodsReceiptRequest {
     pub qty: Decimal,
     /// Unit cost (`>= 0`).
     pub unit_cost: Decimal,
-    /// Optional counterpart GL account (defaults to `331`).
+    /// Optional counterpart GL account (defaults to `3388`).
     pub counterpart_account_code: Option<String>,
+    /// Client-supplied idempotency key (non-empty).
+    pub idempotency_key: String,
 }
 
-/// Records a goods receipt and updates moving weighted-average inventory balance.
+/// Validates non-empty idempotency key (`<= 128` chars) for goods receipt.
+pub fn validate_receipt_idempotency_key(raw: &str) -> Result<String, ApiError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 128 {
+        return Err(ApiError::UnprocessableEntity(
+            "idempotency_key must be 1..=128 characters".to_string(),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Records a goods receipt idempotently and updates moving weighted-average inventory balance.
 #[post("/api/v1/trading/receipts")]
 pub async fn post_goods_receipt(
     control_pool: web::Data<PgPool>,
@@ -277,6 +290,7 @@ pub async fn post_goods_receipt(
     user: AuthenticatedUser,
     body: web::Json<GoodsReceiptRequest>,
 ) -> Result<HttpResponse, ApiError> {
+    let idem_key = validate_receipt_idempotency_key(&body.idempotency_key)?;
     if body.qty <= Decimal::ZERO || body.unit_cost < Decimal::ZERO {
         return Err(ApiError::UnprocessableEntity(
             "qty must be > 0 and unit_cost >= 0".to_string(),
@@ -290,6 +304,48 @@ pub async fn post_goods_receipt(
         .begin()
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    if let Some((ex_wh, ex_item, ex_date, ex_qty, ex_unit, ex_total)) =
+        sqlx::query_as::<_, (i64, i64, NaiveDate, Decimal, Decimal, Decimal)>(
+            "SELECT warehouse_id, item_id, movement_date, qty, unit_cost, total_cost
+             FROM inventory_movements
+             WHERE company_id = $1 AND idempotency_key = $2
+             FOR UPDATE",
+        )
+        .bind(&client.company_id)
+        .bind(&idem_key)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?
+    {
+        if ex_wh != body.warehouse_id
+            || ex_item != body.item_id
+            || ex_date != body.movement_date
+            || ex_qty.normalize() != body.qty.normalize()
+            || ex_unit.normalize() != body.unit_cost.normalize()
+            || ex_total.normalize() != receipt_value.normalize()
+        {
+            return Err(ApiError::Conflict(
+                "idempotency_key already used with a different receipt payload".to_string(),
+            ));
+        }
+        let (qty_on_hand, total_value) = sqlx::query_as::<_, (Decimal, Decimal)>(
+            "SELECT qty_on_hand, total_value FROM inventory_balances
+             WHERE company_id = $1 AND warehouse_id = $2 AND item_id = $3",
+        )
+        .bind(&client.company_id)
+        .bind(body.warehouse_id)
+        .bind(body.item_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+        let _ = tx.rollback().await;
+        return Ok(HttpResponse::Ok().json(serde_json::json!({
+            "qty_on_hand": qty_on_hand,
+            "total_value": total_value,
+            "replayed": true
+        })));
+    }
 
     ensure_open_period(&mut tx, &client.company_id, body.movement_date).await?;
 
@@ -337,7 +393,7 @@ pub async fn post_goods_receipt(
                 credit: receipt_value,
             },
         ];
-        let idem_key = format!("gr-{}", uuid::Uuid::new_v4());
+        let voucher_idem_key = format!("gr-{idem_key}");
         let (voucher, _) = post_voucher_in_tx(
             &client.pool,
             &mut tx,
@@ -345,7 +401,7 @@ pub async fn post_goods_receipt(
             user.user_id,
             body.movement_date,
             "Nhập kho hàng hóa",
-            &idem_key,
+            &voucher_idem_key,
             &lines,
         )
         .await?;
@@ -371,9 +427,9 @@ pub async fn post_goods_receipt(
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    sqlx::query(
-        "INSERT INTO inventory_movements (company_id, warehouse_id, item_id, movement_type, movement_date, qty, unit_cost, total_cost, voucher_id)
-         VALUES ($1, $2, $3, 'RECEIPT', $4, $5, $6, $7, $8)",
+    match sqlx::query(
+        "INSERT INTO inventory_movements (company_id, warehouse_id, item_id, movement_type, movement_date, qty, unit_cost, total_cost, voucher_id, idempotency_key)
+         VALUES ($1, $2, $3, 'RECEIPT', $4, $5, $6, $7, $8, $9)",
     )
     .bind(&client.company_id)
     .bind(body.warehouse_id)
@@ -383,9 +439,53 @@ pub async fn post_goods_receipt(
     .bind(body.unit_cost)
     .bind(receipt_value)
     .bind(voucher_id)
+    .bind(&idem_key)
     .execute(&mut *tx)
     .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    {
+        Ok(_) => {}
+        Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("23505") => {
+            let _ = tx.rollback().await;
+            let (ex_wh, ex_item, ex_date, ex_qty, ex_unit, ex_total) =
+                sqlx::query_as::<_, (i64, i64, NaiveDate, Decimal, Decimal, Decimal)>(
+                    "SELECT warehouse_id, item_id, movement_date, qty, unit_cost, total_cost
+                     FROM inventory_movements
+                     WHERE company_id = $1 AND idempotency_key = $2",
+                )
+                .bind(&client.company_id)
+                .bind(&idem_key)
+                .fetch_one(&client.pool)
+                .await
+                .map_err(|e| ApiError::Internal(e.to_string()))?;
+            if ex_wh != body.warehouse_id
+                || ex_item != body.item_id
+                || ex_date != body.movement_date
+                || ex_qty.normalize() != body.qty.normalize()
+                || ex_unit.normalize() != body.unit_cost.normalize()
+                || ex_total.normalize() != receipt_value.normalize()
+            {
+                return Err(ApiError::Conflict(
+                    "idempotency_key already used with a different receipt payload".to_string(),
+                ));
+            }
+            let (qty_on_hand, total_value) = sqlx::query_as::<_, (Decimal, Decimal)>(
+                "SELECT qty_on_hand, total_value FROM inventory_balances
+                 WHERE company_id = $1 AND warehouse_id = $2 AND item_id = $3",
+            )
+            .bind(&client.company_id)
+            .bind(body.warehouse_id)
+            .bind(body.item_id)
+            .fetch_one(&client.pool)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+            return Ok(HttpResponse::Ok().json(serde_json::json!({
+                "qty_on_hand": qty_on_hand,
+                "total_value": total_value,
+                "replayed": true
+            })));
+        }
+        Err(e) => return Err(ApiError::Internal(e.to_string())),
+    }
 
     tx.commit()
         .await
@@ -393,7 +493,8 @@ pub async fn post_goods_receipt(
 
     Ok(HttpResponse::Created().json(serde_json::json!({
         "qty_on_hand": new_qty,
-        "total_value": new_val
+        "total_value": new_val,
+        "replayed": false
     })))
 }
 
@@ -2144,5 +2245,15 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(err, ApiError::UnprocessableEntity(_)));
+    }
+
+    #[test]
+    fn receipt_idempotency_key_requires_non_empty_value() {
+        assert_eq!(
+            validate_receipt_idempotency_key("  rcpt-1  ").unwrap(),
+            "rcpt-1"
+        );
+        assert!(validate_receipt_idempotency_key("   ").is_err());
+        assert!(validate_receipt_idempotency_key(&"x".repeat(129)).is_err());
     }
 }

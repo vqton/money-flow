@@ -962,18 +962,58 @@ pub async fn adjust_voucher(
 }
 
 /// Lists vouchers for the active client.
+/// Pagination query for `GET /api/v1/accounting/vouchers`.
+#[derive(Debug, Deserialize)]
+pub struct ListVouchersQuery {
+    /// Page size (`1..=500`, defaults to `50`).
+    #[serde(default)]
+    pub limit: Option<i64>,
+    /// Row offset (`>= 0`, defaults to `0`).
+    #[serde(default)]
+    pub offset: Option<i64>,
+}
+
+/// Validates and resolves `(limit, offset)` pagination bounds (`limit` in `1..=500`, `offset >= 0`).
+pub fn parse_voucher_pagination(
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> Result<(i64, i64), ApiError> {
+    let lim = limit.unwrap_or(50);
+    let off = offset.unwrap_or(0);
+    if !(1..=500).contains(&lim) || off < 0 {
+        return Err(ApiError::UnprocessableEntity(
+            "limit must be 1..=500 and offset must be >= 0".to_string(),
+        ));
+    }
+    Ok((lim, off))
+}
+
 #[get("/api/v1/accounting/vouchers")]
 pub async fn list_vouchers(
     control_pool: web::Data<PgPool>,
     cfg: web::Data<AppConfig>,
     user: AuthenticatedUser,
+    query: web::Query<ListVouchersQuery>,
 ) -> Result<HttpResponse, ApiError> {
+    let (limit, offset) = parse_voucher_pagination(query.limit, query.offset)?;
     let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+
+    let total_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM vouchers WHERE company_id = $1")
+            .bind(&client.company_id)
+            .fetch_one(&client.pool)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+
     let rows = sqlx::query_as::<_, (i64, String, NaiveDate, String, String, String)>(
         "SELECT id, voucher_number, posting_date, period_code, description, status
-         FROM vouchers WHERE company_id = $1 ORDER BY posting_date DESC, id DESC LIMIT 100",
+         FROM vouchers WHERE company_id = $1
+         ORDER BY posting_date DESC, id DESC
+         LIMIT $2 OFFSET $3",
     )
     .bind(&client.company_id)
+    .bind(limit)
+    .bind(offset)
     .fetch_all(&client.pool)
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -992,7 +1032,10 @@ pub async fn list_vouchers(
         )
         .collect();
 
-    Ok(HttpResponse::Ok().json(vouchers))
+    Ok(HttpResponse::Ok()
+        .insert_header(("X-Total-Count", total_count.to_string()))
+        .insert_header(("Access-Control-Expose-Headers", "X-Total-Count"))
+        .json(vouchers))
 }
 
 /// Trial balance row DTO.
@@ -1154,5 +1197,17 @@ mod tests {
         );
         assert_eq!(classify_unsupported_reversal_account("131", &custom), None);
         assert_eq!(classify_unsupported_reversal_account("642", &custom), None);
+    }
+
+    #[test]
+    fn voucher_pagination_bounds_validate() {
+        assert_eq!(parse_voucher_pagination(None, None).unwrap(), (50, 0));
+        assert_eq!(
+            parse_voucher_pagination(Some(100), Some(20)).unwrap(),
+            (100, 20)
+        );
+        assert!(parse_voucher_pagination(Some(0), None).is_err());
+        assert!(parse_voucher_pagination(Some(501), None).is_err());
+        assert!(parse_voucher_pagination(Some(50), Some(-1)).is_err());
     }
 }

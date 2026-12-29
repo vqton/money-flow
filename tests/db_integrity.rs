@@ -419,7 +419,7 @@ async fn wave_10_7_reversal_triggers_period_lock_and_concurrent_receipt() {
             test::TestRequest::post()
                 .uri("/api/v1/trading/receipts")
                 .cookie(cookie.clone())
-                .set_json(json!({ "warehouse_id": wh_id, "item_id": item_id, "movement_date": "2026-12-15", "qty": "10", "unit_cost": "1000" }))
+                .set_json(json!({ "warehouse_id": wh_id, "item_id": item_id, "movement_date": "2026-12-15", "qty": "10", "unit_cost": "1000", "idempotency_key": "dbint-rcpt-1" }))
                 .to_request(),
         ),
         test::call_service(
@@ -427,7 +427,7 @@ async fn wave_10_7_reversal_triggers_period_lock_and_concurrent_receipt() {
             test::TestRequest::post()
                 .uri("/api/v1/trading/receipts")
                 .cookie(cookie.clone())
-                .set_json(json!({ "warehouse_id": wh_id, "item_id": item_id, "movement_date": "2026-12-15", "qty": "5", "unit_cost": "2000" }))
+                .set_json(json!({ "warehouse_id": wh_id, "item_id": item_id, "movement_date": "2026-12-15", "qty": "5", "unit_cost": "2000", "idempotency_key": "dbint-rcpt-2" }))
                 .to_request(),
         )
     );
@@ -466,7 +466,7 @@ async fn wave_10_7_reversal_triggers_period_lock_and_concurrent_receipt() {
             test::TestRequest::post()
                 .uri("/api/v1/trading/receipts")
                 .cookie(cookie.clone())
-                .set_json(json!({ "warehouse_id": wh_id, "item_id": item_id, "movement_date": "2027-01-05", "qty": "1", "unit_cost": "1000" }))
+                .set_json(json!({ "warehouse_id": wh_id, "item_id": item_id, "movement_date": "2027-01-05", "qty": "1", "unit_cost": "1000", "idempotency_key": "dbint-rcpt-3" }))
                 .to_request(),
         )
         .await
@@ -544,7 +544,7 @@ async fn wave_10_7_reversal_triggers_period_lock_and_concurrent_receipt() {
             test::TestRequest::post()
                 .uri("/api/v1/trading/receipts")
                 .cookie(cookie.clone())
-                .set_json(json!({ "warehouse_id": wh_id, "item_id": item_id, "movement_date": "2026-12-20", "qty": "1", "unit_cost": "1000" }))
+                .set_json(json!({ "warehouse_id": wh_id, "item_id": item_id, "movement_date": "2026-12-20", "qty": "1", "unit_cost": "1000", "idempotency_key": "dbint-rcpt-4" }))
                 .to_request(),
         )
         .await

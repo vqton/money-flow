@@ -23,16 +23,18 @@ export function VoucherListPage({
   onCreateNew,
   onViewDetail,
 }: VoucherListPageProps) {
-  const { data: remoteVouchers, isLoading, isError, error } = useQuery({
-    queryKey: ['gl', 'vouchers'],
-    queryFn: glApi.listVouchers,
+  const [page, setPage] = useState(1);
+  const pageSize = 50;
+  const { data: voucherPage, isLoading, isError, error } = useQuery({
+    queryKey: ['gl', 'vouchers', page, pageSize],
+    queryFn: () => glApi.listVouchersPage(pageSize, (page - 1) * pageSize),
     retry: false,
   });
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
-  const source: VoucherSummary[] = remoteVouchers
-    ? remoteVouchers.map((v) => ({
+  const source: VoucherSummary[] = voucherPage?.items
+    ? voucherPage.items.map((v) => ({
         id: v.id,
         voucherNumber: v.voucher_number,
         postingDate: v.posting_date,
@@ -73,6 +75,7 @@ export function VoucherListPage({
           options={[
             { value: 'ALL', label: 'Tất cả trạng thái' },
             { value: 'POSTED', label: 'Đã ghi sổ' },
+            { value: 'REVERSED', label: 'Đã đảo' },
             { value: 'VOIDED', label: 'Đã hủy (Void)' },
           ]}
         />
@@ -84,7 +87,16 @@ export function VoucherListPage({
         rowKey="id"
         loading={isLoading}
         dataSource={filtered}
-        pagination={{ pageSize: 20 }}
+        pagination={{
+          current: page,
+          pageSize,
+          total:
+            search.trim() || statusFilter !== 'ALL'
+              ? filtered.length
+              : (voucherPage?.total ?? filtered.length),
+          onChange: (nextPage) => setPage(nextPage),
+          showSizeChanger: false,
+        }}
         columns={[
           { title: 'Ngày HT', dataIndex: 'postingDate', key: 'postingDate', width: 110 },
           { title: 'Kỳ', dataIndex: 'periodCode', key: 'periodCode', width: 90 },

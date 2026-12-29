@@ -455,10 +455,28 @@ paths:
                 $ref: '#/components/schemas/ApiError'
   /accounting/vouchers:
     get:
-      summary: List vouchers
+      summary: List vouchers (paginated)
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 500
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
       responses:
         '200':
           description: Voucher list
+          headers:
+            X-Total-Count:
+              schema:
+                type: integer
           content:
             application/json:
               schema:

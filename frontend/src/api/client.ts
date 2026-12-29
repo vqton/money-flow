@@ -267,6 +267,36 @@ export interface BankAccountDto {
 
 export const glApi = {
   listVouchers: () => apiFetch<VoucherDto[]>('/api/v1/accounting/vouchers'),
+  listVouchersPage: async (
+    limit = 50,
+    offset = 0,
+  ): Promise<{ items: VoucherDto[]; total: number }> => {
+    const path = `/api/v1/accounting/vouchers?limit=${encodeURIComponent(String(limit))}&offset=${encodeURIComponent(String(offset))}`;
+    const contextHeaders: Record<string, string> =
+      expectedClientContext && isClientPlanePath(path)
+        ? { 'X-Client-Context': expectedClientContext }
+        : {};
+    const res = await fetch(path, {
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...contextHeaders },
+    });
+    if (!res.ok) {
+      let code = 'HTTP_ERROR';
+      let message = res.statusText;
+      try {
+        const body = (await res.json()) as ApiErrorBody;
+        code = body.code ?? code;
+        message = body.message ?? message;
+      } catch {
+        // ignore non-JSON error body
+      }
+      throw new ApiClientError(res.status, code, message);
+    }
+    const items = (await res.json()) as VoucherDto[];
+    const rawTotal = res.headers.get('X-Total-Count');
+    const total = rawTotal ? Number(rawTotal) : items.length;
+    return { items, total: Number.isFinite(total) ? total : items.length };
+  },
   createVoucher: (payload: PostVoucherRequest) =>
     apiFetch<VoucherDto>('/api/v1/accounting/vouchers', { method: 'POST', body: JSON.stringify(payload) }),
   voidVoucher: (id: number | string, reason: string) =>

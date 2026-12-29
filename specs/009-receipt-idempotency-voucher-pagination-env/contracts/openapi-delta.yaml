@@ -1,0 +1,27 @@
+# API Contracts Delta: 009-receipt-idempotency-voucher-pagination-env
+
+paths:
+  /api/v1/trading/receipts:
+    post:
+      summary: Idempotent goods receipt (requires idempotency_key)
+      responses:
+        "201": { description: Created receipt + replayed=false }
+        "200": { description: Idempotent replay + replayed=true }
+        "409": { description: Same idempotency_key with different payload }
+        "422": { description: Blank idempotency_key or invalid qty/cost }
+
+  /api/v1/accounting/vouchers:
+    get:
+      summary: List vouchers with limit/offset pagination and X-Total-Count header
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, minimum: 1, maximum: 500 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0, minimum: 0 }
+      responses:
+        "200":
+          description: Array of VoucherDto with X-Total-Count header
+        "422":
+          description: Invalid limit or offset
