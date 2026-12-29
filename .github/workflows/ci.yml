@@ -18,6 +18,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Overrides any rustc-wrapper (e.g. sccache) in .cargo/config.toml, which
+  # is not installed on the runners. Empty means no wrapper.
+  RUSTC_WRAPPER: ""
   CARGO_INCREMENTAL: 0
   CARGO_NET_RETRY: 10
   RUSTUP_MAX_RETRIES: 10
