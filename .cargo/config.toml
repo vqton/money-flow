@@ -2,3 +2,7 @@
 # Prevents memory exhaustion and pagefile thrashing when IDE + AI agent run.
 [build]
 jobs = 2
+rustc-wrapper = "sccache"
+
+[target.x86_64-pc-windows-msvc]
+linker = "lld-link.exe"
