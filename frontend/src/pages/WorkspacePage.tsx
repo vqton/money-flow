@@ -181,8 +181,8 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [selectedVoucher, setSelectedVoucher] = useState<VoucherSummary | undefined>(undefined);
   const [activePeriod, setActivePeriod] = useState('2026-12');
-  const [enableConstruction] = useState(false);
-  const [enableServices] = useState(false);
+  const [enableConstruction] = useState(true);
+  const [enableServices] = useState(true);
 
   const { data: clients = [], isLoading: clientsLoading } = useQuery({
     queryKey: ['firm', 'clients'],
@@ -330,43 +330,47 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
               message={`Không tải được chỉ số tổng quan: ${getErrorMessage(kpisQuery.error)}`}
             />
           )}
-          <Row gutter={16}>
-            <Col span={6}>
+          <Row gutter={[16, 16]}>
+            <Col xs={24} sm={12} xl={6}>
               <Card loading={kpisQuery.isLoading}>
                 <Statistic
                   title="Tiền mặt & Ngân hàng"
                   value={kpisQuery.data ? formatVnd(kpisQuery.data.cash_and_bank) : '—'}
                   formatter={(v) => String(v)}
+                  valueStyle={{ fontSize: 20, wordBreak: 'break-word' }}
                   suffix={kpisQuery.data ? 'đ' : undefined}
                 />
               </Card>
             </Col>
-            <Col span={6}>
+            <Col xs={24} sm={12} xl={6}>
               <Card loading={kpisQuery.isLoading}>
                 <Statistic
                   title="Phải thu (131)"
                   value={kpisQuery.data ? formatVnd(kpisQuery.data.ar_total) : '—'}
                   formatter={(v) => String(v)}
+                  valueStyle={{ fontSize: 20, wordBreak: 'break-word' }}
                   suffix={kpisQuery.data ? 'đ' : undefined}
                 />
               </Card>
             </Col>
-            <Col span={6}>
+            <Col xs={24} sm={12} xl={6}>
               <Card loading={kpisQuery.isLoading}>
                 <Statistic
                   title="Phải trả (331)"
                   value={kpisQuery.data ? formatVnd(kpisQuery.data.ap_total) : '—'}
                   formatter={(v) => String(v)}
+                  valueStyle={{ fontSize: 20, wordBreak: 'break-word' }}
                   suffix={kpisQuery.data ? 'đ' : undefined}
                 />
               </Card>
             </Col>
-            <Col span={6}>
+            <Col xs={24} sm={12} xl={6}>
               <Card loading={kpisQuery.isLoading}>
                 <Statistic
                   title="Tồn kho (156)"
                   value={kpisQuery.data ? formatVnd(kpisQuery.data.inventory_total) : '—'}
                   formatter={(v) => String(v)}
+                  valueStyle={{ fontSize: 20, wordBreak: 'break-word' }}
                   suffix={kpisQuery.data ? 'đ' : undefined}
                 />
               </Card>
@@ -417,7 +421,7 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
           onBack={() => setRoute('ACC-GL-001')}
         />
       )}
-      {route === 'ACC-GL-004' && <GeneralLedgerPage />}
+      {route === 'ACC-GL-004' && <GeneralLedgerPage activePeriod={activePeriod} />}
       {route === 'ACC-GL-005' && <TrialBalancePage activePeriod={activePeriod} />}
       {route === 'ACC-GL-006' && (
         <PeriodClosePage

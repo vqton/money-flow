@@ -107,7 +107,7 @@ pub async fn post_sales_return(
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    // Check idempotency BEFORE locks so retries replay 200 OK cleanly.
+    // Check idempotency BEFORE locks & policy expiry checks so retries replay 200 OK cleanly.
     if let Some((v_id, v_num, v_date, v_period, v_desc, v_status)) =
         sqlx::query_as::<_, (i64, String, NaiveDate, String, String, String)>(
             "SELECT id, voucher_number, posting_date, period_code, description, status
@@ -151,6 +151,13 @@ pub async fn post_sales_return(
             "replayed": true
         })));
     }
+
+    crate::firm::policy_params::validate_vat_rate_for_date(
+        control_pool.get_ref(),
+        vat_rate,
+        body.posting_date,
+    )
+    .await?;
 
     // Lock order: accounting_periods -> original ISSUE movement -> inventory_balances.
     ensure_open_period(&mut tx, &client.company_id, body.posting_date).await?;
@@ -242,11 +249,23 @@ pub async fn post_sales_return(
     .map_err(|e| ApiError::Internal(e.to_string()))?
     .ok_or_else(|| ApiError::NotFound(format!("item {} not found", body.item_id)))?;
 
+    let regime_code: Option<String> =
+        sqlx::query_scalar("SELECT regime_code FROM company_profile WHERE company_id = $1")
+            .bind(&client.company_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?;
+    let return_revenue_account = if regime_code.as_deref() == Some("TT133_2016") {
+        "5111"
+    } else {
+        "521"
+    };
+
     let amounts = compute_sales_return(body.qty, body.unit_price, vat_rate, orig_unit_cost)?;
 
     let mut lines = vec![
         VoucherLineInput {
-            account_code: "521".to_string(),
+            account_code: return_revenue_account.to_string(),
             debit: amounts.net,
             credit: Decimal::ZERO,
         },

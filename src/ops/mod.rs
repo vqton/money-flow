@@ -384,6 +384,148 @@ pub async fn list_documents(
     Ok(HttpResponse::Ok().json(items))
 }
 
+/// Audit log entry DTO returned by `GET /api/v1/ops/audit-logs`.
+#[derive(Debug, Serialize)]
+pub struct AuditLogEntryDto {
+    /// Audit log ID.
+    pub id: i64,
+    /// Actor user ID.
+    pub actor_user_id: i64,
+    /// Actor username resolved from Control Plane.
+    pub actor_username: String,
+    /// Action code (e.g. `POST_VOUCHER`).
+    pub action: String,
+    /// Entity type (e.g. `voucher`).
+    pub entity_type: String,
+    /// Entity ID.
+    pub entity_id: String,
+    /// Optional JSON details.
+    pub details: Option<serde_json::Value>,
+    /// Server-assigned timestamp.
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Query parameters for `GET /api/v1/ops/audit-logs`.
+#[derive(Debug, Deserialize)]
+pub struct ListAuditLogsQuery {
+    /// Optional search string matching actor username, action, entity_type, or entity_id.
+    #[serde(default)]
+    pub search: Option<String>,
+    /// Maximum rows (`1..=500`, default `100`).
+    #[serde(default)]
+    pub limit: Option<i64>,
+}
+
+/// Lists recorded client-plane `audit_logs` entries for the active company.
+#[get("/api/v1/ops/audit-logs")]
+pub async fn list_audit_logs(
+    control_pool: web::Data<PgPool>,
+    cfg: web::Data<AppConfig>,
+    user: AuthenticatedUser,
+    query: web::Query<ListAuditLogsQuery>,
+) -> Result<HttpResponse, ApiError> {
+    let limit = query.limit.unwrap_or(100).clamp(1, 500);
+    let search = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_lowercase);
+
+    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
+    let search_pattern = search.as_ref().map(|q| format!("%{q}%"));
+    let matched_actor_ids: Vec<i64> = if let Some(ref pat) = search_pattern {
+        sqlx::query_scalar::<_, i64>("SELECT id FROM provider_users WHERE LOWER(username) LIKE $1")
+            .bind(pat)
+            .fetch_all(control_pool.get_ref())
+            .await
+            .map_err(|e| ApiError::Internal(e.to_string()))?
+    } else {
+        Vec::new()
+    };
+
+    let rows = sqlx::query_as::<
+        _,
+        (
+            i64,
+            i64,
+            String,
+            String,
+            String,
+            Option<serde_json::Value>,
+            chrono::DateTime<chrono::Utc>,
+        ),
+    >(
+        "SELECT id, actor_user_id, action, entity_type, entity_id, details, created_at
+         FROM audit_logs
+         WHERE company_id = $1
+           AND ($2::text IS NULL
+                OR LOWER(action) LIKE $2
+                OR LOWER(entity_type) LIKE $2
+                OR LOWER(entity_id) LIKE $2
+                OR actor_user_id = ANY($3))
+         ORDER BY id DESC
+         LIMIT $4",
+    )
+    .bind(&client.company_id)
+    .bind(search_pattern.as_deref())
+    .bind(&matched_actor_ids)
+    .bind(limit)
+    .fetch_all(&client.pool)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+
+    let mut actor_ids: Vec<i64> = rows.iter().map(|r| r.1).collect();
+    actor_ids.sort_unstable();
+    actor_ids.dedup();
+
+    let actor_rows = if actor_ids.is_empty() {
+        Vec::new()
+    } else {
+        sqlx::query_as::<_, (i64, String)>(
+            "SELECT id, username FROM provider_users WHERE id = ANY($1)",
+        )
+        .bind(&actor_ids)
+        .fetch_all(control_pool.get_ref())
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?
+    };
+    let actor_map: std::collections::HashMap<i64, String> = actor_rows.into_iter().collect();
+
+    let items: Vec<AuditLogEntryDto> = rows
+        .into_iter()
+        .map(
+            |(id, actor_user_id, action, entity_type, entity_id, details, created_at)| {
+                let actor_username = actor_map
+                    .get(&actor_user_id)
+                    .cloned()
+                    .unwrap_or_else(|| format!("user#{actor_user_id}"));
+                AuditLogEntryDto {
+                    id,
+                    actor_user_id,
+                    actor_username,
+                    action,
+                    entity_type,
+                    entity_id,
+                    details,
+                    created_at,
+                }
+            },
+        )
+        .filter(|entry| match &search {
+            None => true,
+            Some(q) => {
+                entry.actor_username.to_lowercase().contains(q)
+                    || entry.action.to_lowercase().contains(q)
+                    || entry.entity_type.to_lowercase().contains(q)
+                    || entry.entity_id.to_lowercase().contains(q)
+            }
+        })
+        .collect();
+
+    Ok(HttpResponse::Ok().json(items))
+}
+
 /// Checks Firm Control DB (and active client DB if selected) connectivity.
 #[get("/api/v1/ops/db-health")]
 pub async fn db_health(

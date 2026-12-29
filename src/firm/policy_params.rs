@@ -94,6 +94,35 @@ pub async fn resolve_policy_value(
     })
 }
 
+/// Returns `true` when `vat_rate` represents the reduced 8% VAT tier (either `8` or `0.08`).
+pub fn is_reduced_eight_percent_vat(vat_rate: Decimal) -> bool {
+    vat_rate == Decimal::new(8, 0) || vat_rate == Decimal::new(8, 2)
+}
+
+/// Validates reduced 8% VAT against effective-dated `VAT_REDUCED_RATE` on `posting_date`.
+pub async fn validate_vat_rate_for_date(
+    control_pool: &PgPool,
+    vat_rate: Decimal,
+    posting_date: NaiveDate,
+) -> Result<(), ApiError> {
+    if !is_reduced_eight_percent_vat(vat_rate) {
+        return Ok(());
+    }
+    let active_rate = resolve_policy_value(control_pool, "VAT_REDUCED_RATE", posting_date)
+        .await
+        .map_err(|_| {
+            ApiError::UnprocessableEntity(format!(
+                "VAT 8% is not effective on {posting_date} (no active VAT_REDUCED_RATE policy)"
+            ))
+        })?;
+    if active_rate != Decimal::new(8, 2) {
+        return Err(ApiError::UnprocessableEntity(format!(
+            "VAT 8% does not match active VAT_REDUCED_RATE ({active_rate}) on {posting_date}"
+        )));
+    }
+    Ok(())
+}
+
 /// Lists statutory policy parameters (all or active on `as_of`).
 #[get("/api/v1/firm/policy-params")]
 pub async fn list_policy_params(

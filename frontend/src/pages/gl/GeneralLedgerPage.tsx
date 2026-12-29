@@ -1,10 +1,31 @@
 import { useState } from 'react';
-import { Button, Card, Select, Space, Table, Typography, message } from 'antd';
-import { reportingApi } from '../../api/client';
-import { getErrorMessage } from '../reporting/format';
+import { Alert, Button, Card, Select, Space, Table, Tag, Typography, message } from 'antd';
+import { useQuery } from '@tanstack/react-query';
+import { glApi, reportingApi, setupApi, type GeneralLedgerEntryDto } from '../../api/client';
+import { formatVnd, getErrorMessage, periodEndDate, toPeriodCode } from '../reporting/format';
 
-export function GeneralLedgerPage() {
-  const [account, setAccount] = useState('111');
+export function GeneralLedgerPage({ activePeriod = '' }: { activePeriod?: string }) {
+  const [account, setAccount] = useState<string>('1111');
+  const periodCode = toPeriodCode(activePeriod);
+  const fromDate = periodCode ? `${periodCode}-01` : undefined;
+  const toDate = activePeriod ? periodEndDate(activePeriod) : undefined;
+
+  const accountsQuery = useQuery({
+    queryKey: ['accounting-accounts'],
+    queryFn: () => setupApi.listAccounts(),
+  });
+
+  const ledgerQuery = useQuery({
+    queryKey: ['general-ledger', account, fromDate, toDate],
+    queryFn: () => glApi.generalLedger(account, fromDate, toDate),
+  });
+
+  const accountOptions = (accountsQuery.data ?? [])
+    .filter((a) => a.is_active)
+    .map((a) => ({
+      value: a.account_code,
+      label: `${a.account_code} — ${a.name_vi}`,
+    }));
 
   return (
     <Card
@@ -35,31 +56,80 @@ export function GeneralLedgerPage() {
         </Space>
       }
     >
-      <Space style={{ marginBottom: 16 }}>
+      {accountsQuery.isError && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message={`Không tải được danh mục tài khoản: ${getErrorMessage(accountsQuery.error)}`}
+        />
+      )}
+      {ledgerQuery.isError && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message={`Không tải được Sổ cái TK ${account}: ${getErrorMessage(ledgerQuery.error)}`}
+        />
+      )}
+      <Space wrap style={{ marginBottom: 16 }}>
         <Select
+          showSearch
+          optionFilterProp="label"
           value={account}
           onChange={setAccount}
-          style={{ width: 240 }}
-          options={[
-            { value: '111', label: '111 — Tiền mặt' },
-            { value: '112', label: '112 — Tiền gửi ngân hàng' },
-            { value: '131', label: '131 — Phải thu khách hàng' },
-            { value: '156', label: '156 — Hàng hóa' },
-            { value: '331', label: '331 — Phải trả người bán' },
-          ]}
+          loading={accountsQuery.isLoading}
+          style={{ width: 320 }}
+          options={
+            accountOptions.length > 0
+              ? accountOptions
+              : [{ value: account, label: account }]
+          }
         />
+        {ledgerQuery.data && (
+          <Space size="small" wrap>
+            <Tag>
+              Phát sinh Nợ: {formatVnd(ledgerQuery.data.period_debit)} đ
+            </Tag>
+            <Tag>
+              Phát sinh Có: {formatVnd(ledgerQuery.data.period_credit)} đ
+            </Tag>
+            <Tag color="blue">
+              Dư cuối Nợ: {formatVnd(ledgerQuery.data.closing_debit)} đ
+            </Tag>
+            <Tag color="purple">
+              Dư cuối Có: {formatVnd(ledgerQuery.data.closing_credit)} đ
+            </Tag>
+          </Space>
+        )}
       </Space>
-      <Table
-        rowKey="id"
-        dataSource={[]}
+      <Table<GeneralLedgerEntryDto>
+        rowKey={(r, idx) => `${r.voucher_id}-${r.account_code}-${r.debit}-${r.credit}-${idx ?? 0}`}
+        loading={ledgerQuery.isLoading}
+        dataSource={ledgerQuery.data?.entries ?? []}
+        pagination={{ pageSize: 20, showSizeChanger: false }}
         locale={{ emptyText: `Chưa có phát sinh cho TK ${account} trong kỳ` }}
         columns={[
-          { title: 'Ngày HT', dataIndex: 'date', key: 'date', width: 110 },
-          { title: 'Số CT', dataIndex: 'voucherNo', key: 'voucherNo', width: 120 },
+          { title: 'Ngày HT', dataIndex: 'posting_date', key: 'posting_date', width: 110 },
+          { title: 'Số CT', dataIndex: 'voucher_number', key: 'voucher_number', width: 140 },
           { title: 'Diễn giải', dataIndex: 'description', key: 'description' },
-          { title: 'TK Đối ứng', dataIndex: 'offsetAccount', key: 'offsetAccount', width: 110 },
-          { title: 'Phát sinh Nợ', dataIndex: 'debit', key: 'debit', align: 'right' },
-          { title: 'Phát sinh Có', dataIndex: 'credit', key: 'credit', align: 'right' },
+          { title: 'TK', dataIndex: 'account_code', key: 'account_code', width: 80 },
+          {
+            title: 'Phát sinh Nợ',
+            dataIndex: 'debit',
+            key: 'debit',
+            align: 'right',
+            width: 140,
+            render: (v: string) => formatVnd(v),
+          },
+          {
+            title: 'Phát sinh Có',
+            dataIndex: 'credit',
+            key: 'credit',
+            align: 'right',
+            width: 140,
+            render: (v: string) => formatVnd(v),
+          },
         ]}
       />
     </Card>

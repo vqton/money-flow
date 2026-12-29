@@ -1,5 +1,7 @@
 //! Payroll & Statutory Social Insurance (`334`/`3382`/`3383`/`3384`/`3386`/`3335`) (Chặn 2C).
 
+pub mod adjustments;
+
 use crate::{
     accounting_core::{
         VoucherLineInput, context::ActiveClient, foundation::ensure_open_period,

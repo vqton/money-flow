@@ -175,4 +175,29 @@ async fn policy_params_rbac_overlap_and_payroll_resolution() {
     assert_eq!(p26.unemployment_cap, Decimal::new(106_200_000, 0));
     assert_eq!(p26_r4.unemployment_cap, Decimal::new(74_000_000, 0));
     assert_eq!(p27_r1.unemployment_cap, Decimal::new(114_000_000, 0));
+
+    // Date-aware VAT_REDUCED_RATE (8% valid through 2026-12-31, rejected from 2027-01-01)
+    accounting::firm::policy_params::validate_vat_rate_for_date(
+        &pool,
+        Decimal::new(8, 0),
+        NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+    )
+    .await
+    .expect("8% valid on 2026-12-31");
+    assert!(
+        accounting::firm::policy_params::validate_vat_rate_for_date(
+            &pool,
+            Decimal::new(8, 0),
+            NaiveDate::from_ymd_opt(2027, 1, 1).unwrap(),
+        )
+        .await
+        .is_err()
+    );
+    accounting::firm::policy_params::validate_vat_rate_for_date(
+        &pool,
+        Decimal::new(10, 0),
+        NaiveDate::from_ymd_opt(2027, 1, 1).unwrap(),
+    )
+    .await
+    .expect("10% valid on 2027-01-01");
 }

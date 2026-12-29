@@ -129,6 +129,8 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(assets::amortize_period)
         .service(payroll::list_payroll_runs)
         .service(payroll::run_payroll)
+        .service(payroll::adjustments::list_payroll_adjustments)
+        .service(payroll::adjustments::post_payroll_adjustment)
         .service(industries::create_project)
         .service(industries::list_projects)
         .service(industries::record_project_cost)
@@ -139,6 +141,7 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(ops::upload_document)
         .service(ops::download_document)
         .service(ops::list_documents)
+        .service(ops::list_audit_logs)
         .service(ops::db_health)
         .service(ops::readiness);
 }

@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Space, Spin, Table, Tabs, Typography, message } from 'antd';
+import { Alert, Button, Card, Space, Spin, Table, Tabs, Tag, Typography, message } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { reportingApi } from '../../api/client';
 import { formatVnd, getErrorMessage, periodEndDate, toPeriodCode } from './format';
@@ -16,6 +16,12 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
     queryKey: ['reporting', 'income-statement', periodCode],
     queryFn: () => reportingApi.incomeStatement(periodCode),
     enabled: Boolean(periodCode),
+  });
+  const fromDate = `${periodCode}-01`;
+  const cfQuery = useQuery({
+    queryKey: ['report-cf', fromDate, asOf],
+    queryFn: () => reportingApi.cashFlow(fromDate, asOf),
+    enabled: Boolean(asOf) && Boolean(periodCode),
   });
   const notesQuery = useQuery({
     queryKey: ['reporting', 'financial-notes', asOf, periodCode],
@@ -217,13 +223,50 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
           },
           {
             key: 'cf',
-            label: 'Lưu chuyển Tiền tệ (Sắp có)',
+            label: `Lưu chuyển Tiền tệ (B 03-DN — ${periodCode})`,
             children: (
-              <Alert
-                type="info"
-                showIcon
-                message="Báo cáo Lưu chuyển tiền tệ chưa được hỗ trợ ở phiên bản hiện tại (chưa có endpoint backend)."
-              />
+              <>
+                {cfQuery.isError && (
+                  <Alert
+                    type="error"
+                    showIcon
+                    style={{ marginBottom: 16 }}
+                    message={`Không tải được B 03-DN: ${getErrorMessage(cfQuery.error)}`}
+                  />
+                )}
+                {cfQuery.isLoading ? (
+                  <Spin />
+                ) : cfQuery.data ? (
+                  <>
+                    <Space wrap style={{ marginBottom: 16 }}>
+                      <Tag color="blue">HĐKD (20): {formatVnd(cfQuery.data.operating_cash_flow)} đ</Tag>
+                      <Tag color="cyan">HĐĐT (30): {formatVnd(cfQuery.data.investing_cash_flow)} đ</Tag>
+                      <Tag color="purple">HĐTC (40): {formatVnd(cfQuery.data.financing_cash_flow)} đ</Tag>
+                      <Tag color={cfQuery.data.is_reconciled ? 'green' : 'red'}>
+                        Tiền cuối kỳ (70): {formatVnd(cfQuery.data.closing_cash)} đ
+                      </Tag>
+                    </Space>
+                    <Table
+                      rowKey="code"
+                      size="small"
+                      pagination={false}
+                      dataSource={cfQuery.data.lines}
+                      columns={[
+                        { title: 'Mã', dataIndex: 'code', width: 70 },
+                        { title: 'Chỉ tiêu (B 03-DN)', dataIndex: 'name_vi' },
+                        {
+                          title: 'Số tiền (VND)',
+                          dataIndex: 'amount',
+                          align: 'right' as const,
+                          render: (v: string) => formatVnd(v),
+                        },
+                      ]}
+                    />
+                  </>
+                ) : (
+                  <Typography.Text type="secondary">Chưa có dữ liệu Lưu chuyển tiền tệ.</Typography.Text>
+                )}
+              </>
             ),
           },
         ]}

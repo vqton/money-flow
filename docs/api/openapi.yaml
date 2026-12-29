@@ -1278,6 +1278,55 @@ paths:
       responses:
         '200':
           description: General ledger entries and totals
+  /ops/audit-logs:
+    get:
+      summary: List client-plane audit log entries
+      parameters:
+        - name: search
+          in: query
+          required: false
+          schema: { type: string }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+      responses:
+        '200':
+          description: Audit log entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AuditLogEntry' }
+        '401':
+          description: Unauthenticated
+  /payroll/adjustments:
+    get:
+      summary: List non-destructive payroll adjustment runs
+      responses:
+        '200':
+          description: Payroll adjustment runs
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PayrollAdjustment' }
+    post:
+      summary: Post an idempotent non-destructive payroll adjustment run
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePayrollAdjustmentRequest' }
+      responses:
+        '201':
+          description: Created
+        '200':
+          description: Idempotent replay
+        '409':
+          description: Idempotency key conflict
+        '422':
+          description: Closed period or invalid delta
 components:
   schemas:
     LoginRequest:
@@ -1961,3 +2010,47 @@ components:
         lines:
           type: array
           items: { $ref: '#/components/schemas/CashFlowLine' }
+    AuditLogEntry:
+      type: object
+      required: [id, actor_user_id, actor_username, action, entity_type, entity_id, created_at]
+      properties:
+        id: { type: integer }
+        actor_user_id: { type: integer }
+        actor_username: { type: string }
+        action: { type: string }
+        entity_type: { type: string }
+        entity_id: { type: string }
+        details: { type: object, nullable: true }
+        created_at: { type: string, format: date-time }
+    CreatePayrollAdjustmentRequest:
+      type: object
+      required: [period_code, reference_period_code, delta_gross, delta_employer_ins, delta_employee_ins, delta_pit, delta_net, expense_account_code, reason, idempotency_key]
+      properties:
+        period_code: { type: string }
+        reference_period_code: { type: string }
+        delta_gross: { type: string }
+        delta_employer_ins: { type: string }
+        delta_employee_ins: { type: string }
+        delta_pit: { type: string }
+        delta_net: { type: string }
+        expense_account_code: { type: string, default: "642" }
+        insurance_account_code: { type: string, default: "3383" }
+        reason: { type: string }
+        idempotency_key: { type: string }
+    PayrollAdjustment:
+      type: object
+      required: [id, period_code, reference_period_code, voucher_id, delta_gross, delta_employer_ins, delta_employee_ins, delta_pit, delta_net, expense_account_code, insurance_account_code, reason, created_at]
+      properties:
+        id: { type: integer }
+        period_code: { type: string }
+        reference_period_code: { type: string }
+        voucher_id: { type: integer }
+        delta_gross: { type: string }
+        delta_employer_ins: { type: string }
+        delta_employee_ins: { type: string }
+        delta_pit: { type: string }
+        delta_net: { type: string }
+        expense_account_code: { type: string }
+        insurance_account_code: { type: string }
+        reason: { type: string }
+        created_at: { type: string, format: date-time }

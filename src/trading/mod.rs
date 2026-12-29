@@ -754,6 +754,23 @@ pub async fn post_trading_purchase(
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
+    let existing_idem: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM vouchers WHERE company_id = $1 AND idempotency_key = $2",
+    )
+    .bind(&client.company_id)
+    .bind(body.idempotency_key.trim())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    if existing_idem.is_none() {
+        crate::firm::policy_params::validate_vat_rate_for_date(
+            control_pool.get_ref(),
+            vat_rate,
+            body.posting_date,
+        )
+        .await?;
+    }
+
     let sup_exists = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM suppliers WHERE company_id = $1 AND id = $2",
     )
@@ -1363,7 +1380,7 @@ pub async fn post_trading_sale(
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-    // Check idempotency BEFORE stock lock/subtraction so retries after stock depletion still replay 200 OK.
+    // Check idempotency BEFORE stock lock/subtraction & policy expiry checks so retries replay 200 OK.
     let sale_key = body.idempotency_key.trim();
     if let Some((v_id, v_num, v_date, v_period, v_desc, v_status)) =
         sqlx::query_as::<_, (i64, String, NaiveDate, String, String, String)>(
@@ -1407,6 +1424,13 @@ pub async fn post_trading_sale(
             "replayed": true
         })));
     }
+
+    crate::firm::policy_params::validate_vat_rate_for_date(
+        control_pool.get_ref(),
+        vat_rate,
+        body.posting_date,
+    )
+    .await?;
 
     ensure_open_period(&mut tx, &client.company_id, body.posting_date).await?;
 
@@ -1858,25 +1882,34 @@ pub async fn list_trading_purchases(
         ),
     >(
         "SELECT v.id, v.posting_date, v.voucher_number,
-                s.id, s.name, m.warehouse_id, w.name, m.item_id, i.sku,
-                m.qty, m.unit_cost, l.amount, v.status
+                s.id, s.name, mv.warehouse_id, w.name, mv.item_id,
+                CASE WHEN mv.line_count > 1 THEN mv.sku || ' (+' || (mv.line_count - 1)::text || ')' ELSE mv.sku END,
+                mv.total_qty, mv.avg_cost, l.amount, v.status
          FROM vouchers v
          JOIN audit_logs a
            ON a.company_id = v.company_id
           AND a.entity_type = 'voucher'
           AND a.entity_id = v.id::text
-          AND a.action = 'TRADING_PURCHASE'
-         JOIN inventory_movements m
-           ON m.company_id = v.company_id
-          AND m.voucher_id = v.id
-          AND m.movement_type = 'RECEIPT'
+          AND a.action IN ('TRADING_PURCHASE', 'PURCHASE_INVOICE')
+         JOIN (
+           SELECT m.company_id, m.voucher_id,
+                  MIN(m.warehouse_id) AS warehouse_id,
+                  MIN(m.item_id) AS item_id,
+                  MIN(i.sku) AS sku,
+                  COUNT(*) AS line_count,
+                  SUM(m.qty) AS total_qty,
+                  ROUND(SUM(m.total_cost) / NULLIF(SUM(m.qty), 0), 4) AS avg_cost
+           FROM inventory_movements m
+           JOIN items i ON i.company_id = m.company_id AND i.id = m.item_id
+           WHERE m.movement_type = 'RECEIPT'
+           GROUP BY m.company_id, m.voucher_id
+         ) mv ON mv.company_id = v.company_id AND mv.voucher_id = v.id
          JOIN ar_ap_ledger l
            ON l.company_id = v.company_id
           AND l.voucher_id = v.id
           AND l.partner_type = 'SUPPLIER'
          JOIN suppliers s ON s.company_id = v.company_id AND s.id = l.partner_id
-         JOIN warehouses w ON w.company_id = v.company_id AND w.id = m.warehouse_id
-         JOIN items i ON i.company_id = v.company_id AND i.id = m.item_id
+         JOIN warehouses w ON w.company_id = v.company_id AND w.id = mv.warehouse_id
          WHERE v.company_id = $1
          ORDER BY v.posting_date DESC, v.id DESC
          LIMIT 100",
@@ -1964,7 +1997,7 @@ pub async fn list_returnable_receipts(
            ON a.company_id = v.company_id
           AND a.entity_type = 'voucher'
           AND a.entity_id = v.id::text
-          AND a.action = 'TRADING_PURCHASE'
+          AND a.action IN ('TRADING_PURCHASE', 'PURCHASE_INVOICE')
          JOIN ar_ap_ledger l
            ON l.company_id = v.company_id
           AND l.voucher_id = v.id

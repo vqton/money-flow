@@ -218,9 +218,11 @@ export function AppShell({
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
+            gap: 12,
+            minWidth: 0,
           }}
         >
-          <Space size="middle">
+          <Space size="small" style={{ minWidth: 0 }}>
             <ClientSelector
               clients={clients}
               activeCompanyId={me.active_company_id}
@@ -234,13 +236,17 @@ export function AppShell({
                   activePeriod={activePeriod}
                   onChange={onChangePeriod}
                 />
-                <Tag color="geekblue">{regimeLabel}</Tag>
+                <Tag color="geekblue" style={{ marginInlineEnd: 0, whiteSpace: 'nowrap' }}>
+                  {regimeLabel}
+                </Tag>
               </>
             )}
           </Space>
 
-          <Space>
-            <Typography.Text type="secondary">{me.full_name}</Typography.Text>
+          <Space size="small" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
+            <Typography.Text type="secondary" ellipsis style={{ maxWidth: 180, display: 'inline-block', verticalAlign: 'middle' }}>
+              {me.full_name}
+            </Typography.Text>
             <Button icon={<LogoutOutlined />} onClick={onLogout}>
               Đăng xuất
             </Button>

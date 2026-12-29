@@ -147,6 +147,23 @@ pub async fn post_purchase_invoice(
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
+    let existing_idem: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM vouchers WHERE company_id = $1 AND idempotency_key = $2",
+    )
+    .bind(&client.company_id)
+    .bind(body.idempotency_key.trim())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?;
+    if existing_idem.is_none() {
+        crate::firm::policy_params::validate_vat_rate_for_date(
+            control_pool.get_ref(),
+            vat_rate,
+            body.posting_date,
+        )
+        .await?;
+    }
+
     let sup_exists = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM suppliers WHERE company_id = $1 AND id = $2",
     )

@@ -194,15 +194,13 @@ def run_month(month, ids):
                       item, wh, qty, price, rate))
 
     # Trả hàng bán: đơn cuối, để phần thu tiền không phân bổ vào đơn này.
-    # (TT133_2016 không có TK 521; xem docs/demo/BUGS.md)
     movements = get("/api/v1/trading/movements")
-    if REGIME == "TT99_2025":
-        customer, voucher_id, _, d, item, wh, _, price, rate = sales[-1]
-        original = next(m["id"] for m in movements if m.get("voucher_id") == voucher_id)
-        post("/api/v1/trading/sales-returns", {
-            "customer_id": customer, "warehouse_id": wh, "item_id": item, "original_movement_id": original,
-            "posting_date": day(month, d + 1), "qty": "1", "unit_price": str(price), "vat_rate": str(rate),
-            "description": "DEMO Hàng bán bị trả lại", "idempotency_key": f"demo-sret-{month}"})
+    customer, voucher_id, _, d, item, wh, _, price, rate = sales[-1]
+    original = next(m["id"] for m in movements if m.get("voucher_id") == voucher_id)
+    post("/api/v1/trading/sales-returns", {
+        "customer_id": customer, "warehouse_id": wh, "item_id": item, "original_movement_id": original,
+        "posting_date": day(month, d + 1), "qty": "1", "unit_price": str(price), "vat_rate": str(rate),
+        "description": "DEMO Hàng bán bị trả lại", "idempotency_key": f"demo-sret-{month}"})
     # Trả hàng mua: đơn cuối, để phần trả tiền không phân bổ vào đơn này.
     p_sup, p_voucher_id, _, p_d, p_wh, p_item, p_cost = purchases[-1]
     p_original = next(
@@ -218,8 +216,7 @@ def run_month(month, ids):
         "from_warehouse_id": whs[0], "to_warehouse_id": whs[1], "item_id": items[0],
         "movement_date": day(month, 25), "qty": "3", "idempotency_key": f"demo-trf-{month}"})
 
-    ar_targets = [s[:4] for s in (sales[:-1] if REGIME == "TT99_2025" else sales)]
-    settle("ar", "customer_id", ids, ar_targets, month, rng, bank)
+    settle("ar", "customer_id", ids, [s[:4] for s in sales[:-1]], month, rng, bank)
     settle("ap", "supplier_id", ids, [p[:4] for p in purchases[:-1]], month, rng, bank)
 
     direct("BANK_OUT", day(month, 5), 25_000_000, "642" if REGIME == "TT99_2025" else "6422",

@@ -304,6 +304,14 @@ export const glApi = {
       `/api/v1/accounting/vouchers/${encodeURIComponent(String(id))}/void`,
       { method: 'POST', body: JSON.stringify({ reason }) },
     ),
+  generalLedger: (accountCode?: string, fromDate?: string, toDate?: string) => {
+    const qs = new URLSearchParams();
+    if (accountCode) qs.set('account_code', accountCode);
+    if (fromDate) qs.set('from_date', fromDate);
+    if (toDate) qs.set('to_date', toDate);
+    const query = qs.toString() ? `?${qs.toString()}` : '';
+    return apiFetch<GeneralLedgerResponseDto>(`/api/v1/accounting/general-ledger${query}`);
+  },
   trialBalance: (periodCode?: string) => {
     const query = periodCode ? `?period_code=${encodeURIComponent(periodCode)}` : '';
     return apiFetch<TrialBalanceRowDto[]>(`/api/v1/accounting/gl/trial-balance${query}`);
@@ -753,6 +761,10 @@ export const reportingApi = {
     apiFetch<FinancialNotesDto>(
       `/api/v1/reports/financial-notes?as_of=${encodeURIComponent(asOf)}&period_code=${encodeURIComponent(periodCode)}`,
     ),
+  cashFlow: (fromDate: string, toDate: string) =>
+    apiFetch<CashFlowStatementDto>(
+      `/api/v1/reports/cash-flow?from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
+    ),
   downloadHtkkBctcXml: (asOf: string, periodCode: string) =>
     downloadClientXml(
       `/api/v1/reports/htkk/bctc?as_of=${encodeURIComponent(asOf)}&period_code=${encodeURIComponent(periodCode)}`,
@@ -983,6 +995,136 @@ export interface RunPayrollResponseDto {
   replayed: boolean;
 }
 
+export interface PayrollAdjustmentDto {
+  id: number;
+  period_code: string;
+  reference_period_code: string;
+  voucher_id: number;
+  delta_gross: string;
+  delta_employer_ins: string;
+  delta_employee_ins: string;
+  delta_pit: string;
+  delta_net: string;
+  reason: string;
+  created_at: string;
+}
+
+export interface CreatePayrollAdjustmentRequest {
+  period_code: string;
+  reference_period_code: string;
+  delta_gross: string;
+  delta_employer_ins: string;
+  delta_employee_ins: string;
+  delta_pit: string;
+  delta_net: string;
+  expense_account_code: string;
+  reason: string;
+  idempotency_key: string;
+}
+
+export interface RunPayrollAdjustmentResponseDto {
+  adjustment: PayrollAdjustmentDto;
+  replayed: boolean;
+}
+
+export interface GeneralLedgerEntryDto {
+  voucher_id: number;
+  voucher_number: string;
+  posting_date: string;
+  period_code: string;
+  description: string;
+  account_code: string;
+  account_name: string;
+  debit: string;
+  credit: string;
+  status: string;
+}
+
+export interface GeneralLedgerResponseDto {
+  from_date: string;
+  to_date: string;
+  account_code: string | null;
+  opening_debit: string;
+  opening_credit: string;
+  period_debit: string;
+  period_credit: string;
+  closing_debit: string;
+  closing_credit: string;
+  entries: GeneralLedgerEntryDto[];
+}
+
+export interface CashFlowLineDto {
+  code: string;
+  name_vi: string;
+  amount: string;
+}
+
+export interface CashFlowStatementDto {
+  from_date: string;
+  to_date: string;
+  operating_cash_flow: string;
+  investing_cash_flow: string;
+  financing_cash_flow: string;
+  net_cash_flow: string;
+  opening_cash: string;
+  closing_cash: string;
+  is_reconciled: boolean;
+  lines: CashFlowLineDto[];
+}
+
+export interface AuditLogEntryDto {
+  id: number;
+  actor_user_id: number;
+  actor_username: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  details: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface ConstructionProjectDto {
+  id: number;
+  code: string;
+  name: string;
+  contract_value: string;
+  status: string;
+}
+
+export interface ServiceContractDto {
+  id: number;
+  code: string;
+  customer_id: number;
+  title: string;
+  contract_value: string;
+  status: string;
+}
+
+export interface ProjectWipSummaryDto {
+  project_id: number;
+  code: string;
+  name: string;
+  contract_value: string;
+  actual_cost: string;
+  variance: string;
+  status: string;
+}
+
+export const industriesApi = {
+  listProjects: () => apiFetch<ConstructionProjectDto[]>('/api/v1/construction/projects'),
+  getProjectWipSummary: (id: number) =>
+    apiFetch<ProjectWipSummaryDto>(`/api/v1/construction/projects/${id}/wip-summary`),
+  listContracts: () => apiFetch<ServiceContractDto[]>('/api/v1/services/contracts'),
+};
+
+export const opsApi = {
+  listAuditLogs: (search?: string, limit = 100) => {
+    const qs = new URLSearchParams({ limit: String(limit) });
+    if (search?.trim()) qs.set('search', search.trim());
+    return apiFetch<AuditLogEntryDto[]>(`/api/v1/ops/audit-logs?${qs.toString()}`);
+  },
+};
+
 export const payrollApi = {
   listRuns: (periodCode?: string) => {
     const qs = periodCode ? `?period_code=${encodeURIComponent(periodCode)}` : '';
@@ -992,6 +1134,12 @@ export const payrollApi = {
     apiFetch<RunPayrollResponseDto>('/api/v1/payroll/runs', {
       method: 'POST',
       body: JSON.stringify({ period_code, idempotency_key }),
+    }),
+  listAdjustments: () => apiFetch<PayrollAdjustmentDto[]>('/api/v1/payroll/adjustments'),
+  createAdjustment: (payload: CreatePayrollAdjustmentRequest) =>
+    apiFetch<RunPayrollAdjustmentResponseDto>('/api/v1/payroll/adjustments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
   listDepartments: () => apiFetch<DepartmentDto[]>('/api/v1/mdm/departments'),
   createDepartment: (payload: { code: string; name: string; default_expense_account?: string }) =>

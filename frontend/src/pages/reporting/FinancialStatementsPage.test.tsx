@@ -51,7 +51,7 @@ describe('FinancialStatementsPage behavioral states', () => {
     const html = renderToStaticMarkup(<FinancialStatementsPage activePeriod="12/2026" />);
     expect(html).toContain('1.000.000.000');
     expect(html).toContain('Cân đối: Tổng Tài sản = Nợ phải trả + Vốn chủ sở hữu');
-    expect(html).toContain('Lưu chuyển Tiền tệ (Sắp có)');
+    expect(html).toContain('Lưu chuyển Tiền tệ (B 03-DN — 2026-12)');
     expect(html).toContain('Thuyết minh BCTC (B 09-DN)');
     expect(html).toContain('Xuất XML HTKK BCTC');
   });
