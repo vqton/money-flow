@@ -287,6 +287,28 @@ describe('FinancialStatementsPage behavioral states', () => {
     expect(filtered.some((r) => r.code === '02')).toBe(false);
     expect(filtered.some((r) => r.code === '10')).toBe(true);
     expect(filtered.some((r) => r.code === '60')).toBe(true);
+
+    const tt133Rows = buildIncomeStatementRows(
+      {
+        regime_code: 'TT133_2016',
+        form_code: 'B02-DNN',
+        period_code: '2026-12',
+        gross_revenue: '50000000',
+        revenue_deductions: '0',
+        revenue: '50000000',
+        cogs: '0',
+        gross_profit: '50000000',
+        selling_expenses: '0',
+        admin_expenses: '37050000',
+        operating_expenses: '37050000',
+        operating_profit: '12950000',
+        net_profit: '12950000',
+      },
+      false,
+    );
+    expect(tt133Rows.find((r) => r.code === '24')?.current_amount).toBe('37050000.0000');
+    expect(tt133Rows.some((r) => r.code === '25')).toBe(false);
+    expect(tt133Rows.some((r) => r.code === '26')).toBe(false);
   });
 
   it('renders B 02-DN 5-column DOM table and error Alert when pl tab is active', () => {

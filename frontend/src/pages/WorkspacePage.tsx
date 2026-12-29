@@ -432,7 +432,12 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
         />
       )}
       {route === 'ACC-GL-004' && <GeneralLedgerPage activePeriod={activePeriod} />}
-      {route === 'ACC-GL-005' && <TrialBalancePage activePeriod={activePeriod} />}
+      {route === 'ACC-GL-005' && (
+        <TrialBalancePage
+          activePeriod={activePeriod}
+          regimeCode={companyProfile?.regime_code}
+        />
+      )}
       {route === 'ACC-GL-006' && (
         <PeriodClosePage
           activePeriod={activePeriod}

@@ -190,31 +190,58 @@ export function buildIncomeStatementRows(
       is_total: false,
       account_hint: '635',
     },
-    {
-      code: '25',
-      name_vi: '8. Chi phí bán hàng',
-      note_ref: 'VI.08',
-      current_amount: data.selling_expenses ?? '0',
-      prior_amount: p?.selling_expenses ?? '0',
-      is_total: false,
-      account_hint: '641',
-    },
-    {
-      code: '26',
-      name_vi: '9. Chi phí quản lý doanh nghiệp',
-      note_ref: 'VI.08',
-      current_amount: data.admin_expenses ?? data.operating_expenses,
-      prior_amount: p?.admin_expenses ?? p?.operating_expenses ?? '0',
-      is_total: false,
-      account_hint: '642',
-    },
-    {
-      code: '30',
-      name_vi: '10. Lợi nhuận thuần từ HĐKD {30 = 20 + (21 - 22) - (25 + 26)}',
-      current_amount: curOpProfit,
-      prior_amount: priorOpProfit,
-      is_total: true,
-    },
+    ...(data.regime_code === 'TT133_2016'
+      ? [
+          {
+            code: '24',
+            name_vi: '8. Chi phí quản lý kinh doanh',
+            note_ref: 'VI.04',
+            current_amount: addDecimalStrings(
+              data.selling_expenses ?? '0',
+              data.admin_expenses ?? data.operating_expenses,
+            ),
+            prior_amount: addDecimalStrings(
+              p?.selling_expenses ?? '0',
+              p?.admin_expenses ?? p?.operating_expenses ?? '0',
+            ),
+            is_total: false,
+            account_hint: '642',
+          },
+          {
+            code: '30',
+            name_vi: '9. Lợi nhuận thuần từ HĐKD {30 = 20 + (21 - 22) - 24}',
+            current_amount: curOpProfit,
+            prior_amount: priorOpProfit,
+            is_total: true,
+          },
+        ]
+      : [
+          {
+            code: '25',
+            name_vi: '8. Chi phí bán hàng',
+            note_ref: 'VI.08',
+            current_amount: data.selling_expenses ?? '0',
+            prior_amount: p?.selling_expenses ?? '0',
+            is_total: false,
+            account_hint: '641',
+          },
+          {
+            code: '26',
+            name_vi: '9. Chi phí quản lý doanh nghiệp',
+            note_ref: 'VI.08',
+            current_amount: data.admin_expenses ?? data.operating_expenses,
+            prior_amount: p?.admin_expenses ?? p?.operating_expenses ?? '0',
+            is_total: false,
+            account_hint: '642',
+          },
+          {
+            code: '30',
+            name_vi: '10. Lợi nhuận thuần từ HĐKD {30 = 20 + (21 - 22) - (25 + 26)}',
+            current_amount: curOpProfit,
+            prior_amount: priorOpProfit,
+            is_total: true,
+          },
+        ]),
     {
       code: '31',
       name_vi: '11. Thu nhập khác',
