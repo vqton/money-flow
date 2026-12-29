@@ -86,3 +86,34 @@ export function isZeroDecimal(value: string | number | null | undefined): boolea
   if (!s) return true;
   return !/[1-9]/.test(s);
 }
+
+function parseScaled4(raw: string | null | undefined): bigint {
+  const s = (raw ?? '0').trim();
+  if (!s) return 0n;
+  const neg = s.startsWith('-');
+  const body = neg ? s.slice(1) : s;
+  const [intPart = '0', fracPart = ''] = body.split('.');
+  const cleanInt = intPart.replace(/[^\d]/g, '') || '0';
+  const cleanFrac = fracPart.replace(/[^\d]/g, '').padEnd(4, '0').slice(0, 4);
+  const scaled = BigInt(cleanInt) * 10000n + BigInt(cleanFrac);
+  return neg ? -scaled : scaled;
+}
+
+function formatScaled4(val: bigint): string {
+  const neg = val < 0n;
+  const abs = neg ? -val : val;
+  const intPart = abs / 10000n;
+  const fracPart = (abs % 10000n).toString().padStart(4, '0');
+  const prefix = neg && abs > 0n ? '-' : '';
+  return `${prefix}${intPart}.${fracPart}`;
+}
+
+/** Exact decimal addition without JS floating-point conversion. */
+export function addDecimalStrings(a: string | null | undefined, b: string | null | undefined): string {
+  return formatScaled4(parseScaled4(a) + parseScaled4(b));
+}
+
+/** Exact decimal subtraction (a - b) without JS floating-point conversion. */
+export function subDecimalStrings(a: string | null | undefined, b: string | null | undefined): string {
+  return formatScaled4(parseScaled4(a) - parseScaled4(b));
+}

@@ -742,6 +742,17 @@ export interface BalanceSheetLineDto {
 export type IncomeStatementDto = components['schemas']['IncomeStatement'] & {
   regime_code?: string;
   form_code?: string;
+  gross_revenue?: string;
+  revenue_deductions?: string;
+  financial_income?: string;
+  financial_expenses?: string;
+  selling_expenses?: string;
+  admin_expenses?: string;
+  operating_profit?: string;
+  other_income?: string;
+  other_expenses?: string;
+  cit_expense?: string;
+  prior_period?: IncomeStatementDto | null;
 };
 export type BalanceSheetDto = components['schemas']['BalanceSheet'] & {
   regime_code?: string;

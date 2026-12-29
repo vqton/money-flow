@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { formatReportAmount, formatVnd, isZeroDecimal, periodEndDate, toPeriodCode } from './format';
+import {
+  addDecimalStrings,
+  formatReportAmount,
+  formatVnd,
+  isZeroDecimal,
+  periodEndDate,
+  subDecimalStrings,
+  toPeriodCode,
+} from './format';
 
 describe('reporting format helpers', () => {
   it('formats Decimal strings in Vietnamese locale without float drift', () => {
@@ -13,6 +21,8 @@ describe('reporting format helpers', () => {
     expect(isZeroDecimal('0.0000')).toBe(true);
     expect(isZeroDecimal('0')).toBe(true);
     expect(isZeroDecimal('0.0001')).toBe(false);
+    expect(addDecimalStrings('570000000.1234', '15000000.8766')).toBe('585000001.0000');
+    expect(subDecimalStrings('20000000', '25000000')).toBe('-5000000.0000');
   });
 
   it('converts MM/YYYY to YYYY-MM and month-end date', () => {

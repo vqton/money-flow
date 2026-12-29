@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Button,
@@ -24,18 +24,25 @@ import {
   ReloadOutlined,
 } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { reportingApi, type BalanceSheetLineDto } from '../../api/client';
 import {
+  reportingApi,
+  type BalanceSheetLineDto,
+  type IncomeStatementDto,
+} from '../../api/client';
+import {
+  addDecimalStrings,
   formatReportAmount,
   formatVnd,
   getErrorMessage,
   isZeroDecimal,
   periodEndDate,
+  subDecimalStrings,
   toPeriodCode,
 } from './format';
 
 export interface FinancialStatementsPageProps {
   activePeriod: string;
+  defaultTab?: 'bs' | 'pl' | 'notes' | 'cf';
   onOpenGeneralLedger?: () => void;
 }
 
@@ -74,6 +81,198 @@ const BS_ACCOUNT_HINT: Record<string, string> = {
   '421': '421',
 };
 
+export interface IncomeStatementLineRow {
+  code: string;
+  name_vi: string;
+  note_ref?: string;
+  current_amount: string;
+  prior_amount: string;
+  is_total: boolean;
+  is_indented?: boolean;
+  account_hint?: string;
+}
+
+interface DrillLineState {
+  code: string;
+  name_vi: string;
+  currentLabel: string;
+  currentAmount: string;
+  priorLabel: string;
+  priorAmount: string;
+  accountHint?: string;
+}
+
+/** Builds all 16 statutory B 02-DN / B02-DNN lines from IncomeStatementDto + prior_period. */
+export function buildIncomeStatementRows(
+  data: IncomeStatementDto,
+  hideZeroRows: boolean,
+): IncomeStatementLineRow[] {
+  const p = data.prior_period;
+  const curOtherProfit = subDecimalStrings(data.other_income ?? '0', data.other_expenses ?? '0');
+  const priorOtherProfit = subDecimalStrings(p?.other_income ?? '0', p?.other_expenses ?? '0');
+  const curOpProfit =
+    data.operating_profit ??
+    subDecimalStrings(
+      addDecimalStrings(
+        data.gross_profit,
+        subDecimalStrings(data.financial_income ?? '0', data.financial_expenses ?? '0'),
+      ),
+      data.operating_expenses,
+    );
+  const priorOpProfit =
+    p?.operating_profit ??
+    subDecimalStrings(
+      addDecimalStrings(
+        p?.gross_profit ?? '0',
+        subDecimalStrings(p?.financial_income ?? '0', p?.financial_expenses ?? '0'),
+      ),
+      p?.operating_expenses ?? '0',
+    );
+  const curPbt = addDecimalStrings(curOpProfit, curOtherProfit);
+  const priorPbt = addDecimalStrings(priorOpProfit, priorOtherProfit);
+
+  const rows: IncomeStatementLineRow[] = [
+    {
+      code: '01',
+      name_vi: '1. Doanh thu bán hàng và cung cấp dịch vụ',
+      note_ref: 'VI.01',
+      current_amount: data.gross_revenue ?? data.revenue,
+      prior_amount: p?.gross_revenue ?? p?.revenue ?? '0',
+      is_total: false,
+      account_hint: '511',
+    },
+    {
+      code: '02',
+      name_vi: '2. Các khoản giảm trừ doanh thu',
+      note_ref: 'VI.02',
+      current_amount: data.revenue_deductions ?? '0',
+      prior_amount: p?.revenue_deductions ?? '0',
+      is_total: false,
+      account_hint: '521',
+    },
+    {
+      code: '10',
+      name_vi: '3. Doanh thu thuần về bán hàng và CCDV (10 = 01 - 02)',
+      current_amount: data.revenue,
+      prior_amount: p?.revenue ?? '0',
+      is_total: true,
+      account_hint: '511 - 521',
+    },
+    {
+      code: '11',
+      name_vi: '4. Giá vốn hàng bán',
+      note_ref: 'VI.03',
+      current_amount: data.cogs,
+      prior_amount: p?.cogs ?? '0',
+      is_total: false,
+      account_hint: '632',
+    },
+    {
+      code: '20',
+      name_vi: '5. Lợi nhuận gộp về bán hàng và CCDV (20 = 10 - 11)',
+      current_amount: data.gross_profit,
+      prior_amount: p?.gross_profit ?? '0',
+      is_total: true,
+    },
+    {
+      code: '21',
+      name_vi: '6. Doanh thu hoạt động tài chính',
+      note_ref: 'VI.04',
+      current_amount: data.financial_income ?? '0',
+      prior_amount: p?.financial_income ?? '0',
+      is_total: false,
+      account_hint: '515',
+    },
+    {
+      code: '22',
+      name_vi: '7. Chi phí tài chính',
+      note_ref: 'VI.05',
+      current_amount: data.financial_expenses ?? '0',
+      prior_amount: p?.financial_expenses ?? '0',
+      is_total: false,
+      account_hint: '635',
+    },
+    {
+      code: '25',
+      name_vi: '8. Chi phí bán hàng',
+      note_ref: 'VI.08',
+      current_amount: data.selling_expenses ?? '0',
+      prior_amount: p?.selling_expenses ?? '0',
+      is_total: false,
+      account_hint: '641',
+    },
+    {
+      code: '26',
+      name_vi: '9. Chi phí quản lý doanh nghiệp',
+      note_ref: 'VI.08',
+      current_amount: data.admin_expenses ?? data.operating_expenses,
+      prior_amount: p?.admin_expenses ?? p?.operating_expenses ?? '0',
+      is_total: false,
+      account_hint: '642',
+    },
+    {
+      code: '30',
+      name_vi: '10. Lợi nhuận thuần từ HĐKD {30 = 20 + (21 - 22) - (25 + 26)}',
+      current_amount: curOpProfit,
+      prior_amount: priorOpProfit,
+      is_total: true,
+    },
+    {
+      code: '31',
+      name_vi: '11. Thu nhập khác',
+      note_ref: 'VI.06',
+      current_amount: data.other_income ?? '0',
+      prior_amount: p?.other_income ?? '0',
+      is_total: false,
+      account_hint: '711',
+    },
+    {
+      code: '32',
+      name_vi: '12. Chi phí khác',
+      note_ref: 'VI.07',
+      current_amount: data.other_expenses ?? '0',
+      prior_amount: p?.other_expenses ?? '0',
+      is_total: false,
+      account_hint: '811',
+    },
+    {
+      code: '40',
+      name_vi: '13. Lợi nhuận khác (40 = 31 - 32)',
+      current_amount: curOtherProfit,
+      prior_amount: priorOtherProfit,
+      is_total: true,
+    },
+    {
+      code: '50',
+      name_vi: '14. Tổng lợi nhuận kế toán trước thuế (50 = 30 + 40)',
+      current_amount: curPbt,
+      prior_amount: priorPbt,
+      is_total: true,
+    },
+    {
+      code: '51',
+      name_vi: '15. Chi phí thuế TNDN hiện hành',
+      note_ref: 'VI.10',
+      current_amount: data.cit_expense ?? '0',
+      prior_amount: p?.cit_expense ?? '0',
+      is_total: false,
+      account_hint: '8211',
+    },
+    {
+      code: '60',
+      name_vi: '16. Lợi nhuận sau thuế TNDN (60 = 50 - 51)',
+      current_amount: data.net_profit,
+      prior_amount: p?.net_profit ?? '0',
+      is_total: true,
+    },
+  ];
+
+  if (!hideZeroRows) return rows;
+  return rows.filter(
+    (r) => r.is_total || !isZeroDecimal(r.current_amount) || !isZeroDecimal(r.prior_amount),
+  );
+}
+
 function getBsLineMeta(code: string, isTt133 = false): BsLineMeta {
   const sectionTotals = isTt133
     ? ['100', '200', '300', '400', '500', '600']
@@ -106,11 +305,12 @@ function getBsLineMeta(code: string, isTt133 = false): BsLineMeta {
 
 export function FinancialStatementsPage({
   activePeriod,
+  defaultTab = 'bs',
   onOpenGeneralLedger,
 }: FinancialStatementsPageProps) {
   const periodCode = toPeriodCode(activePeriod);
   const defaultAsOf = periodEndDate(activePeriod);
-  const [activeTab, setActiveTab] = useState<'bs' | 'pl' | 'notes' | 'cf'>('bs');
+  const [activeTab, setActiveTab] = useState<'bs' | 'pl' | 'notes' | 'cf'>(defaultTab);
   const [paramsOpen, setParamsOpen] = useState(false);
   const [customAsOf, setCustomAsOf] = useState<string | null>(null);
   const [draftAsOf, setDraftAsOf] = useState<string>(defaultAsOf);
@@ -118,7 +318,12 @@ export function FinancialStatementsPage({
   const [draftHideZero, setDraftHideZero] = useState(false);
   const [negativeInParens, setNegativeInParens] = useState(true);
   const [draftNegativeParens, setDraftNegativeParens] = useState(true);
-  const [drillLine, setDrillLine] = useState<BalanceSheetLineDto | null>(null);
+  const [drillLine, setDrillLine] = useState<DrillLineState | null>(null);
+
+  useEffect(() => {
+    setDrillLine(null);
+    setCustomAsOf(null);
+  }, [activePeriod]);
 
   const asOf = customAsOf ?? defaultAsOf;
 
@@ -181,27 +386,7 @@ export function FinancialStatementsPage({
       )
     : rawBsLines;
 
-  const isRows = isQuery.data
-    ? [
-        { code: '10', name: 'Doanh thu thuần (511*)', amount: isQuery.data.revenue },
-        { code: '11', name: 'Giá vốn hàng bán (632*)', amount: isQuery.data.cogs },
-        { code: '20', name: 'Lợi nhuận gộp', amount: isQuery.data.gross_profit },
-        { code: '25', name: 'Chi phí bán hàng & QLDN (641*, 642*)', amount: isQuery.data.operating_expenses },
-        { code: '50', name: 'Lợi nhuận hoạt động kinh doanh', amount: isQuery.data.net_profit },
-      ]
-    : [];
-
-  const valueColumns = [
-    { title: 'Mã số', dataIndex: 'code', width: 90 },
-    { title: 'Chỉ tiêu', dataIndex: 'name' },
-    {
-      title: 'Số tiền (VND)',
-      dataIndex: 'amount',
-      align: 'right' as const,
-      width: 200,
-      render: (v: string) => formatReportAmount(v, negativeInParens),
-    },
-  ];
+  const isRows = isQuery.data ? buildIncomeStatementRows(isQuery.data, hideZeroRows) : [];
 
   const bsFormLabel = bsQuery.data?.form_code ?? (isTt133 ? 'B01a-DNN' : 'B 01-DN');
   const isFormLabel = isQuery.data?.form_code ?? (isTt133 ? 'B02-DNN' : 'B 02-DN');
@@ -281,8 +466,15 @@ export function FinancialStatementsPage({
           </Button>
           <Button
             icon={<ReloadOutlined />}
-            loading={bsQuery.isFetching}
-            onClick={() => void bsQuery.refetch()}
+            loading={
+              bsQuery.isFetching || isQuery.isFetching || notesQuery.isFetching || cfQuery.isFetching
+            }
+            onClick={() => {
+              void bsQuery.refetch();
+              void isQuery.refetch();
+              void notesQuery.refetch();
+              void cfQuery.refetch();
+            }}
           >
             Nạp lại
           </Button>
@@ -418,7 +610,17 @@ export function FinancialStatementsPage({
                                 fontVariantNumeric: 'tabular-nums',
                                 fontWeight: meta.isTotal ? 600 : 400,
                               }}
-                              onClick={() => setDrillLine(r)}
+                              onClick={() =>
+                                setDrillLine({
+                                  code: r.code,
+                                  name_vi: r.name_vi,
+                                  currentLabel: 'Số cuối năm',
+                                  currentAmount: r.closing_amount,
+                                  priorLabel: 'Số đầu năm',
+                                  priorAmount: r.opening_amount,
+                                  accountHint: meta.accountHint,
+                                })
+                              }
                             >
                               {text}
                             </Button>
@@ -466,12 +668,99 @@ export function FinancialStatementsPage({
                 {isQuery.isLoading ? (
                   <Spin />
                 ) : (
-                  <Table
+                  <Table<IncomeStatementLineRow>
                     rowKey="code"
+                    size="small"
                     pagination={false}
                     dataSource={isRows}
                     locale={{ emptyText: 'Chưa có số liệu Báo cáo KQ hoạt động kinh doanh.' }}
-                    columns={valueColumns}
+                    columns={[
+                      {
+                        title: 'Chỉ tiêu',
+                        dataIndex: 'name_vi',
+                        render: (name: string, r) => (
+                          <span
+                            style={{
+                              paddingLeft: r.is_indented ? 20 : 0,
+                              fontWeight: r.is_total ? 600 : 400,
+                            }}
+                          >
+                            {name}
+                          </span>
+                        ),
+                      },
+                      {
+                        title: 'Mã số',
+                        dataIndex: 'code',
+                        width: 80,
+                        align: 'center' as const,
+                        render: (code: string, r) => (
+                          <span style={{ fontWeight: r.is_total ? 600 : 400 }}>{code}</span>
+                        ),
+                      },
+                      {
+                        title: 'Thuyết minh',
+                        dataIndex: 'note_ref',
+                        width: 110,
+                        align: 'center' as const,
+                        render: (noteRef?: string) =>
+                          noteRef ? (
+                            <Button
+                              type="link"
+                              size="small"
+                              onClick={() => setActiveTab('notes')}
+                            >
+                              {noteRef}
+                            </Button>
+                          ) : null,
+                      },
+                      {
+                        title: 'Kỳ này',
+                        dataIndex: 'current_amount',
+                        width: 170,
+                        align: 'right' as const,
+                        render: (v: string, r) => (
+                          <Button
+                            type="link"
+                            size="small"
+                            style={{
+                              padding: 0,
+                              fontVariantNumeric: 'tabular-nums',
+                              fontWeight: r.is_total ? 600 : 400,
+                            }}
+                            onClick={() =>
+                              setDrillLine({
+                                code: r.code,
+                                name_vi: r.name_vi,
+                                currentLabel: 'Kỳ này',
+                                currentAmount: r.current_amount,
+                                priorLabel: 'Kỳ trước',
+                                priorAmount: r.prior_amount,
+                                accountHint: r.account_hint,
+                              })
+                            }
+                          >
+                            {formatReportAmount(v, negativeInParens)}
+                          </Button>
+                        ),
+                      },
+                      {
+                        title: 'Kỳ trước',
+                        dataIndex: 'prior_amount',
+                        width: 170,
+                        align: 'right' as const,
+                        render: (v: string, r) => (
+                          <span
+                            style={{
+                              fontVariantNumeric: 'tabular-nums',
+                              fontWeight: r.is_total ? 600 : 400,
+                            }}
+                          >
+                            {formatReportAmount(v, negativeInParens)}
+                          </span>
+                        ),
+                      },
+                    ]}
                   />
                 )}
               </>
@@ -628,13 +917,13 @@ export function FinancialStatementsPage({
             <Descriptions bordered size="small" column={1}>
               <Descriptions.Item label="Mã chỉ tiêu">{drillLine.code}</Descriptions.Item>
               <Descriptions.Item label="Tài khoản cấu thành">
-                {getBsLineMeta(drillLine.code).accountHint ?? 'Theo bảng công thức thông tư'}
+                {drillLine.accountHint ?? 'Theo bảng công thức thông tư'}
               </Descriptions.Item>
-              <Descriptions.Item label="Số cuối năm">
-                {formatReportAmount(drillLine.closing_amount, negativeInParens)} đ
+              <Descriptions.Item label={drillLine.currentLabel}>
+                {formatReportAmount(drillLine.currentAmount, negativeInParens)} đ
               </Descriptions.Item>
-              <Descriptions.Item label="Số đầu năm">
-                {formatReportAmount(drillLine.opening_amount, negativeInParens)} đ
+              <Descriptions.Item label={drillLine.priorLabel}>
+                {formatReportAmount(drillLine.priorAmount, negativeInParens)} đ
               </Descriptions.Item>
             </Descriptions>
             {onOpenGeneralLedger && (

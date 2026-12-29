@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { useQuery } from '@tanstack/react-query';
-import { FinancialStatementsPage } from './FinancialStatementsPage';
+import { buildIncomeStatementRows, FinancialStatementsPage } from './FinancialStatementsPage';
 
 vi.mock('@tanstack/react-query', async () => {
   const actual = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
@@ -227,6 +227,117 @@ describe('FinancialStatementsPage behavioral states', () => {
     expect(html).toContain('Tham số');
     expect(html).toContain('Nạp lại');
     expect(html).toContain('Xuất khẩu');
+  });
+
+  it('builds 16 statutory B 02-DN lines with derived 40/50, prior_period comparison, and hideZeroRows filter', () => {
+    const rows = buildIncomeStatementRows(
+      {
+        regime_code: 'TT99_2025',
+        form_code: 'B 02-DN',
+        period_code: '2026-12',
+        gross_revenue: '2450000000',
+        revenue_deductions: '0',
+        revenue: '2450000000',
+        cogs: '1420000000',
+        gross_profit: '1030000000',
+        financial_income: '15000000',
+        financial_expenses: '5000000',
+        selling_expenses: '180000000',
+        admin_expenses: '240000000',
+        operating_expenses: '420000000',
+        operating_profit: '620000000',
+        other_income: '20000000',
+        other_expenses: '5000000',
+        cit_expense: '127000000',
+        net_profit: '508000000',
+        prior_period: {
+          period_code: '2026-11',
+          gross_revenue: '1000000000',
+          revenue_deductions: '0',
+          revenue: '1000000000',
+          cogs: '600000000',
+          gross_profit: '400000000',
+          operating_expenses: '100000000',
+          net_profit: '300000000',
+        },
+      },
+      false,
+    );
+    expect(rows).toHaveLength(16);
+    expect(rows.find((r) => r.code === '40')?.current_amount).toBe('15000000.0000');
+    expect(rows.find((r) => r.code === '50')?.current_amount).toBe('635000000.0000');
+    expect(rows.find((r) => r.code === '01')?.prior_amount).toBe('1000000000');
+
+    const filtered = buildIncomeStatementRows(
+      {
+        period_code: '2026-12',
+        gross_revenue: '1000000',
+        revenue_deductions: '0',
+        revenue: '1000000',
+        cogs: '0',
+        gross_profit: '1000000',
+        operating_expenses: '0',
+        net_profit: '1000000',
+      },
+      true,
+    );
+    expect(filtered.some((r) => r.code === '02')).toBe(false);
+    expect(filtered.some((r) => r.code === '10')).toBe(true);
+    expect(filtered.some((r) => r.code === '60')).toBe(true);
+  });
+
+  it('renders B 02-DN 5-column DOM table and error Alert when pl tab is active', () => {
+    mockedUseQuery.mockImplementation((opts) => {
+      const key = (opts as { queryKey: string[] }).queryKey;
+      if (key[1] === 'income-statement') {
+        return {
+          data: {
+            regime_code: 'TT99_2025',
+            form_code: 'B 02-DN',
+            period_code: '2026-12',
+            gross_revenue: '100000000',
+            revenue_deductions: '0',
+            revenue: '100000000',
+            cogs: '80000000',
+            gross_profit: '20000000',
+            operating_expenses: '5000000',
+            net_profit: '15000000',
+            prior_period: {
+              period_code: '2026-11',
+              revenue: '0',
+              cogs: '0',
+              gross_profit: '0',
+              operating_expenses: '154555000',
+              net_profit: '-154555000',
+            },
+          },
+          isLoading: false,
+          isError: false,
+          error: null,
+        } as unknown as ReturnType<typeof useQuery>;
+      }
+      return { data: undefined, isLoading: false, isError: false, error: null } as unknown as ReturnType<typeof useQuery>;
+    });
+    const plHtml = renderToStaticMarkup(<FinancialStatementsPage activePeriod="12/2026" defaultTab="pl" />);
+    expect(plHtml).toContain('Kỳ này');
+    expect(plHtml).toContain('Kỳ trước');
+    expect(plHtml).toContain('VI.01');
+    expect(plHtml).toContain('(154.555.000)');
+
+    mockedUseQuery.mockImplementation((opts) => {
+      const key = (opts as { queryKey: string[] }).queryKey;
+      if (key[1] === 'income-statement') {
+        return {
+          data: undefined,
+          isLoading: false,
+          isError: true,
+          error: new Error('IS_LOAD_ERR'),
+        } as unknown as ReturnType<typeof useQuery>;
+      }
+      return { data: undefined, isLoading: false, isError: false, error: null } as unknown as ReturnType<typeof useQuery>;
+    });
+    const errHtml = renderToStaticMarkup(<FinancialStatementsPage activePeriod="12/2026" defaultTab="pl" />);
+    expect(errHtml).toContain('IS_LOAD_ERR');
   });
 
   it('renders error alert when balance sheet API fails', () => {
