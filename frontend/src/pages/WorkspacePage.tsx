@@ -483,7 +483,13 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       )}
       {route === 'ACC-ARAP-001' && <ArApSummaryPage />}
       {route === 'ACC-TAX-001' && <VatDeclarationPage activePeriod={activePeriod} />}
-      {route === 'ACC-REP-001' && <FinancialStatementsPage activePeriod={activePeriod} />}
+      {route === 'ACC-REP-001' && (
+        <FinancialStatementsPage
+          key={`${activeCompanyId ?? 'none'}-${activePeriod}`}
+          activePeriod={activePeriod}
+          onOpenGeneralLedger={() => setRoute('ACC-GL-004')}
+        />
+      )}
       {route === 'AUTH-002' && <ProfilePage me={me} />}
       {route === 'FIRM-OPS-001' &&
         (me.is_system_admin === true ? (

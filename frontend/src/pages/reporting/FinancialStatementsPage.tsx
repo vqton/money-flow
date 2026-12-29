@@ -1,11 +1,126 @@
-import { Alert, Button, Card, Space, Spin, Table, Tabs, Tag, Typography, message } from 'antd';
+import { useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Descriptions,
+  Drawer,
+  Dropdown,
+  Input,
+  Modal,
+  Space,
+  Spin,
+  Switch,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import {
+  DownloadOutlined,
+  FilterOutlined,
+  PrinterOutlined,
+  ReloadOutlined,
+} from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { reportingApi } from '../../api/client';
-import { formatVnd, getErrorMessage, periodEndDate, toPeriodCode } from './format';
+import { reportingApi, type BalanceSheetLineDto } from '../../api/client';
+import {
+  formatReportAmount,
+  formatVnd,
+  getErrorMessage,
+  isZeroDecimal,
+  periodEndDate,
+  toPeriodCode,
+} from './format';
 
-export function FinancialStatementsPage({ activePeriod }: { activePeriod: string }) {
+export interface FinancialStatementsPageProps {
+  activePeriod: string;
+  onOpenGeneralLedger?: () => void;
+}
+
+interface BsLineMeta {
+  level: 0 | 1 | 2;
+  isTotal: boolean;
+  noteRef?: string;
+  accountHint?: string;
+}
+
+const BS_NOTE_MAP: Record<string, string> = {
+  '110': 'V.01',
+  '120': 'V.02',
+  '131': 'V.03',
+  '140': 'V.04',
+  '220': 'V.08',
+  '311': 'V.16',
+  '313': 'V.17',
+  '410': 'V.25',
+};
+
+const BS_ACCOUNT_HINT: Record<string, string> = {
+  '110': '111, 112',
+  '111': '111, 112',
+  '131': '131 (Dư Nợ)',
+  '132': '331 (Dư Nợ)',
+  '140': '151..158',
+  '141': '151..158',
+  '222': '211, 213',
+  '223': '214',
+  '311': '331 (Dư Có)',
+  '312': '131 (Dư Có)',
+  '313': '333',
+  '314': '334',
+  '411': '411',
+  '421': '421',
+};
+
+function getBsLineMeta(code: string, isTt133 = false): BsLineMeta {
+  const sectionTotals = isTt133
+    ? ['100', '200', '300', '400', '500', '600']
+    : ['100', '200', '270', '300', '400', '440'];
+  const isSectionTotal = sectionTotals.includes(code);
+  const isGroupTotal = [
+    '110',
+    '120',
+    '130',
+    '140',
+    '150',
+    '210',
+    '220',
+    '230',
+    '240',
+    '250',
+    '260',
+    '310',
+    '330',
+    '410',
+    '430',
+  ].includes(code);
+  return {
+    level: isSectionTotal ? 0 : isGroupTotal ? 1 : 2,
+    isTotal: isSectionTotal || isGroupTotal,
+    noteRef: BS_NOTE_MAP[code],
+    accountHint: BS_ACCOUNT_HINT[code],
+  };
+}
+
+export function FinancialStatementsPage({
+  activePeriod,
+  onOpenGeneralLedger,
+}: FinancialStatementsPageProps) {
   const periodCode = toPeriodCode(activePeriod);
-  const asOf = periodEndDate(activePeriod);
+  const defaultAsOf = periodEndDate(activePeriod);
+  const [activeTab, setActiveTab] = useState<'bs' | 'pl' | 'notes' | 'cf'>('bs');
+  const [paramsOpen, setParamsOpen] = useState(false);
+  const [customAsOf, setCustomAsOf] = useState<string | null>(null);
+  const [draftAsOf, setDraftAsOf] = useState<string>(defaultAsOf);
+  const [hideZeroRows, setHideZeroRows] = useState(false);
+  const [draftHideZero, setDraftHideZero] = useState(false);
+  const [negativeInParens, setNegativeInParens] = useState(true);
+  const [draftNegativeParens, setDraftNegativeParens] = useState(true);
+  const [drillLine, setDrillLine] = useState<BalanceSheetLineDto | null>(null);
+
+  const asOf = customAsOf ?? defaultAsOf;
 
   const bsQuery = useQuery({
     queryKey: ['reporting', 'balance-sheet', asOf],
@@ -29,13 +144,42 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
     enabled: Boolean(asOf) && Boolean(periodCode),
   });
 
-  const bsRows = bsQuery.data
-    ? [
-        { code: '270', name: 'TỔNG CỘNG TÀI SẢN (1*, 2*)', amount: bsQuery.data.total_assets },
-        { code: '300', name: 'NỢ PHẢI TRẢ (3*)', amount: bsQuery.data.total_liabilities },
-        { code: '400', name: 'VỐN CHỦ SỞ HỮU (4*)', amount: bsQuery.data.total_equity },
-      ]
+  const regimeCode = bsQuery.data?.regime_code ?? isQuery.data?.regime_code ?? 'TT99_2025';
+  const isTt133 = regimeCode === 'TT133_2016';
+
+  const rawBsLines: BalanceSheetLineDto[] = bsQuery.data
+    ? bsQuery.data.lines && bsQuery.data.lines.length > 0
+      ? bsQuery.data.lines
+      : [
+          {
+            code: isTt133 ? '300' : '270',
+            name_vi: 'TỔNG CỘNG TÀI SẢN (1*, 2*)',
+            opening_amount: '0',
+            closing_amount: bsQuery.data.total_assets,
+          },
+          {
+            code: isTt133 ? '400' : '300',
+            name_vi: 'NỢ PHẢI TRẢ (3*)',
+            opening_amount: '0',
+            closing_amount: bsQuery.data.total_liabilities,
+          },
+          {
+            code: isTt133 ? '500' : '400',
+            name_vi: 'VỐN CHỦ SỞ HỮU (4*)',
+            opening_amount: '0',
+            closing_amount: bsQuery.data.total_equity,
+          },
+        ]
     : [];
+
+  const bsRows = hideZeroRows
+    ? rawBsLines.filter(
+        (r) =>
+          getBsLineMeta(r.code, isTt133).isTotal ||
+          !isZeroDecimal(r.opening_amount) ||
+          !isZeroDecimal(r.closing_amount),
+      )
+    : rawBsLines;
 
   const isRows = isQuery.data
     ? [
@@ -55,15 +199,58 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
       dataIndex: 'amount',
       align: 'right' as const,
       width: 200,
-      render: (v: string) => formatVnd(v),
+      render: (v: string) => formatReportAmount(v, negativeInParens),
     },
   ];
 
-  const regimeCode = bsQuery.data?.regime_code ?? isQuery.data?.regime_code ?? 'TT99_2025';
-  const isTt133 = regimeCode === 'TT133_2016';
   const bsFormLabel = bsQuery.data?.form_code ?? (isTt133 ? 'B01a-DNN' : 'B 01-DN');
   const isFormLabel = isQuery.data?.form_code ?? (isTt133 ? 'B02-DNN' : 'B 02-DN');
   const regimeBadgeLabel = isTt133 ? 'TT133/2016' : 'TT99/2025';
+
+  const exportMenuItems = [
+    {
+      key: 'xlsx-b01',
+      label: `Xuất ${bsFormLabel} (.xlsx)`,
+      onClick: () => {
+        void reportingApi
+          .downloadExcel('b01-dn', { as_of: asOf })
+          .then(() => message.success(`Đã xuất ${bsFormLabel} (.xlsx)`))
+          .catch((err) => message.error(getErrorMessage(err)));
+      },
+    },
+    {
+      key: 'xlsx-b02',
+      label: `Xuất ${isFormLabel} (.xlsx)`,
+      onClick: () => {
+        void reportingApi
+          .downloadExcel('b02-dn', { period_code: periodCode })
+          .then(() => message.success(`Đã xuất ${isFormLabel} (.xlsx)`))
+          .catch((err) => message.error(getErrorMessage(err)));
+      },
+    },
+    {
+      key: 'xlsx-b03',
+      label: 'Xuất B 03-DN (.xlsx)',
+      onClick: () => {
+        void reportingApi
+          .downloadExcel('b03-dn', { as_of: asOf })
+          .then(() => message.success('Đã xuất B 03-DN (.xlsx)'))
+          .catch((err) => message.error(getErrorMessage(err)));
+      },
+    },
+    { type: 'divider' as const },
+    {
+      key: 'xml-htkk',
+      label: 'Xuất XML HTKK BCTC',
+      disabled: !bsQuery.data?.is_balanced,
+      onClick: () => {
+        void reportingApi
+          .downloadHtkkBctcXml(asOf, periodCode)
+          .then(() => message.success(`Đã xuất XML HTKK BCTC (${asOf})`))
+          .catch((err) => message.error(getErrorMessage(err)));
+      },
+    },
+  ];
 
   return (
     <Card
@@ -82,35 +269,36 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
       extra={
         <Space wrap>
           <Button
+            icon={<FilterOutlined />}
             onClick={() => {
-              void reportingApi
-                .downloadExcel('b01-dn', { as_of: asOf })
-                .then(() => message.success(`Đã xuất ${bsFormLabel} (.xlsx)`))
-                .catch((err) => message.error(getErrorMessage(err)));
+              setDraftAsOf(asOf);
+              setDraftHideZero(hideZeroRows);
+              setDraftNegativeParens(negativeInParens);
+              setParamsOpen(true);
             }}
           >
-            Xuất {bsFormLabel} (.xlsx)
+            Tham số
           </Button>
           <Button
-            onClick={() => {
-              void reportingApi
-                .downloadExcel('b02-dn', { period_code: periodCode })
-                .then(() => message.success(`Đã xuất ${isFormLabel} (.xlsx)`))
-                .catch((err) => message.error(getErrorMessage(err)));
-            }}
+            icon={<ReloadOutlined />}
+            loading={bsQuery.isFetching}
+            onClick={() => void bsQuery.refetch()}
           >
-            Xuất {isFormLabel} (.xlsx)
+            Nạp lại
           </Button>
           <Button
+            icon={<PrinterOutlined />}
             onClick={() => {
-              void reportingApi
-                .downloadExcel('b03-dn', { as_of: asOf })
-                .then(() => message.success('Đã xuất B 03-DN (.xlsx)'))
-                .catch((err) => message.error(getErrorMessage(err)));
+              if (typeof window !== 'undefined' && typeof window.print === 'function') {
+                window.print();
+              }
             }}
           >
-            Xuất B 03-DN (.xlsx)
+            In
           </Button>
+          <Dropdown menu={{ items: exportMenuItems }} trigger={['click']}>
+            <Button icon={<DownloadOutlined />}>Xuất khẩu</Button>
+          </Dropdown>
           <Button
             type="primary"
             disabled={!bsQuery.data?.is_balanced}
@@ -127,6 +315,8 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
       }
     >
       <Tabs
+        activeKey={activeTab}
+        onChange={(k) => setActiveTab(k as 'bs' | 'pl' | 'notes' | 'cf')}
         items={[
           {
             key: 'bs',
@@ -148,20 +338,113 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
                     style={{ marginBottom: 16 }}
                     message={
                       bsQuery.data.is_balanced
-                        ? 'Cân đối: Tổng Tài sản = Nợ phải trả + Vốn chủ sở hữu'
+                        ? `Cân đối: Tổng Tài sản = Nợ phải trả + Vốn chủ sở hữu (${formatVnd(bsQuery.data.total_assets)} đ)`
                         : 'Cảnh báo mất cân đối: Tổng Tài sản ≠ Nợ phải trả + Vốn chủ sở hữu'
                     }
+                    description={`Mẫu số ${bsFormLabel} (${regimeBadgeLabel}) · Tại ngày ${bsQuery.data.as_of}${
+                      bsQuery.data.fiscal_year_start
+                        ? ` · Số đầu năm: ${bsQuery.data.fiscal_year_start}`
+                        : ''
+                    }`}
                   />
                 )}
                 {bsQuery.isLoading ? (
                   <Spin />
                 ) : (
-                  <Table
+                  <Table<BalanceSheetLineDto>
                     rowKey="code"
+                    size="small"
                     pagination={false}
                     dataSource={bsRows}
                     locale={{ emptyText: 'Chưa có số liệu Báo cáo Tình hình Tài chính.' }}
-                    columns={valueColumns}
+                    columns={[
+                      {
+                        title: 'Chỉ tiêu',
+                        dataIndex: 'name_vi',
+                        render: (name: string, r) => {
+                          const meta = getBsLineMeta(r.code, isTt133);
+                          const paddingLeft = meta.level === 2 ? 24 : meta.level === 1 ? 10 : 0;
+                          return (
+                            <span style={{ paddingLeft, fontWeight: meta.isTotal ? 600 : 400 }}>
+                              {name}
+                            </span>
+                          );
+                        },
+                      },
+                      {
+                        title: 'Mã số',
+                        dataIndex: 'code',
+                        width: 80,
+                        align: 'center' as const,
+                        render: (code: string) => {
+                          const meta = getBsLineMeta(code, isTt133);
+                          return (
+                            <span style={{ fontWeight: meta.isTotal ? 600 : 400 }}>{code}</span>
+                          );
+                        },
+                      },
+                      {
+                        title: 'Thuyết minh',
+                        key: 'note',
+                        width: 110,
+                        align: 'center' as const,
+                        render: (_v, r) => {
+                          const noteRef = getBsLineMeta(r.code, isTt133).noteRef;
+                          return noteRef ? (
+                            <Button
+                              type="link"
+                              size="small"
+                              onClick={() => setActiveTab('notes')}
+                            >
+                              {noteRef}
+                            </Button>
+                          ) : null;
+                        },
+                      },
+                      {
+                        title: 'Số cuối năm',
+                        dataIndex: 'closing_amount',
+                        width: 170,
+                        align: 'right' as const,
+                        render: (v: string, r) => {
+                          const meta = getBsLineMeta(r.code, isTt133);
+                          const text = formatReportAmount(v, negativeInParens);
+                          return (
+                            <Button
+                              type="link"
+                              size="small"
+                              style={{
+                                padding: 0,
+                                fontVariantNumeric: 'tabular-nums',
+                                fontWeight: meta.isTotal ? 600 : 400,
+                              }}
+                              onClick={() => setDrillLine(r)}
+                            >
+                              {text}
+                            </Button>
+                          );
+                        },
+                      },
+                      {
+                        title: 'Số đầu năm',
+                        dataIndex: 'opening_amount',
+                        width: 170,
+                        align: 'right' as const,
+                        render: (v: string, r) => {
+                          const meta = getBsLineMeta(r.code, isTt133);
+                          return (
+                            <span
+                              style={{
+                                fontVariantNumeric: 'tabular-nums',
+                                fontWeight: meta.isTotal ? 600 : 400,
+                              }}
+                            >
+                              {formatReportAmount(v, negativeInParens)}
+                            </span>
+                          );
+                        },
+                      },
+                    ]}
                   />
                 )}
               </>
@@ -215,9 +498,18 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
                     size="small"
                     pagination={false}
                     dataSource={[
-                      ...notesQuery.data.cash_breakdown.map((x) => ({ group: 'Tiền & Tương đương tiền', ...x })),
-                      ...notesQuery.data.fixed_assets.map((x) => ({ group: 'Tài sản cố định', ...x })),
-                      ...notesQuery.data.taxes.map((x) => ({ group: 'Thuế & Các khoản nộp NSNN', ...x })),
+                      ...notesQuery.data.cash_breakdown.map((x) => ({
+                        group: 'Tiền & Tương đương tiền',
+                        ...x,
+                      })),
+                      ...notesQuery.data.fixed_assets.map((x) => ({
+                        group: 'Tài sản cố định',
+                        ...x,
+                      })),
+                      ...notesQuery.data.taxes.map((x) => ({
+                        group: 'Thuế & Các khoản nộp NSNN',
+                        ...x,
+                      })),
                       ...notesQuery.data.equity.map((x) => ({ group: 'Vốn chủ sở hữu', ...x })),
                     ]}
                     columns={[
@@ -228,7 +520,7 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
                         title: 'Số dư (VND)',
                         dataIndex: 'balance',
                         align: 'right' as const,
-                        render: (v: string) => formatVnd(v),
+                        render: (v: string) => formatReportAmount(v, negativeInParens),
                       },
                     ]}
                   />
@@ -275,7 +567,7 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
                           title: 'Số tiền (VND)',
                           dataIndex: 'amount',
                           align: 'right' as const,
-                          render: (v: string) => formatVnd(v),
+                          render: (v: string) => formatReportAmount(v, negativeInParens),
                         },
                       ]}
                     />
@@ -288,6 +580,78 @@ export function FinancialStatementsPage({ activePeriod }: { activePeriod: string
           },
         ]}
       />
+
+      <Modal
+        title="Chọn tham số báo cáo"
+        open={paramsOpen}
+        destroyOnHidden
+        onCancel={() => setParamsOpen(false)}
+        okText="Xem báo cáo"
+        onOk={() => {
+          const trimmed = draftAsOf.trim();
+          setCustomAsOf(trimmed && trimmed !== defaultAsOf ? trimmed : null);
+          setHideZeroRows(draftHideZero);
+          setNegativeInParens(draftNegativeParens);
+          setParamsOpen(false);
+        }}
+      >
+        <Space direction="vertical" style={{ width: '100%' }} size="middle">
+          <div>
+            <Typography.Text strong style={{ display: 'block', marginBottom: 4 }}>
+              Ngày lập báo cáo (Tại ngày):
+            </Typography.Text>
+            <Input
+              type="date"
+              value={draftAsOf}
+              onChange={(e) => setDraftAsOf(e.target.value)}
+            />
+          </div>
+          <Space style={{ justifyContent: 'space-between', width: '100%' }}>
+            <Typography.Text>Ẩn chỉ tiêu có số dư = 0</Typography.Text>
+            <Switch checked={draftHideZero} onChange={setDraftHideZero} />
+          </Space>
+          <Space style={{ justifyContent: 'space-between', width: '100%' }}>
+            <Typography.Text>Hiển thị số âm trong ngoặc đơn (...)</Typography.Text>
+            <Switch checked={draftNegativeParens} onChange={setDraftNegativeParens} />
+          </Space>
+        </Space>
+      </Modal>
+
+      <Drawer
+        title={drillLine ? `Chi tiết chỉ tiêu ${drillLine.code} — ${drillLine.name_vi}` : ''}
+        open={Boolean(drillLine)}
+        onClose={() => setDrillLine(null)}
+        width={420}
+      >
+        {drillLine && (
+          <Space direction="vertical" style={{ width: '100%' }} size="middle">
+            <Descriptions bordered size="small" column={1}>
+              <Descriptions.Item label="Mã chỉ tiêu">{drillLine.code}</Descriptions.Item>
+              <Descriptions.Item label="Tài khoản cấu thành">
+                {getBsLineMeta(drillLine.code).accountHint ?? 'Theo bảng công thức thông tư'}
+              </Descriptions.Item>
+              <Descriptions.Item label="Số cuối năm">
+                {formatReportAmount(drillLine.closing_amount, negativeInParens)} đ
+              </Descriptions.Item>
+              <Descriptions.Item label="Số đầu năm">
+                {formatReportAmount(drillLine.opening_amount, negativeInParens)} đ
+              </Descriptions.Item>
+            </Descriptions>
+            {onOpenGeneralLedger && (
+              <Button
+                type="primary"
+                block
+                onClick={() => {
+                  setDrillLine(null);
+                  onOpenGeneralLedger();
+                }}
+              >
+                Mở Sổ cái &amp; Nhật ký chung
+              </Button>
+            )}
+          </Space>
+        )}
+      </Drawer>
     </Card>
   );
 }

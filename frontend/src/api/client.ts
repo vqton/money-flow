@@ -732,6 +732,13 @@ export type ArApReconciliationDto = components['schemas']['ArApReconciliation'];
 export type ArApSummaryDto = components['schemas']['ArApSummary'];
 export type PartnerBalanceDto = components['schemas']['PartnerBalance'];
 export type VatSummaryDto = components['schemas']['VatSummary'];
+export interface BalanceSheetLineDto {
+  code: string;
+  name_vi: string;
+  opening_amount: string;
+  closing_amount: string;
+}
+
 export type IncomeStatementDto = components['schemas']['IncomeStatement'] & {
   regime_code?: string;
   form_code?: string;
@@ -739,6 +746,8 @@ export type IncomeStatementDto = components['schemas']['IncomeStatement'] & {
 export type BalanceSheetDto = components['schemas']['BalanceSheet'] & {
   regime_code?: string;
   form_code?: string;
+  fiscal_year_start?: string;
+  lines?: BalanceSheetLineDto[];
 };
 
 export interface DashboardKpisDto {

@@ -66,3 +66,23 @@ export function isNonNegativeDecimal(raw: string): boolean {
   const s = raw.trim();
   return DECIMAL_RE.test(s);
 }
+
+/** Formats a Decimal string with optional accounting parentheses for negative numbers. */
+export function formatReportAmount(
+  value: string | number | null | undefined,
+  negativeInParens = true,
+): string {
+  const formatted = formatVnd(value);
+  if (negativeInParens && formatted.startsWith('-')) {
+    return `(${formatted.slice(1)})`;
+  }
+  return formatted;
+}
+
+/** Returns true when a Decimal string represents zero without floating-point conversion. */
+export function isZeroDecimal(value: string | number | null | undefined): boolean {
+  if (value === null || value === undefined) return true;
+  const s = String(value).trim();
+  if (!s) return true;
+  return !/[1-9]/.test(s);
+}
