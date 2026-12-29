@@ -9,18 +9,39 @@ use accounting::{
     config::AppConfig,
     firm::db::{connect_control_pool, run_control_migrations},
 };
+use std::str::FromStr;
+
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
-use sqlx::{Executor, PgPool, postgres::PgPoolOptions};
+use sqlx::{
+    Executor, PgPool,
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
 
 const DEMO_MST: &str = "0109998888";
 const DEMO_DB: &str = "accounting_client_0109998888";
 const DEMO_NAME: &str = "Công ty TNHH Thương mại & Dịch vụ Minh Tâm";
 
+fn ensure_local_pg_host(url: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let opts = PgConnectOptions::from_str(url)?;
+    let host = opts
+        .get_host()
+        .trim_start_matches('[')
+        .trim_end_matches(']');
+    if !["127.0.0.1", "localhost", "::1"].contains(&host) {
+        return Err(format!(
+            "Refusing to run seed_demo_company against non-local PostgreSQL host '{host}'"
+        )
+        .into());
+    }
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _ = dotenvy::dotenv();
     let cfg = AppConfig::from_env();
+    ensure_local_pg_host(&cfg.control_database_url)?;
     let control_pool = connect_control_pool(&cfg).await?;
     run_control_migrations(&control_pool).await?;
 
@@ -587,4 +608,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "Seeded Demo Company {DEMO_MST} ({DEMO_NAME}) -> DB {DEMO_DB} [2026-11 CLOSED, 2026-12 OPEN]"
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ensure_local_pg_host;
+
+    #[test]
+    fn seed_demo_company_allows_only_local_pg_hosts() {
+        assert!(
+            ensure_local_pg_host("postgres://dev:123456@127.0.0.1:5432/accounting_control").is_ok()
+        );
+        assert!(
+            ensure_local_pg_host("postgres://dev:123456@localhost:5432/accounting_control").is_ok()
+        );
+        assert!(
+            ensure_local_pg_host("postgres://dev:123456@[::1]:5432/accounting_control").is_ok()
+        );
+        assert!(
+            ensure_local_pg_host(
+                "postgres://dev:123456@db.prod.example.com:5432/accounting_control"
+            )
+            .is_err()
+        );
+    }
 }

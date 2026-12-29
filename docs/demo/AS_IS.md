@@ -33,7 +33,7 @@
 1. ~~Biểu thuế TNCN 7 bậc~~ -> **Đã sửa (Mục 1):** Biểu 5 bậc (Luật 109/2025/QH15 Điều 9) áp dụng từ 2026-01-01, giữ 7 bậc <= 2025.
 2. ~~Trần BHXH: tham số 2.340.000 để ngỏ~~ -> **Đã sửa (Mục 2):** `migrations/control/0005_insurance_ref_salary_2026_07.sql` đóng `2.340.000` tại `2026-06-30` và thêm `2.530.000` từ `2026-07-01` (NĐ 161/2026/NĐ-CP, trần 50,6 triệu).
 3. ~~Trần BHTN dùng chung trần BHXH~~ -> **Đã sửa (Mục 3):** Tách `unemployment_cap` = 20 x lương tối thiểu vùng (`migrations/control/0006_regional_min_wage_bhtn.sql`, `migrations/client/0020_company_wage_region.sql`, `openapi.yaml`). Giả định mặc định `wage_region = 1`.
-4. seed_demo_company: DROP DATABASE ... WITH (FORCE) không kiểm tra host; INSERT thẳng vào bảng, không qua API.
+4. ~~seed_demo_company: DROP DATABASE ... WITH (FORCE) không kiểm tra host~~ -> **Đã sửa (Mục 4):** Kiểm tra host qua `PgConnectOptions` (`127.0.0.1`, `localhost`, `::1`); `INSERT` thẳng vẫn ghi nhận trong `BUGS.md`.
 5. seed_demo_company: mua laptop VAT 10% nhưng bán 8% cùng tháng 12/2026.
 6. VAT_REDUCED_RATE (hết hạn 31/12/2026) được lưu nhưng code không dùng.
 
