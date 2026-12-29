@@ -12,7 +12,7 @@
 | 3 | Trần BHTN theo lương tối thiểu vùng (C) | DONE | 20 x lương tối thiểu vùng; `company_profile.wage_region` |
 | 4 | An toàn seed_demo_company (D) | DONE | Kiểm tra host local (`127.0.0.1`, `localhost`, `::1`) |
 | 5 | VAT mua/bán trong seed_demo_company (E) | DONE | `demo-pur-20261205` đổi sang 8% (`1331`=8M, `331`=108M) |
-| 6 | Trả hàng mua | TODO | `RETURN_OUT`, công nợ 331 & kho khớp |
+| 6 | Trả hàng mua | DONE | `RETURN_OUT`, công nợ 331 & kho khớp |
 | 7 | Huỷ và điều chỉnh chứng từ (void, adjust) | TODO | Chứng từ đảo, sổ cái & sổ phụ khớp |
 | 8 | Ngoại tệ: tỷ giá, đánh giá lại cuối kỳ | TODO | Chênh lệch tỷ giá, kỳ đóng được |
 | 9 | Thuế TNDN tạm tính | TODO | `8211`/`3334`, kết chuyển `8211` hết số dư |
@@ -57,3 +57,9 @@
 - **Thay đổi dự kiến:** Đổi VAT mua 5 Laptop Dell từ 10% sang 8%: `Dr 156 = 100.000.000`, `Dr 1331 = 8.000.000`, `Cr 331 = 108.000.000`, và `ar_ap_ledger` (`SUPPLIER`) = `108.000.000`.
 - **Bất biến kiểm tra:** `Dr == Cr == 108.000.000`, TK `331` khớp `ar_ap_ledger` (`108.000.000`).
 - **Kết quả Mục 5:** `DONE` — `cargo fmt --check`, `cargo test`, `cargo clippy --all-targets -- -D warnings`, `seed_demo_company` (`0109998888`), và `demo_gate` PASS (`snapshot 275|994|7527423999.3681|249|105`, 50 chứng từ).
+
+### Mục 6 — Trả hàng mua (`RETURN_OUT`)
+- **Endpoint / Payload:** `POST /api/v1/trading/purchase-returns` (`PurchaseReturnRequest`: `supplier_id`, `warehouse_id`, `item_id`, `posting_date`, `qty`, `original_unit_cost`, `description`, `original_voucher_id`, `original_movement_id`, `idempotency_key: "demo-pret-{month}"`).
+- **Bút toán kỳ vọng:** `Dr 331 / Cr 156` theo đơn giá nhập gốc; giảm công nợ NCC trên `ar_ap_ledger` (`DECREASE`) và ghi `inventory_movements` (`RETURN_OUT`).
+- **Bất biến kiểm tra:** `có trả hàng mua RETURN_OUT` (> 0 dòng), `công nợ NCC lệch 331 = 0`, `kho lệch 156 = 0`, `tồn kho âm = 0`, `TK 5-9 còn số dư = 0`.
+- **Kết quả Mục 6:** `DONE` — `demo_gate` PASS (`snapshot 276|996|7440097242.4075|252|103`, `inventory_movements` tăng từ 249 lên 252 gồm 3 `RETURN_OUT` cho 3 kỳ, `công nợ NCC lệch 331: 0`, `kho lệch 156: 0`).

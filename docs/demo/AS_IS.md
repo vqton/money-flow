@@ -15,7 +15,8 @@
 | Thu/trả công nợ (đủ, một phần, còn nợ) có phân bổ | Có |
 | Thu chi trực tiếp, lương, TSCĐ, chi phí trả trước | Có |
 | Tính giá BQ cuối kỳ, khấu trừ GTGT, kết chuyển, đóng kỳ | Có |
-| Trả hàng mua, ngoại tệ, thuế TNDN, khoá năm | Chưa |
+| Trả hàng mua | Có (`demo-pret-{month}`, `RETURN_OUT`) |
+| Ngoại tệ, thuế TNDN, khoá năm | Chưa |
 | Xây lắp, dịch vụ, chứng từ đính kèm, nhập XML hoá đơn | Chưa |
 | TT133 (DEMO_REGIME=TT133_2016) | Có nhánh, chưa chạy thử |
 
