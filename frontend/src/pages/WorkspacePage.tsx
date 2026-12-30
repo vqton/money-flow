@@ -403,8 +403,12 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
           }}
         />
       )}
-      {route === 'ACC-SET-003' && <ChartOfAccountsPage />}
-      {route === 'ACC-SET-004' && <OpeningBalancesPage />}
+      {route === 'ACC-SET-003' && (
+        <ChartOfAccountsPage key={activeClient?.company_id ?? 'none'} />
+      )}
+      {route === 'ACC-SET-004' && (
+        <OpeningBalancesPage key={activeClient?.company_id ?? 'none'} />
+      )}
       {route === 'ACC-MDM-001' && <PartnersPage />}
       {route === 'ACC-MDM-002' && <ItemsPage />}
       {route === 'ACC-MDM-003' && <WarehousesPage />}

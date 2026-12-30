@@ -135,7 +135,86 @@ export const firmApi = {
 };
 
 export type PeriodDto = components['schemas']['Period'];
-export type AccountDto = components['schemas']['Account'];
+export interface AccountDto {
+  account_code: string;
+  name_vi: string;
+  name_en: string;
+  normal_balance: 'DEBIT' | 'CREDIT' | 'BOTH' | string;
+  parent_code: string | null;
+  account_level: number;
+  is_detail: boolean;
+  is_debt_account: boolean;
+  is_fx_tracked: boolean;
+  is_system: boolean;
+  is_active: boolean;
+}
+
+export interface UpsertAccountRequest {
+  account_code: string;
+  name_vi: string;
+  name_en?: string;
+  normal_balance: 'DEBIT' | 'CREDIT' | 'BOTH';
+  parent_code?: string | null;
+  is_debt_account?: boolean;
+  is_fx_tracked?: boolean;
+}
+
+export interface PatchAccountRequest {
+  name_vi?: string;
+  name_en?: string;
+  is_debt_account?: boolean;
+  is_fx_tracked?: boolean;
+  is_active?: boolean;
+}
+
+export interface OpeningBalanceRowInput {
+  code: string;
+  debit: string;
+  credit: string;
+}
+
+export interface OpeningArApItemInput {
+  partner_type: 'CUSTOMER' | 'SUPPLIER';
+  partner_id: number;
+  account_code: string;
+  reference_no: string;
+  currency_code: string;
+  exchange_rate: string;
+  foreign_amount: string | null;
+  debit: string;
+  credit: string;
+}
+
+export interface OpeningInventoryItemInput {
+  warehouse_id: number;
+  item_id: number;
+  account_code: string;
+  qty_on_hand: string;
+  total_value: string;
+}
+
+export interface OpeningBalancesRequest {
+  posting_date?: string | null;
+  idempotency_key?: string | null;
+  rows: OpeningBalanceRowInput[];
+  ar_ap_items: OpeningArApItemInput[];
+  inventory_items: OpeningInventoryItemInput[];
+}
+
+export interface OpeningBalancesSnapshotDto {
+  voucher_id: number | null;
+  posting_date: string | null;
+  rows: OpeningBalanceRowInput[];
+  ar_ap_items: OpeningArApItemInput[];
+  inventory_items: OpeningInventoryItemInput[];
+}
+
+export interface OpeningBalancesPostResponse {
+  voucher_id: number;
+  voucher_number: string;
+  posting_date: string;
+  replayed: boolean;
+}
 export type VoucherDto = components['schemas']['Voucher'];
 export type CompanyConfigDto = components['schemas']['CompanyProfile'];
 export type PartnerDto = components['schemas']['Partner'];
@@ -233,10 +312,30 @@ export const setupApi = {
       { method: 'POST' },
     ),
   listAccounts: () => apiFetch<AccountDto[]>('/api/v1/accounting/accounts'),
-  saveOpeningBalances: (rows: Array<{ code: string; debit: string; credit: string }>) =>
-    apiFetch<void>('/api/v1/accounting/opening-balances', {
+  upsertAccount: (payload: UpsertAccountRequest) =>
+    apiFetch<AccountDto>('/api/v1/accounting/accounts', {
       method: 'POST',
-      body: JSON.stringify({ rows }),
+      body: JSON.stringify(payload),
+    }),
+  patchAccount: (accountCode: string, payload: PatchAccountRequest) =>
+    apiFetch<AccountDto>(`/api/v1/accounting/accounts/${encodeURIComponent(accountCode)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteAccount: (accountCode: string) =>
+    apiFetch<{ deleted: string }>(`/api/v1/accounting/accounts/${encodeURIComponent(accountCode)}`, {
+      method: 'DELETE',
+    }),
+  seedAccounts: () =>
+    apiFetch<{ regime_code: string; seeded: number }>('/api/v1/accounting/accounts/seed', {
+      method: 'POST',
+    }),
+  getOpeningBalances: () =>
+    apiFetch<OpeningBalancesSnapshotDto>('/api/v1/accounting/opening-balances'),
+  saveOpeningBalances: (payload: OpeningBalancesRequest) =>
+    apiFetch<OpeningBalancesPostResponse>('/api/v1/accounting/opening-balances', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
 };
 
