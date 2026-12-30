@@ -1,230 +1,228 @@
-diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
-index 798742b..86d4b84 100644
---- a/.github/workflows/ci.yml
-+++ b/.github/workflows/ci.yml
-@@ -6,6 +6,9 @@ on:
-   pull_request:
-     branches: [main]
-   workflow_dispatch:
-+  # Daily Windows check, 01:00 Asia/Saigon.
-+  schedule:
-+    - cron: '0 18 * * *'
- 
- # Least privilege. Jobs that need more ask for it explicitly.
- permissions:
-@@ -13,7 +16,7 @@ permissions:
- 
- # Cancel superseded runs on pull requests. Never cancel runs on main.
- concurrency:
--  group: ${{ github.workflow }}-${{ github.ref }}
-+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
- 
- env:
-@@ -21,6 +24,9 @@ env:
-   # Overrides any rustc-wrapper (e.g. sccache) in .cargo/config.toml, which
-   # is not installed on the runners. Empty means no wrapper.
-   RUSTC_WRAPPER: ""
-+  # .cargo/config.toml limits jobs to 2 for the 8 GB dev machine. Public-repo
-+  # runners have 4 CPUs.
-+  CARGO_BUILD_JOBS: 4
-   CARGO_INCREMENTAL: 0
-   CARGO_NET_RETRY: 10
-   RUSTUP_MAX_RETRIES: 10
-@@ -33,9 +39,9 @@ env:
-   CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
- 
- jobs:
--  # Decides whether the Rust jobs are needed.
--  # Skips them only for documentation-only pull requests. Anything unclear
--  # (API failure, huge diff, push, manual run) runs everything.
-+  # Decides whether the Rust jobs are needed. Skips them when a pull request or
-+  # push only touches docs, specs or the frontend. Anything unclear (API
-+  # failure, huge diff, new branch, manual run) runs everything.
-   changes:
-     name: Detect changes
-     runs-on: ubuntu-latest
-@@ -53,40 +59,50 @@ jobs:
-           EVENT_NAME: ${{ github.event_name }}
-           PR_NUMBER: ${{ github.event.pull_request.number }}
-           REPO: ${{ github.repository }}
-+          BEFORE: ${{ github.event.before }}
-+          AFTER: ${{ github.sha }}
-         run: |
-           set -euo pipefail
-           run=true
-           reason="$EVENT_NAME always runs the full pipeline"
-+          files=""
-+          limit=3000
-+          names='.filename, (.previous_filename // empty)'
- 
-+          # A partial list from a failed page must not count as skippable.
-           if [ "$EVENT_NAME" = "pull_request" ]; then
--            # A partial list from a failed page must not count as "docs only".
--            if ! files=$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)'); then
-+            if ! files=$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq ".[] | $names"); then
-               files=""
-             fi
-+          elif [ "$EVENT_NAME" = "push" ]; then
-+            # The compare API lists at most 300 files.
-+            limit=300
-+            if ! files=$(gh api "repos/$REPO/compare/$BEFORE...$AFTER" --jq ".files[] | $names"); then
-+              files=""
-+            fi
-+          fi
-+
-+          if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
-             count=$(printf '%s\n' "$files" | grep -c . || true)
- 
-             if [ -z "$files" ]; then
-               reason="could not list changed files, running everything"
--            elif [ "$count" -ge 3000 ]; then
--              reason="3000 or more changed files, running everything"
-+            elif [ "$count" -ge "$limit" ]; then
-+              reason="$limit or more changed paths, running everything"
-             else
--              only_docs=true
-+              run=false
-+              reason="no Rust-related changes ($count paths), Rust jobs skipped"
-               while IFS= read -r f; do
-                 case "$f" in
-                   # README files can be compiled into doctests via include_str!,
-                   # so a README change always runs the full pipeline.
--                  README.md|*/README.md) only_docs=false; break ;;
--                  *.md|docs/*|LICENSE*|.github/ISSUE_TEMPLATE/*|.github/PULL_REQUEST_TEMPLATE*) ;;
--                  *) only_docs=false; break ;;
-+                  README.md|*/README.md) ;;
-+                  *.md|docs/*|specs/*|frontend/*|LICENSE*|.github/ISSUE_TEMPLATE/*) continue ;;
-                 esac
-+                run=true
-+                reason="Rust code or config changed: $f"
-+                break
-               done <<< "$files"
--
--              if [ "$only_docs" = true ]; then
--                run=false
--                reason="documentation-only pull request ($count paths), Rust jobs skipped"
--              else
--                reason="code or config changed ($count paths)"
--              fi
-             fi
-           fi
- 
-@@ -121,8 +137,8 @@ jobs:
-     strategy:
-       fail-fast: false
-       matrix:
--        # Windows is the slow runner: PRs check Linux only, main checks both.
--        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["ubuntu-24.04","windows-latest"]') }}
-+        # Windows is the slow runner: it runs daily and on manual runs only.
-+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-24.04","windows-latest"]' || '["ubuntu-24.04"]') }}
-     runs-on: ${{ matrix.os }}
-     timeout-minutes: 30
-     steps:
-@@ -151,8 +167,8 @@ jobs:
-     strategy:
-       fail-fast: false
-       matrix:
--        # Windows is the slow runner: PRs check Linux only, main checks both.
--        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["ubuntu-24.04","windows-latest"]') }}
-+        # Windows is the slow runner: it runs daily and on manual runs only.
-+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-24.04","windows-latest"]' || '["ubuntu-24.04"]') }}
-     runs-on: ${{ matrix.os }}
-     timeout-minutes: 45
-     steps:
-diff --git a/tests/ar_ap_allocation_integration.rs b/tests/it/ar_ap_allocation_integration.rs
-similarity index 100%
-rename from tests/ar_ap_allocation_integration.rs
-rename to tests/it/ar_ap_allocation_integration.rs
-diff --git a/tests/client_isolation.rs b/tests/it/client_isolation.rs
-similarity index 100%
-rename from tests/client_isolation.rs
-rename to tests/it/client_isolation.rs
-diff --git a/tests/coa_hierarchy_integration.rs b/tests/it/coa_hierarchy_integration.rs
-similarity index 100%
-rename from tests/coa_hierarchy_integration.rs
-rename to tests/it/coa_hierarchy_integration.rs
-diff --git a/tests/contract_alignment.rs b/tests/it/contract_alignment.rs
-similarity index 100%
-rename from tests/contract_alignment.rs
-rename to tests/it/contract_alignment.rs
-diff --git a/tests/db_integrity.rs b/tests/it/db_integrity.rs
-similarity index 100%
-rename from tests/db_integrity.rs
-rename to tests/it/db_integrity.rs
-diff --git a/tests/ledger_completeness_fx_integration.rs b/tests/it/ledger_completeness_fx_integration.rs
-similarity index 100%
-rename from tests/ledger_completeness_fx_integration.rs
-rename to tests/it/ledger_completeness_fx_integration.rs
-diff --git a/tests/it/main.rs b/tests/it/main.rs
-new file mode 100644
-index 0000000..f05fe74
---- /dev/null
-+++ b/tests/it/main.rs
-@@ -0,0 +1,18 @@
-+mod ar_ap_allocation_integration;
-+mod client_isolation;
-+mod coa_hierarchy_integration;
-+mod contract_alignment;
-+mod db_integrity;
-+mod ledger_completeness_fx_integration;
-+mod opening_subledger_integration;
-+mod payroll_adjustments_and_audit_integration;
-+mod period_and_audit;
-+mod period_closing_integration;
-+mod policy_params_integration;
-+mod postgres_smoke;
-+mod receipt_and_pagination_integration;
-+mod regime_reports_and_backup_integration;
-+mod reporting_integration;
-+mod sales_return_integration;
-+mod subsystems_2a_2c_integration;
-+mod trading_gl_integration;
-diff --git a/tests/opening_subledger_integration.rs b/tests/it/opening_subledger_integration.rs
-similarity index 100%
-rename from tests/opening_subledger_integration.rs
-rename to tests/it/opening_subledger_integration.rs
-diff --git a/tests/payroll_adjustments_and_audit_integration.rs b/tests/it/payroll_adjustments_and_audit_integration.rs
-similarity index 100%
-rename from tests/payroll_adjustments_and_audit_integration.rs
-rename to tests/it/payroll_adjustments_and_audit_integration.rs
-diff --git a/tests/period_and_audit.rs b/tests/it/period_and_audit.rs
-similarity index 100%
-rename from tests/period_and_audit.rs
-rename to tests/it/period_and_audit.rs
-diff --git a/tests/period_closing_integration.rs b/tests/it/period_closing_integration.rs
-similarity index 100%
-rename from tests/period_closing_integration.rs
-rename to tests/it/period_closing_integration.rs
-diff --git a/tests/policy_params_integration.rs b/tests/it/policy_params_integration.rs
-similarity index 100%
-rename from tests/policy_params_integration.rs
-rename to tests/it/policy_params_integration.rs
-diff --git a/tests/postgres_smoke.rs b/tests/it/postgres_smoke.rs
-similarity index 100%
-rename from tests/postgres_smoke.rs
-rename to tests/it/postgres_smoke.rs
-diff --git a/tests/receipt_and_pagination_integration.rs b/tests/it/receipt_and_pagination_integration.rs
-similarity index 100%
-rename from tests/receipt_and_pagination_integration.rs
-rename to tests/it/receipt_and_pagination_integration.rs
-diff --git a/tests/regime_reports_and_backup_integration.rs b/tests/it/regime_reports_and_backup_integration.rs
-similarity index 100%
-rename from tests/regime_reports_and_backup_integration.rs
-rename to tests/it/regime_reports_and_backup_integration.rs
-diff --git a/tests/reporting_integration.rs b/tests/it/reporting_integration.rs
-similarity index 100%
-rename from tests/reporting_integration.rs
-rename to tests/it/reporting_integration.rs
-diff --git a/tests/sales_return_integration.rs b/tests/it/sales_return_integration.rs
-similarity index 100%
-rename from tests/sales_return_integration.rs
-rename to tests/it/sales_return_integration.rs
-diff --git a/tests/subsystems_2a_2c_integration.rs b/tests/it/subsystems_2a_2c_integration.rs
-similarity index 100%
-rename from tests/subsystems_2a_2c_integration.rs
-rename to tests/it/subsystems_2a_2c_integration.rs
-diff --git a/tests/trading_gl_integration.rs b/tests/it/trading_gl_integration.rs
-similarity index 100%
-rename from tests/trading_gl_integration.rs
-rename to tests/it/trading_gl_integration.rs
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  # Daily Windows check, 01:00 Asia/Saigon.
+  schedule:
+    - cron: '0 18 * * *'
+
+# Least privilege. Jobs that need more ask for it explicitly.
+permissions:
+  contents: read
+
+# Cancel superseded runs on pull requests. Never cancel runs on main.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # Overrides any rustc-wrapper (e.g. sccache) in .cargo/config.toml, which
+  # is not installed on the runners. Empty means no wrapper.
+  RUSTC_WRAPPER: ""
+  # .cargo/config.toml limits jobs to 2 for the 8 GB dev machine. Public-repo
+  # runners have 4 CPUs.
+  CARGO_BUILD_JOBS: 4
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  RUSTUP_MAX_RETRIES: 10
+  RUST_BACKTRACE: 1
+  # No debug info in CI builds: smaller artifacts, faster compile and link,
+  # and a smaller cache. The test profile inherits from dev.
+  # Trade-off: panic backtraces show function names but not line numbers.
+  CARGO_PROFILE_DEV_DEBUG: 0
+  # rust-lld links faster than MSVC link.exe. Only affects the Windows target.
+  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
+
+jobs:
+  # Decides whether the Rust jobs are needed. Skips them when a pull request or
+  # push only touches docs, specs or the frontend. Anything unclear (API
+  # failure, huge diff, new branch, manual run) runs everything.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.detect.outputs.run }}
+    steps:
+      - id: detect
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          run=true
+          reason="$EVENT_NAME always runs the full pipeline"
+          files=""
+          limit=3000
+          names='.filename, (.previous_filename // empty)'
+
+          # A partial list from a failed page must not count as skippable.
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            if ! files=$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq ".[] | $names"); then
+              files=""
+            fi
+          elif [ "$EVENT_NAME" = "push" ]; then
+            # The compare API lists at most 300 files.
+            limit=300
+            if ! files=$(gh api "repos/$REPO/compare/$BEFORE...$AFTER" --jq ".files[] | $names"); then
+              files=""
+            fi
+          fi
+
+          if [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+            count=$(printf '%s\n' "$files" | grep -c . || true)
+
+            if [ -z "$files" ]; then
+              reason="could not list changed files, running everything"
+            elif [ "$count" -ge "$limit" ]; then
+              reason="$limit or more changed paths, running everything"
+            else
+              run=false
+              reason="no Rust-related changes ($count paths), Rust jobs skipped"
+              while IFS= read -r f; do
+                case "$f" in
+                  # README files can be compiled into doctests via include_str!,
+                  # so a README change always runs the full pipeline.
+                  README.md|*/README.md) ;;
+                  *.md|docs/*|specs/*|frontend/*|LICENSE*|.github/ISSUE_TEMPLATE/*) continue ;;
+                esac
+                run=true
+                reason="Rust code or config changed: $f"
+                break
+              done <<< "$files"
+            fi
+          fi
+
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "### Change detection: $reason" >> "$GITHUB_STEP_SUMMARY"
+
+  # The Rust jobs run in parallel, so total time is the slowest job and
+  # not the sum of all steps.
+
+  fmt:
+    name: Format
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+  clippy:
+    name: Clippy (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows is the slow runner: it runs daily and on manual runs only.
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-24.04","windows-latest"]' || '["ubuntu-24.04"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Only main writes the cache; pull requests restore it and never evict it.
+          # Keep the compiled dependencies even when the job fails.
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    name: Test (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows is the slow runner: it runs daily and on manual runs only.
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-24.04","windows-latest"]' || '["ubuntu-24.04"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Keep the compiled dependencies even when the job fails.
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: taiki-e/install-action@nextest
+
+      # nextest runs test binaries in parallel. --no-fail-fast reports every
+      # failure in one run.
+      - name: Run workspace tests
+        run: cargo nextest run --workspace --locked --no-fail-fast --no-tests=warn
+
+      # nextest does not run doctests. They behave the same on both OSes, so
+      # run them once. Skipped when the workspace has no library crate.
+      - name: Run doctests
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          libs=$(cargo metadata --no-deps --format-version 1 --locked \
+            | jq '[.packages[].targets[] | select(.doctest)] | length')
+          if [ "$libs" -gt 0 ]; then
+            cargo test --workspace --doc --locked
+          fi
+
+  # The one check to require in branch protection. It passes when every job
+  # passed or was legitimately skipped, and fails on any failure or cancel.
+  # Requiring the individual jobs instead would be fragile: skipped jobs may
+  # never report the status that branch protection waits for.
+  ci-ok:
+    name: CI passed
+    if: always()
+    needs: [changes, fmt, clippy, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*)
+              echo "::error::One or more required jobs did not pass"
+              exit 1
+              ;;
+          esac
