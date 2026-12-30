@@ -3,8 +3,10 @@
 pub mod allocation;
 pub mod clearing;
 pub mod master_data;
+pub mod partners;
 pub use allocation::*;
 pub use master_data::*;
+pub use partners::*;
 
 use crate::{
     accounting_core::{VoucherLineInput, context::ActiveClient, vouchers::post_voucher_in_tx},
@@ -17,30 +19,6 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
-
-/// Partner DTO (Customer or Supplier — kept strictly separate per statutory rules).
-#[derive(Debug, Serialize)]
-pub struct PartnerDto {
-    /// Internal partner ID.
-    pub id: i64,
-    /// Partner code.
-    pub code: String,
-    /// Legal/display name.
-    pub name: String,
-    /// Optional Tax Code (MST).
-    pub tax_code: Option<String>,
-}
-
-/// Request payload to create a customer or supplier.
-#[derive(Debug, Deserialize)]
-pub struct CreatePartnerRequest {
-    /// Unique partner code within the client.
-    pub code: String,
-    /// Partner name.
-    pub name: String,
-    /// Optional Tax Code (MST).
-    pub tax_code: Option<String>,
-}
 
 /// Bank account DTO.
 #[derive(Debug, Serialize)]
@@ -64,157 +42,6 @@ pub struct CreateBankAccountRequest {
     pub bank_name: String,
     /// Linked GL account code (defaults to `1121`).
     pub gl_account_code: Option<String>,
-}
-
-/// Validates that a partner code is non-empty and <= 32 chars.
-pub fn validate_partner_code(raw: &str) -> Result<&str, ApiError> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > 32 {
-        return Err(ApiError::UnprocessableEntity(
-            "partner code must be 1..=32 characters".to_string(),
-        ));
-    }
-    Ok(trimmed)
-}
-
-/// Creates a customer in the active client's database.
-#[post("/api/v1/treasury/customers")]
-pub async fn create_customer(
-    control_pool: web::Data<PgPool>,
-    cfg: web::Data<AppConfig>,
-    user: AuthenticatedUser,
-    body: web::Json<CreatePartnerRequest>,
-) -> Result<HttpResponse, ApiError> {
-    let code = validate_partner_code(&body.code)?;
-    let name = body.name.trim();
-    if name.is_empty() {
-        return Err(ApiError::UnprocessableEntity(
-            "customer name must not be empty".to_string(),
-        ));
-    }
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-
-    let id = sqlx::query_scalar::<_, i64>(
-        "INSERT INTO customers (company_id, code, name, tax_code) VALUES ($1, $2, $3, $4) RETURNING id",
-    )
-    .bind(&client.company_id)
-    .bind(code)
-    .bind(name)
-    .bind(body.tax_code.as_deref())
-    .fetch_one(&client.pool)
-    .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("23505") => {
-            ApiError::UnprocessableEntity(format!("customer {code} already exists"))
-        }
-        _ => ApiError::Internal(e.to_string()),
-    })?;
-
-    Ok(HttpResponse::Created().json(PartnerDto {
-        id,
-        code: code.to_string(),
-        name: name.to_string(),
-        tax_code: body.tax_code.clone(),
-    }))
-}
-
-/// Lists customers for the active client.
-#[get("/api/v1/treasury/customers")]
-pub async fn list_customers(
-    control_pool: web::Data<PgPool>,
-    cfg: web::Data<AppConfig>,
-    user: AuthenticatedUser,
-) -> Result<HttpResponse, ApiError> {
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-    let rows = sqlx::query_as::<_, (i64, String, String, Option<String>)>(
-        "SELECT id, code, name, tax_code FROM customers WHERE company_id = $1 ORDER BY code",
-    )
-    .bind(&client.company_id)
-    .fetch_all(&client.pool)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    let items: Vec<PartnerDto> = rows
-        .into_iter()
-        .map(|(id, code, name, tax_code)| PartnerDto {
-            id,
-            code,
-            name,
-            tax_code,
-        })
-        .collect();
-
-    Ok(HttpResponse::Ok().json(items))
-}
-
-/// Creates a supplier in the active client's database.
-#[post("/api/v1/treasury/suppliers")]
-pub async fn create_supplier(
-    control_pool: web::Data<PgPool>,
-    cfg: web::Data<AppConfig>,
-    user: AuthenticatedUser,
-    body: web::Json<CreatePartnerRequest>,
-) -> Result<HttpResponse, ApiError> {
-    let code = validate_partner_code(&body.code)?;
-    let name = body.name.trim();
-    if name.is_empty() {
-        return Err(ApiError::UnprocessableEntity(
-            "supplier name must not be empty".to_string(),
-        ));
-    }
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-
-    let id = sqlx::query_scalar::<_, i64>(
-        "INSERT INTO suppliers (company_id, code, name, tax_code) VALUES ($1, $2, $3, $4) RETURNING id",
-    )
-    .bind(&client.company_id)
-    .bind(code)
-    .bind(name)
-    .bind(body.tax_code.as_deref())
-    .fetch_one(&client.pool)
-    .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db_err) if db_err.code().as_deref() == Some("23505") => {
-            ApiError::UnprocessableEntity(format!("supplier {code} already exists"))
-        }
-        _ => ApiError::Internal(e.to_string()),
-    })?;
-
-    Ok(HttpResponse::Created().json(PartnerDto {
-        id,
-        code: code.to_string(),
-        name: name.to_string(),
-        tax_code: body.tax_code.clone(),
-    }))
-}
-
-/// Lists suppliers for the active client.
-#[get("/api/v1/treasury/suppliers")]
-pub async fn list_suppliers(
-    control_pool: web::Data<PgPool>,
-    cfg: web::Data<AppConfig>,
-    user: AuthenticatedUser,
-) -> Result<HttpResponse, ApiError> {
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-    let rows = sqlx::query_as::<_, (i64, String, String, Option<String>)>(
-        "SELECT id, code, name, tax_code FROM suppliers WHERE company_id = $1 ORDER BY code",
-    )
-    .bind(&client.company_id)
-    .fetch_all(&client.pool)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    let items: Vec<PartnerDto> = rows
-        .into_iter()
-        .map(|(id, code, name, tax_code)| PartnerDto {
-            id,
-            code,
-            name,
-            tax_code,
-        })
-        .collect();
-
-    Ok(HttpResponse::Ok().json(items))
 }
 
 /// Registers a bank account for the active client.

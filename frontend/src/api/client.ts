@@ -242,8 +242,39 @@ export interface VoucherDetailDto {
 
 export type VoucherDto = components['schemas']['Voucher'];
 export type CompanyConfigDto = components['schemas']['CompanyProfile'];
-export type PartnerDto = components['schemas']['Partner'];
-export type CreatePartnerRequest = components['schemas']['CreatePartnerRequest'];
+export type PartnerDto = components['schemas']['Partner'] & {
+  short_name?: string | null;
+  province?: string | null;
+  ward_street?: string | null;
+  partner_group?: string | null;
+  payment_term_days?: number;
+  credit_limit?: string;
+  bank_account?: string | null;
+  bank_name?: string | null;
+  bank_branch?: string | null;
+  contact_name?: string | null;
+  contact_title?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  notes?: string | null;
+};
+export type CreatePartnerRequest = components['schemas']['CreatePartnerRequest'] & {
+  short_name?: string | null;
+  province?: string | null;
+  ward_street?: string | null;
+  partner_group?: string | null;
+  payment_term_days?: number;
+  credit_limit?: string;
+  bank_account?: string | null;
+  bank_name?: string | null;
+  bank_branch?: string | null;
+  contact_name?: string | null;
+  contact_title?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  notes?: string | null;
+};
+export type UpdatePartnerRequest = CreatePartnerRequest;
 export type TradingItemDto = components['schemas']['TradingItem'];
 export type CreateItemRequest = components['schemas']['CreateItemRequest'];
 export type WarehouseDto = components['schemas']['Warehouse'];
@@ -368,9 +399,19 @@ export const mdmApi = {
   listCustomers: () => apiFetch<PartnerDto[]>('/api/v1/treasury/customers'),
   createCustomer: (payload: CreatePartnerRequest) =>
     apiFetch<PartnerDto>('/api/v1/treasury/customers', { method: 'POST', body: JSON.stringify(payload) }),
+  updateCustomer: (id: number, payload: UpdatePartnerRequest) =>
+    apiFetch<PartnerDto>(`/api/v1/treasury/customers/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
   listSuppliers: () => apiFetch<PartnerDto[]>('/api/v1/treasury/suppliers'),
   createSupplier: (payload: CreatePartnerRequest) =>
     apiFetch<PartnerDto>('/api/v1/treasury/suppliers', { method: 'POST', body: JSON.stringify(payload) }),
+  updateSupplier: (id: number, payload: UpdatePartnerRequest) =>
+    apiFetch<PartnerDto>(`/api/v1/treasury/suppliers/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
   listItems: () => apiFetch<TradingItemDto[]>('/api/v1/trading/items'),
   createItem: (payload: CreateItemRequest) =>
     apiFetch<TradingItemDto>('/api/v1/trading/items', { method: 'POST', body: JSON.stringify(payload) }),

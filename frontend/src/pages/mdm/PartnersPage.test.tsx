@@ -35,7 +35,16 @@ describe('PartnersPage D-03 split & KPI behavioral states', () => {
         return {
           isLoading: false,
           isError: false,
-          data: [{ id: 1, code: 'KH001', name: 'Cong ty Khach Hang A', tax_code: '0301111111' }],
+          data: [
+            {
+              id: 1,
+              code: 'KH001',
+              name: 'Cong ty Khach Hang A',
+              tax_code: '0301111111',
+              province: 'Thành phố Hồ Chí Minh',
+              email: 'hd@kha.vn',
+            },
+          ],
         };
       }
       if (k === 'mdm:suppliers') {
@@ -65,6 +74,9 @@ describe('PartnersPage D-03 split & KPI behavioral states', () => {
     expect(html).toContain('Khách hàng (TK 131)');
     expect(html).toContain('Nhà cung cấp (TK 331)');
     expect(html).toContain('Cong ty Khach Hang A');
+    expect(html).toContain('Thành phố Hồ Chí Minh');
+    expect(html).toContain('hd@kha.vn');
+    expect(html).toContain('Sửa');
     expect(html).toContain('Tổng dư nợ (131)');
     expect(html).toContain('25.000.000');
     expect(html).not.toContain('Tất cả');
