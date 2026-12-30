@@ -1,6 +1,24 @@
-import { useRef, useState } from 'react';
-import { Alert, Button, Card, Form, Input, InputNumber, Select, Space, Typography, message } from 'antd';
-import { DeleteOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import { useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Col,
+  Divider,
+  Form,
+  Input,
+  InputNumber,
+  Row,
+  Select,
+  Space,
+  Statistic,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import { DeleteOutlined, FileTextOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   mdmApi,
@@ -19,6 +37,7 @@ export interface PurchaseFormPageProps {
 
 export interface PurchaseLineDraft {
   key: number;
+  _rowKey?: string;
   item_id?: number;
   qty: string;
   unit_cost: string;
@@ -54,24 +73,37 @@ export function computePurchaseLinesPreviewScaled(
   return invTotal + vat;
 }
 
+function computeLineAmountFormatted(qtyRaw: string, unitCostRaw: string): string {
+  const q = parseDecimalScaled(qtyRaw);
+  const u = parseDecimalScaled(unitCostRaw);
+  if (q === null || u === null) return '0';
+  return formatScaledDecimal((q * u) / 10_000n);
+}
+
 export function PurchaseFormPage({ periods = [], onCancel }: PurchaseFormPageProps) {
   const queryClient = useQueryClient();
   const [form] = Form.useForm();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [parsedInvoice, setParsedInvoice] = useState<ParsedEInvoiceDto | null>(null);
   const [postingDate, setPostingDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [lines, setLines] = useState<PurchaseLineDraft[]>([{ key: 1, qty: '1', unit_cost: '0' }]);
+  const [lines, setLines] = useState<PurchaseLineDraft[]>([
+    { key: 1, _rowKey: 'pinv-line-1', qty: '1', unit_cost: '0' },
+  ]);
   const [nextLineKey, setNextLineKey] = useState(2);
   const [freightCost, setFreightCost] = useState('0');
   const [vatRate, setVatRate] = useState('10');
+  const [invoiceSerial, setInvoiceSerial] = useState('');
+  const [invoiceNo, setInvoiceNo] = useState('');
+  const [invoiceDate, setInvoiceDate] = useState('');
+  const [partnerTaxCode, setPartnerTaxCode] = useState('');
   const [idempotencyKey, setIdempotencyKey] = useState(
     () => `pinv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   );
   const [postedResult, setPostedResult] = useState<PurchaseInvoiceResult | null>(null);
 
-  const suppliersQuery = useQuery({ queryKey: ['mdm', 'suppliers'], queryFn: mdmApi.listSuppliers });
-  const warehousesQuery = useQuery({ queryKey: ['mdm', 'warehouses'], queryFn: mdmApi.listWarehouses });
-  const itemsQuery = useQuery({ queryKey: ['mdm', 'items'], queryFn: mdmApi.listItems });
+  const suppliersQuery = useQuery({ queryKey: ['mdm', 'suppliers'], queryFn: mdmApi.listSuppliers, retry: false });
+  const warehousesQuery = useQuery({ queryKey: ['mdm', 'warehouses'], queryFn: mdmApi.listWarehouses, retry: false });
+  const itemsQuery = useQuery({ queryKey: ['mdm', 'items'], queryFn: mdmApi.listItems, retry: false });
   const suppliers = suppliersQuery.data ?? [];
   const warehouses = warehousesQuery.data ?? [];
   const items = itemsQuery.data ?? [];
@@ -80,11 +112,27 @@ export function PurchaseFormPage({ periods = [], onCancel }: PurchaseFormPagePro
   const periodStatus = resolvePostingPeriodStatus(postingDate, periods);
   const previewTotal = computePurchaseLinesPreviewScaled(lines, freightCost, vatRate);
 
+  const goodsSubtotal = useMemo(() => {
+    let sum = 0n;
+    for (const l of lines) {
+      const q = parseDecimalScaled(l.qty);
+      const u = parseDecimalScaled(l.unit_cost);
+      if (q !== null && u !== null && q > 0n && u >= 0n) {
+        sum += (q * u) / 10_000n;
+      }
+    }
+    return sum;
+  }, [lines]);
+
   const parseXmlMutation = useMutation({
     mutationFn: (xmlContent: string) => tradingApi.parseEInvoiceXml('INPUT', xmlContent),
     onSuccess: (parsed) => {
       setParsedInvoice(parsed);
       setPostingDate(parsed.invoice_date);
+      setInvoiceSerial(parsed.invoice_serial);
+      setInvoiceNo(parsed.invoice_no);
+      setInvoiceDate(parsed.invoice_date);
+      setPartnerTaxCode(parsed.seller.tax_code || '');
       const firstRate = parsed.lines[0]?.vat_rate;
       if (firstRate === '0.10') setVatRate('10');
       else if (firstRate === '0.08') setVatRate('8');
@@ -94,6 +142,7 @@ export function PurchaseFormPage({ periods = [], onCancel }: PurchaseFormPagePro
         setLines(
           parsed.lines.map((l, idx) => ({
             key: idx + 1,
+            _rowKey: `pinv-line-${idx + 1}`,
             qty: l.qty || '1',
             unit_cost: l.unit_price || '0',
           })),
@@ -128,19 +177,17 @@ export function PurchaseFormPage({ periods = [], onCancel }: PurchaseFormPagePro
         vat_rate: vatRate,
         description: values.description,
         idempotency_key: idempotencyKey,
-        ...(parsedInvoice
-          ? {
-              invoice_serial: parsedInvoice.invoice_serial,
-              invoice_no: parsedInvoice.invoice_no,
-              invoice_date: parsedInvoice.invoice_date,
-              partner_tax_code: parsedInvoice.seller.tax_code || undefined,
-            }
-          : {}),
+        ...(invoiceSerial.trim() ? { invoice_serial: invoiceSerial.trim() } : {}),
+        ...(invoiceNo.trim() ? { invoice_no: invoiceNo.trim() } : {}),
+        ...(invoiceDate.trim() ? { invoice_date: invoiceDate.trim() } : {}),
+        ...(partnerTaxCode.trim() ? { partner_tax_code: partnerTaxCode.trim() } : {}),
       });
     },
     onSuccess: async (res) => {
       setPostedResult(res);
-      setIdempotencyKey(`pinv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+      const nextKey = `pinv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      setIdempotencyKey(nextKey);
+      form.setFieldValue('idempotency_key', nextKey);
       await queryClient.invalidateQueries({ queryKey: ['trading', 'reconciliation'] });
       await queryClient.invalidateQueries({ queryKey: ['trading', 'purchases'] });
       await queryClient.invalidateQueries({ queryKey: ['treasury', 'ar-ap-summary'] });
@@ -149,11 +196,57 @@ export function PurchaseFormPage({ periods = [], onCancel }: PurchaseFormPagePro
     onError: (err: Error) => void message.error(err.message),
   });
 
+  const tableRows = lines.map((l) => ({
+    ...l,
+    _rowKey: l._rowKey ?? `pinv-line-${l.key}`,
+  }));
+
   return (
     <Card
-      title={<Typography.Title level={4} style={{ margin: 0 }}>Lập Hóa đơn Mua hàng Nhiều dòng (VAS 02 & Công nợ 331)</Typography.Title>}
-      extra={
-        <Space>
+      styles={{
+        header: { flexWrap: 'wrap', gap: 8 },
+        title: { flex: '1 1 auto', overflow: 'visible', whiteSpace: 'normal' },
+      }}
+      title={
+        <Space wrap>
+          <Typography.Title level={4} style={{ margin: 0 }}>
+            Lập Hóa đơn Mua hàng (VAS 02 &amp; Công nợ 331)
+          </Typography.Title>
+          {periodStatus.state === 'OPEN' && (
+            <Tag color="green">Kỳ {periodStatus.periodCode}: Đang mở</Tag>
+          )}
+          {periodStatus.state === 'CLOSED' && (
+            <Tag color="red">Kỳ {periodStatus.periodCode}: Đã khóa</Tag>
+          )}
+        </Space>
+      }
+      extra={<Button onClick={onCancel}>Quay lại</Button>}
+    >
+      {/* XML E-Invoice Quick Import Bar */}
+      <div
+        style={{
+          marginBottom: 16,
+          padding: '10px 14px',
+          borderRadius: 8,
+          background: '#f8fafc',
+          border: '1px dashed #cbd5e1',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+        }}
+      >
+        <Space wrap>
+          <FileTextOutlined style={{ color: '#4f46e5' }} />
+          <Typography.Text strong>Nạp từ XML HĐĐT Đầu vào (NĐ 123 / TT78):</Typography.Text>
+          {parsedInvoice && (
+            <Tag color="geekblue">
+              HĐ {parsedInvoice.invoice_serial}-{parsedInvoice.invoice_no}
+            </Tag>
+          )}
+        </Space>
+        <div>
           <input
             ref={fileInputRef}
             type="file"
@@ -176,16 +269,15 @@ export function PurchaseFormPage({ periods = [], onCancel }: PurchaseFormPagePro
           >
             Nhập HĐĐT XML
           </Button>
-          <Button onClick={onCancel}>Quay lại</Button>
-        </Space>
-      }
-    >
-      {parsedInvoice?.duplicate_voucher_number && (
+        </div>
+      </div>
+
+      {(parsedInvoice?.duplicate_voucher_id != null || parsedInvoice?.duplicate_voucher_number) && (
         <Alert
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          message={`Cảnh báo trùng hóa đơn: ${parsedInvoice.invoice_serial}-${parsedInvoice.invoice_no} đã tồn tại ở chứng từ ${parsedInvoice.duplicate_voucher_number}`}
+          message={`Cảnh báo trùng hóa đơn: ${parsedInvoice.invoice_serial}-${parsedInvoice.invoice_no} đã tồn tại ở chứng từ ${parsedInvoice.duplicate_voucher_number ?? `#${parsedInvoice.duplicate_voucher_id}`}`}
         />
       )}
       {parsedInvoice && !parsedInvoice.partner_matched && (
@@ -212,8 +304,21 @@ export function PurchaseFormPage({ periods = [], onCancel }: PurchaseFormPagePro
           message={`Kỳ kế toán ${periodStatus.periodCode} đã khóa — máy chủ sẽ từ chối ghi sổ.`}
         />
       )}
+      {periods.length > 0 && periodStatus.state === 'UNMATCHED' && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={`Không có kỳ kế toán nào bao phủ ngày ${postingDate} — không thể ghi sổ.`}
+        />
+      )}
       {createMutation.isError && (
-        <Alert type="error" showIcon style={{ marginBottom: 16 }} message={(createMutation.error as Error).message} />
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={(createMutation.error as Error).message}
+        />
       )}
       {postedResult && (
         <Alert
@@ -224,10 +329,10 @@ export function PurchaseFormPage({ periods = [], onCancel }: PurchaseFormPagePro
           description={`Tổng giá trị nhập kho: ${postedResult.total_inventory_value ?? '—'} đ | Tổng phải trả 331: ${postedResult.total_payable ?? '—'} đ`}
         />
       )}
+
       <Form
         form={form}
         layout="vertical"
-        style={{ maxWidth: 760 }}
         initialValues={{ description: 'Mua hàng nhập kho', idempotency_key: idempotencyKey }}
         onFinish={(values) => {
           if (previewTotal === null || previewTotal <= 0n) {
@@ -237,117 +342,301 @@ export function PurchaseFormPage({ periods = [], onCancel }: PurchaseFormPagePro
           createMutation.mutate(values);
         }}
       >
-        <Space style={{ width: '100%' }} size="middle" wrap>
-          <Form.Item name="supplier_id" label="Nhà cung cấp" rules={[{ required: true, message: 'Chọn nhà cung cấp' }]} style={{ minWidth: 260 }}>
-            <Select
-              showSearch
-              optionFilterProp="label"
-              placeholder="Chọn nhà cung cấp..."
-              options={suppliers.map((s) => ({ value: s.id, label: `${s.code} — ${s.name}` }))}
+        {/* MISA AMIS 70/30 Header */}
+        <Row gutter={[16, 12]} style={{ marginBottom: 12 }}>
+          <Col xs={24} md={16}>
+            <Row gutter={[12, 0]}>
+              <Col xs={24} sm={12}>
+                <Form.Item
+                  name="supplier_id"
+                  label="Nhà cung cấp (TK 331)"
+                  rules={[{ required: true, message: 'Chọn nhà cung cấp' }]}
+                >
+                  <Select
+                    showSearch
+                    optionFilterProp="label"
+                    placeholder="Chọn nhà cung cấp..."
+                    options={suppliers.map((s) => ({
+                      value: s.id,
+                      label: `${s.code} — ${s.name}`,
+                    }))}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12}>
+                <Form.Item
+                  name="warehouse_id"
+                  label="Kho nhập"
+                  rules={[{ required: true, message: 'Chọn kho' }]}
+                >
+                  <Select
+                    showSearch
+                    optionFilterProp="label"
+                    placeholder="Chọn kho..."
+                    options={warehouses.map((w) => ({
+                      value: w.id,
+                      label: `${w.code} — ${w.name}`,
+                    }))}
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={14}>
+                <Form.Item name="description" label="Diễn giải" rules={[{ required: true }]}>
+                  <Input />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={10}>
+                <Form.Item
+                  name="idempotency_key"
+                  label="Mã chống trùng (Idempotency Key)"
+                  rules={[{ required: true }]}
+                >
+                  <Input readOnly />
+                </Form.Item>
+              </Col>
+            </Row>
+          </Col>
+          <Col xs={24} md={8}>
+            <Form.Item label="Ngày chứng từ" required>
+              <Input
+                type="date"
+                value={postingDate}
+                onChange={(e) => setPostingDate(e.target.value)}
+              />
+            </Form.Item>
+            <Statistic
+              title="Tổng thanh toán (Ước tính)"
+              value={previewTotal !== null ? formatScaledDecimal(previewTotal) : 'Không hợp lệ'}
+              suffix={previewTotal !== null ? 'đ' : undefined}
+              formatter={(v) => String(v)}
             />
-          </Form.Item>
-          <Form.Item name="warehouse_id" label="Kho nhập" rules={[{ required: true, message: 'Chọn kho' }]} style={{ minWidth: 220 }}>
-            <Select
-              placeholder="Chọn kho..."
-              options={warehouses.map((w) => ({ value: w.id, label: `${w.code} — ${w.name}` }))}
-            />
-          </Form.Item>
-          <Form.Item label="Ngày chứng từ" required>
-            <Input type="date" value={postingDate} onChange={(e) => setPostingDate(e.target.value)} />
-          </Form.Item>
-        </Space>
+          </Col>
+        </Row>
 
-        <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
-          Chi tiết hàng hóa ({lines.length} dòng)
-        </Typography.Text>
-        {lines.map((line, idx) => (
-          <Space key={line.key} style={{ display: 'flex', marginBottom: 8 }} align="baseline" wrap>
-            <Select
-              showSearch
-              optionFilterProp="label"
-              placeholder={`Dòng ${idx + 1}: chọn hàng hóa...`}
-              style={{ width: 280 }}
-              value={line.item_id}
-              onChange={(val) =>
-                setLines((prev) => prev.map((r) => (r.key === line.key ? { ...r, item_id: val } : r)))
-              }
-              options={items.map((i) => ({ value: i.id, label: `${i.sku} — ${i.name} (${i.uom})` }))}
-            />
-            <InputNumber
-              stringMode
-              placeholder="Số lượng"
-              value={line.qty}
-              onChange={(v) =>
-                setLines((prev) => prev.map((r) => (r.key === line.key ? { ...r, qty: v ?? '' } : r)))
-              }
-              style={{ width: 120 }}
-            />
-            <InputNumber
-              stringMode
-              placeholder="Đơn giá (VND)"
-              value={line.unit_cost}
-              onChange={(v) =>
-                setLines((prev) => prev.map((r) => (r.key === line.key ? { ...r, unit_cost: v ?? '' } : r)))
-              }
-              style={{ width: 160 }}
-            />
-            <Button
-              icon={<DeleteOutlined />}
-              disabled={lines.length <= 1}
-              onClick={() => setLines((prev) => prev.filter((r) => r.key !== line.key))}
-            />
-          </Space>
-        ))}
-        <Button
-          type="dashed"
-          icon={<PlusOutlined />}
-          style={{ marginBottom: 16 }}
-          onClick={() => {
-            setLines((prev) => [...prev, { key: nextLineKey, qty: '1', unit_cost: '0' }]);
-            setNextLineKey((k) => k + 1);
+        {/* 3-Tab Body */}
+        <Tabs
+          defaultActiveKey="items"
+          items={[
+            {
+              key: 'items',
+              label: `1. Hàng tiền (${lines.length})`,
+              children: (
+                <>
+                  <Table
+                    rowKey="_rowKey"
+                    size="small"
+                    pagination={false}
+                    scroll={{ x: 760 }}
+                    dataSource={tableRows}
+                    columns={[
+                      {
+                        title: 'Vật tư / Hàng hóa',
+                        dataIndex: 'item_id',
+                        width: 280,
+                        render: (val: number | undefined, r) => (
+                          <Select
+                            showSearch
+                            optionFilterProp="label"
+                            placeholder="Chọn hàng hóa..."
+                            style={{ width: '100%' }}
+                            value={val}
+                            onChange={(next) =>
+                              setLines((prev) =>
+                                prev.map((row) =>
+                                  row.key === r.key ? { ...row, item_id: next } : row,
+                                ),
+                              )
+                            }
+                            options={items.map((i) => ({
+                              value: i.id,
+                              label: `${i.sku} — ${i.name} (${i.uom})`,
+                            }))}
+                          />
+                        ),
+                      },
+                      {
+                        title: 'Số lượng',
+                        dataIndex: 'qty',
+                        width: 130,
+                        render: (val: string, r) => (
+                          <InputNumber
+                            stringMode
+                            value={val}
+                            style={{ width: '100%' }}
+                            onChange={(v) =>
+                              setLines((prev) =>
+                                prev.map((row) =>
+                                  row.key === r.key ? { ...row, qty: v ?? '' } : row,
+                                ),
+                              )
+                            }
+                          />
+                        ),
+                      },
+                      {
+                        title: 'Đơn giá (VND)',
+                        dataIndex: 'unit_cost',
+                        width: 160,
+                        render: (val: string, r) => (
+                          <InputNumber
+                            stringMode
+                            value={val}
+                            style={{ width: '100%' }}
+                            onChange={(v) =>
+                              setLines((prev) =>
+                                prev.map((row) =>
+                                  row.key === r.key ? { ...row, unit_cost: v ?? '' } : row,
+                                ),
+                              )
+                            }
+                          />
+                        ),
+                      },
+                      {
+                        title: 'Thành tiền',
+                        key: 'lineAmount',
+                        align: 'right',
+                        width: 150,
+                        render: (_, r) => (
+                          <Typography.Text strong>
+                            {computeLineAmountFormatted(r.qty, r.unit_cost)} đ
+                          </Typography.Text>
+                        ),
+                      },
+                      {
+                        title: '',
+                        width: 60,
+                        render: (_, r) => (
+                          <Button
+                            type="text"
+                            danger
+                            icon={<DeleteOutlined />}
+                            disabled={lines.length <= 1}
+                            onClick={() =>
+                              setLines((prev) => prev.filter((row) => row.key !== r.key))
+                            }
+                          />
+                        ),
+                      },
+                    ]}
+                  />
+                  <Button
+                    type="dashed"
+                    icon={<PlusOutlined />}
+                    style={{ marginTop: 12 }}
+                    onClick={() => {
+                      const k = nextLineKey;
+                      setLines((prev) => [
+                        ...prev,
+                        { key: k, _rowKey: `pinv-line-${k}`, qty: '1', unit_cost: '0' },
+                      ]);
+                      setNextLineKey((n) => n + 1);
+                    }}
+                  >
+                    Thêm dòng hàng hóa
+                  </Button>
+                </>
+              ),
+            },
+            {
+              key: 'vat',
+              label: `2. Thuế GTGT (${vatRate}%${invoiceNo ? ` · ${invoiceNo}` : ''})`,
+              children: (
+                <Row gutter={[16, 12]}>
+                  <Col xs={24} sm={6}>
+                    <Form.Item label="Thuế suất GTGT (%)">
+                      <Select
+                        value={vatRate}
+                        onChange={setVatRate}
+                        options={[
+                          { value: '0', label: '0%' },
+                          { value: '5', label: '5%' },
+                          { value: '8', label: '8%' },
+                          { value: '10', label: '10%' },
+                        ]}
+                      />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24} sm={6}>
+                    <Form.Item label="Ký hiệu hóa đơn">
+                      <Input
+                        value={invoiceSerial}
+                        placeholder="VD: 1C26TAA"
+                        onChange={(e) => setInvoiceSerial(e.target.value)}
+                      />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24} sm={6}>
+                    <Form.Item label="Số hóa đơn">
+                      <Input
+                        value={invoiceNo}
+                        placeholder="VD: 0000123"
+                        onChange={(e) => setInvoiceNo(e.target.value)}
+                      />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24} sm={6}>
+                    <Form.Item label="MST NCC">
+                      <Input
+                        value={partnerTaxCode}
+                        placeholder="VD: 0105556666"
+                        onChange={(e) => setPartnerTaxCode(e.target.value)}
+                      />
+                    </Form.Item>
+                  </Col>
+                </Row>
+              ),
+            },
+            {
+              key: 'freight',
+              label: `3. Chi phí mua hàng (${freightCost || '0'} đ)`,
+              children: (
+                <Row gutter={[16, 12]}>
+                  <Col xs={24} sm={12}>
+                    <Form.Item label="Chi phí vận chuyển / bốc xếp (phân bổ VAS 02)">
+                      <InputNumber
+                        stringMode
+                        value={freightCost}
+                        onChange={(v) => setFreightCost(v ?? '0')}
+                        style={{ width: '100%' }}
+                      />
+                    </Form.Item>
+                  </Col>
+                </Row>
+              ),
+            },
+          ]}
+        />
+
+        <Divider style={{ margin: '16px 0' }} />
+
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 12,
           }}
         >
-          Thêm dòng hàng hóa
-        </Button>
-
-        <Space style={{ width: '100%' }} size="middle" wrap>
-          <Form.Item label="Chi phí vận chuyển (phân bổ VAS 02)">
-            <InputNumber stringMode value={freightCost} onChange={(v) => setFreightCost(v ?? '0')} style={{ width: 200 }} />
-          </Form.Item>
-          <Form.Item label="Thuế suất GTGT (%)">
-            <Select
-              value={vatRate}
-              onChange={setVatRate}
-              style={{ width: 120 }}
-              options={[
-                { value: '0', label: '0%' },
-                { value: '5', label: '5%' },
-                { value: '8', label: '8%' },
-                { value: '10', label: '10%' },
-              ]}
-            />
-          </Form.Item>
-        </Space>
-        <Form.Item name="description" label="Diễn giải" rules={[{ required: true }]}>
-          <Input />
-        </Form.Item>
-        <Form.Item name="idempotency_key" label="Mã chống trùng (Idempotency Key)" rules={[{ required: true }]}>
-          <Input readOnly />
-        </Form.Item>
-        <Typography.Paragraph strong>
-          Ước tính tổng thanh toán: {previewTotal !== null ? `${formatScaledDecimal(previewTotal)} đ` : 'Không hợp lệ'}
-        </Typography.Paragraph>
-        <Space>
-          <Button
-            type="primary"
-            htmlType="submit"
-            loading={createMutation.isPending}
-            disabled={createMutation.isPending || (periods.length > 0 && periodStatus.state === 'CLOSED')}
-          >
-            Ghi sổ hóa đơn mua
-          </Button>
-          <Button onClick={onCancel}>Hủy</Button>
-        </Space>
+          <Typography.Text strong>
+            Tiền hàng: {formatScaledDecimal(goodsSubtotal)} đ | Tổng thanh toán:{' '}
+            {previewTotal !== null ? `${formatScaledDecimal(previewTotal)} đ` : 'Không hợp lệ'}
+          </Typography.Text>
+          <Space>
+            <Button onClick={onCancel}>Hủy</Button>
+            <Button
+              type="primary"
+              htmlType="submit"
+              loading={createMutation.isPending}
+              disabled={
+                createMutation.isPending || (periods.length > 0 && periodStatus.state !== 'OPEN')
+              }
+            >
+              Ghi sổ hóa đơn mua
+            </Button>
+          </Space>
+        </div>
       </Form>
     </Card>
   );

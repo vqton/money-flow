@@ -476,7 +476,14 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
           onPurchaseReturn={() => setRoute('ACC-PUR-003')}
         />
       )}
-      {route === 'ACC-PUR-002' && <PurchaseFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-PUR-001')} onSaved={() => setRoute('ACC-PUR-001')} />}
+      {route === 'ACC-PUR-002' && (
+        <PurchaseFormPage
+          key={activeClient?.company_id ?? 'none'}
+          periods={remotePeriods}
+          onCancel={() => setRoute('ACC-PUR-001')}
+          onSaved={() => setRoute('ACC-PUR-001')}
+        />
+      )}
       {route === 'ACC-PUR-003' && <PurchaseReturnFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-PUR-001')} onSaved={() => setRoute('ACC-PUR-001')} />}
       {route === 'ACC-SAL-001' && (
         <SalesListPage

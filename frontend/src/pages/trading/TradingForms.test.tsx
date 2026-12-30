@@ -54,6 +54,37 @@ describe('PurchaseFormPage & SalesFormPage', () => {
     expect(html).toContain('đã khóa');
     expect(html).toContain('PERIOD_CLOSED');
     expect(html).toContain('Mã chống trùng');
+    expect(html).toContain('1. Hàng tiền');
+    expect(html).toContain('2. Thuế GTGT');
+    expect(html).toContain('3. Chi phí mua hàng');
+    expect(html).toContain('Tổng thanh toán');
+  });
+
+  it('renders PurchaseFormPage masterDataError alert when suppliers query fails', () => {
+    mockedUseQuery.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new Error('SUPPLIER_LOAD_ERR'),
+    } as unknown as ReturnType<typeof useQuery>);
+    mockedUseMutation.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useMutation>);
+
+    const html = renderToStaticMarkup(<PurchaseFormPage onCancel={vi.fn()} onSaved={vi.fn()} />);
+    expect(html).toContain('Không tải được danh mục: SUPPLIER_LOAD_ERR');
+
+    const unmatchedHtml = renderToStaticMarkup(
+      <PurchaseFormPage
+        periods={[{ period_code: '2020-01', start_date: '2020-01-01', end_date: '2020-01-31', is_closed: false }]}
+        onCancel={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    expect(unmatchedHtml).toContain('Không có kỳ kế toán nào bao phủ ngày');
+    expect(unmatchedHtml).toContain('disabled');
   });
 
   it('renders SalesFormPage INSUFFICIENT_STOCK error and disabled button while pending', () => {
