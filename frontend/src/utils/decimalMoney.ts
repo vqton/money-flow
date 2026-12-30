@@ -22,6 +22,16 @@ export function parseScaled4(raw: string | undefined | null): bigint {
   return BigInt(intPart) * SCALE + BigInt(paddedFrac);
 }
 
+/** Parses a signed decimal string (optional leading `-`) into a `10^4` scaled `bigint`. */
+export function parseSignedScaled4(raw: string | undefined | null): bigint {
+  if (!raw) return 0n;
+  const s = raw.trim();
+  if (s.startsWith('-')) {
+    return -parseScaled4(s.slice(1));
+  }
+  return parseScaled4(s);
+}
+
 /** Formats a `10^4` scaled `bigint` into a `vi-VN` readable string (e.g., `30.000.000`). */
 export function formatScaled4(scaled: bigint): string {
   const neg = scaled < 0n;
