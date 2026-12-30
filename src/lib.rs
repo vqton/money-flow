@@ -72,6 +72,7 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(accounting_core::vouchers::void_voucher)
         .service(accounting_core::vouchers::adjust_voucher)
         .service(accounting_core::vouchers::list_vouchers)
+        .service(accounting_core::voucher_detail::get_voucher_detail)
         .service(accounting_core::vouchers::trial_balance)
         .service(treasury::create_customer)
         .service(treasury::list_customers)

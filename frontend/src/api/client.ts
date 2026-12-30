@@ -215,6 +215,31 @@ export interface OpeningBalancesPostResponse {
   posting_date: string;
   replayed: boolean;
 }
+export interface VoucherDetailLineDto {
+  line_no: number;
+  account_code: string;
+  account_name: string;
+  debit: string;
+  credit: string;
+}
+
+export interface VoucherDetailDto {
+  id: number;
+  voucher_number: string;
+  posting_date: string;
+  period_code: string;
+  description: string;
+  status: string;
+  correction_type: string | null;
+  reversal_of_voucher_id: number | null;
+  invoice_serial: string | null;
+  invoice_no: string | null;
+  invoice_date: string | null;
+  partner_tax_code: string | null;
+  total_amount: string;
+  lines: VoucherDetailLineDto[];
+}
+
 export type VoucherDto = components['schemas']['Voucher'];
 export type CompanyConfigDto = components['schemas']['CompanyProfile'];
 export type PartnerDto = components['schemas']['Partner'];
@@ -398,6 +423,8 @@ export const glApi = {
   },
   createVoucher: (payload: PostVoucherRequest) =>
     apiFetch<VoucherDto>('/api/v1/accounting/vouchers', { method: 'POST', body: JSON.stringify(payload) }),
+  getVoucher: (id: number | string) =>
+    apiFetch<VoucherDetailDto>(`/api/v1/accounting/vouchers/${encodeURIComponent(String(id))}`),
   voidVoucher: (id: number | string, reason: string) =>
     apiFetch<{ id: number; status: string }>(
       `/api/v1/accounting/vouchers/${encodeURIComponent(String(id))}/void`,

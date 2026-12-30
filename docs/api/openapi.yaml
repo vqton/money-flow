@@ -610,6 +610,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+  /accounting/vouchers/{id}:
+    get:
+      summary: Get full voucher detail with journal lines and VAT metadata
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Voucher detail
+        '404':
+          description: Voucher not found
   /accounting/vouchers/{id}/void:
     post:
       summary: Void a posted voucher (non-destructive)

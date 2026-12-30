@@ -414,6 +414,7 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       {route === 'ACC-MDM-003' && <WarehousesPage />}
       {route === 'ACC-GL-001' && (
         <VoucherListPage
+          key={activeClient?.company_id ?? 'none'}
           onCreateNew={() => setRoute('ACC-GL-002')}
           onViewDetail={(voucher) => {
             setSelectedVoucher(voucher);
@@ -423,6 +424,7 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       )}
       {route === 'ACC-GL-002' && (
         <VoucherFormPage
+          key={activeClient?.company_id ?? 'none'}
           periods={remotePeriods}
           onCancel={() => setRoute('ACC-GL-001')}
           onSaved={() => setRoute('ACC-GL-001')}
