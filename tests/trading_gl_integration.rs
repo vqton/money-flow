@@ -2678,3 +2678,1233 @@ async fn wave_10_16_multiline_purchase_invoice() {
     assert_eq!(mvt_arr[0]["movement_type"], json!("RECEIPT"));
     assert_eq!(mvt_arr[0]["status"], json!("POSTED"));
 }
+
+#[actix_web::test]
+#[ignore = "requires local PostgreSQL on 127.0.0.1:5432 (dev/123456)"]
+async fn service_purchase_credit_cash_idempotency_and_void_roundtrip() {
+    let cfg = AppConfig::from_env();
+    let control_pool = connect_control_pool(&cfg)
+        .await
+        .expect("connect accounting_control");
+    run_control_migrations(&control_pool)
+        .await
+        .expect("run control migrations");
+
+    let app = test::init_service(
+        App::new()
+            .app_data(web::Data::new(control_pool.clone()))
+            .app_data(web::Data::new(cfg.clone()))
+            .configure(configure_routes),
+    )
+    .await;
+
+    let pw_hash = hash_password("admin123").expect("hash password");
+    sqlx::query(
+        "INSERT INTO provider_users (username, password_hash, full_name)
+         VALUES ($1, $2, $3) ON CONFLICT (username) DO NOTHING",
+    )
+    .bind("owner")
+    .bind(&pw_hash)
+    .bind("Firm Owner")
+    .execute(&control_pool)
+    .await
+    .expect("seed owner");
+
+    let mst = "0300000127";
+    let db_name = format!("accounting_client_{mst}");
+    sqlx::query(
+        "INSERT INTO client_companies (company_id, legal_name, status, database_name)
+         VALUES ($1, $2, 'ACTIVE', $3)
+         ON CONFLICT (company_id) DO UPDATE SET status = 'ACTIVE'",
+    )
+    .bind(mst)
+    .bind("SYNTHETIC SERVICE PURCHASE CO")
+    .bind(&db_name)
+    .execute(&control_pool)
+    .await
+    .expect("seed client");
+
+    let admin_pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect("postgres://dev:123456@127.0.0.1:5432/postgres")
+        .await
+        .expect("connect admin db");
+    sqlx::query(&format!(
+        r#"DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)"#
+    ))
+    .execute(&admin_pool)
+    .await
+    .expect("drop db");
+    sqlx::query(&format!(r#"CREATE DATABASE "{db_name}" ENCODING 'UTF8'"#))
+        .execute(&admin_pool)
+        .await
+        .expect("create db");
+
+    let client_url = format!("postgres://dev:123456@127.0.0.1:5432/{db_name}");
+    let client_pool = PgPoolOptions::new()
+        .max_connections(4)
+        .connect(&client_url)
+        .await
+        .expect("connect client db");
+    sqlx::migrate!("./migrations/client")
+        .run(&client_pool)
+        .await
+        .expect("run migrations");
+
+    sqlx::query(
+        "INSERT INTO company_profile (company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency)
+         VALUES ($1, 'SYNTHETIC SERVICE PURCHASE CO', 'TT99_2025', 1, 'VND')",
+    )
+    .bind(mst)
+    .execute(&client_pool)
+    .await
+    .unwrap();
+
+    // 1. Unauthenticated -> 401
+    let unauth_resp = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/service-purchases")
+            .set_json(json!({}))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(unauth_resp.status(), StatusCode::UNAUTHORIZED);
+
+    let login_resp = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/auth/login")
+            .set_json(json!({ "username": "owner", "password": "admin123" }))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(login_resp.status(), StatusCode::OK);
+    let cookie = login_resp.response().cookies().next().unwrap().into_owned();
+
+    let switch_resp = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri(&format!("/api/v1/firm/clients/{mst}/switch"))
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(switch_resp.status(), StatusCode::OK);
+
+    let seed_resp = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/accounting/accounts/seed")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(seed_resp.status(), StatusCode::OK);
+
+    sqlx::query(
+        "INSERT INTO accounting_periods (company_id, period_code, start_date, end_date, is_closed)
+         VALUES ($1, '2026-12', '2026-12-01', '2026-12-31', FALSE)
+         ON CONFLICT (company_id, period_code) DO UPDATE SET is_closed = FALSE",
+    )
+    .bind(mst)
+    .execute(&client_pool)
+    .await
+    .unwrap();
+
+    let sup: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/treasury/suppliers")
+            .cookie(cookie.clone())
+            .set_json(json!({
+                "code": "NCC-SVC-01",
+                "name": "Cty DV Internet VN",
+                "tax_code": "0101234567"
+            }))
+            .to_request(),
+    )
+    .await;
+    let supplier_id = sup["id"].as_i64().unwrap();
+
+    // 2. Credit Service Purchase -> 201 Created + ar_ap_ledger INCREASE
+    let credit_payload = json!({
+        "supplier_id": supplier_id,
+        "posting_date": "2026-12-15",
+        "payment_mode": "CREDIT",
+        "due_date": "2026-12-31",
+        "description": "Thuê VP & Internet T12",
+        "idempotency_key": "svc-credit-1",
+        "invoice_serial": "1C26TAA",
+        "invoice_no": "0000101",
+        "invoice_date": "2026-12-15",
+        "partner_tax_code": "0101234567",
+        "lines": [
+            {
+                "description": "Thuê VP",
+                "debit_account_code": "642",
+                "amount": "10000000",
+                "vat_rate": "10"
+            },
+            {
+                "description": "Internet trả trước",
+                "debit_account_code": "242",
+                "amount": "2000000",
+                "vat_rate": "0"
+            }
+        ]
+    });
+    let res1 = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/service-purchases")
+            .cookie(cookie.clone())
+            .set_json(&credit_payload)
+            .to_request(),
+    )
+    .await;
+    assert_eq!(res1.status(), StatusCode::CREATED);
+    let body1: Value = test::read_body_json(res1).await;
+    let credit_voucher_id = body1["voucher"]["id"].as_i64().unwrap();
+    assert_eq!(body1["replayed"], json!(false));
+    assert_eq!(body1["subtotal"], json!("12000000"));
+    assert_eq!(body1["vat_total"], json!("1000000"));
+    assert_eq!(body1["grand_total"], json!("13000000"));
+    assert_eq!(body1["ap_open_amount"], json!("13000000"));
+
+    // Verify open-invoices shows the unpaid service bill
+    let open_ap: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri(&format!(
+                "/api/v1/treasury/ar-ap/open-invoices?partner_type=SUPPLIER&partner_id={supplier_id}"
+            ))
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(open_ap.as_array().unwrap().len(), 1);
+    assert_eq!(open_ap[0]["voucher_id"], json!(credit_voucher_id));
+
+    // 3. Immediate CASH Service Purchase -> 201 Created + 0 ar_ap_ledger rows
+    let cash_res = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/service-purchases")
+            .cookie(cookie.clone())
+            .set_json(json!({
+                "supplier_id": supplier_id,
+                "posting_date": "2026-12-16",
+                "payment_mode": "CASH",
+                "description": "Chuyển phát nhanh",
+                "idempotency_key": "svc-cash-1",
+                "lines": [{
+                    "description": "Phí giao nhận",
+                    "debit_account_code": "642",
+                    "amount": "500000",
+                    "vat_rate": "10"
+                }]
+            }))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(cash_res.status(), StatusCode::CREATED);
+    let cash_body: Value = test::read_body_json(cash_res).await;
+    assert_eq!(cash_body["ap_open_amount"], json!("0"));
+    let cash_voucher_id = cash_body["voucher"]["id"].as_i64().unwrap();
+    let cash_ap_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM ar_ap_ledger WHERE company_id = $1 AND voucher_id = $2",
+    )
+    .bind(mst)
+    .bind(cash_voucher_id)
+    .fetch_one(&client_pool)
+    .await
+    .unwrap();
+    assert_eq!(cash_ap_count, 0);
+
+    // 4. Voiding unallocated credit service purchase reverses GL and ar_ap_ledger
+    let void_res = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri(&format!(
+                "/api/v1/accounting/vouchers/{credit_voucher_id}/void"
+            ))
+            .cookie(cookie.clone())
+            .set_json(json!({ "reason": "Hủy hóa đơn dịch vụ nhập sai" }))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(void_res.status(), StatusCode::OK);
+
+    // 5. Idempotency replay even after period close -> 200 OK, and new post -> 422 PERIOD_CLOSED
+    sqlx::query(
+        "UPDATE accounting_periods SET is_closed = TRUE WHERE company_id = $1 AND period_code = '2026-12'",
+    )
+    .bind(mst)
+    .execute(&client_pool)
+    .await
+    .unwrap();
+
+    let replay_res = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/service-purchases")
+            .cookie(cookie.clone())
+            .set_json(&credit_payload)
+            .to_request(),
+    )
+    .await;
+    assert_eq!(replay_res.status(), StatusCode::OK);
+    let replay_body: Value = test::read_body_json(replay_res).await;
+    assert_eq!(replay_body["replayed"], json!(true));
+
+    let closed_res = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/service-purchases")
+            .cookie(cookie.clone())
+            .set_json(json!({
+                "supplier_id": supplier_id,
+                "posting_date": "2026-12-20",
+                "payment_mode": "CREDIT",
+                "description": "Kỳ đã khóa",
+                "idempotency_key": "svc-closed-1",
+                "lines": [{
+                    "description": "DV",
+                    "debit_account_code": "642",
+                    "amount": "100000",
+                    "vat_rate": "0"
+                }]
+            }))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(closed_res.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[actix_web::test]
+#[ignore = "requires local PostgreSQL on 127.0.0.1:5432 (dev/123456)"]
+async fn service_sale_credit_cash_idempotency_and_void_roundtrip() {
+    let cfg = AppConfig::from_env();
+    let control_pool = connect_control_pool(&cfg)
+        .await
+        .expect("connect accounting_control");
+    run_control_migrations(&control_pool)
+        .await
+        .expect("run control migrations");
+
+    let app = test::init_service(
+        App::new()
+            .app_data(web::Data::new(control_pool.clone()))
+            .app_data(web::Data::new(cfg.clone()))
+            .configure(configure_routes),
+    )
+    .await;
+
+    let pw_hash = hash_password("admin123").expect("hash password");
+    sqlx::query(
+        "INSERT INTO provider_users (username, password_hash, full_name)
+         VALUES ($1, $2, $3) ON CONFLICT (username) DO NOTHING",
+    )
+    .bind("owner")
+    .bind(&pw_hash)
+    .bind("Firm Owner")
+    .execute(&control_pool)
+    .await
+    .expect("seed owner");
+
+    let mst = "0300000128";
+    let db_name = format!("accounting_client_{mst}");
+    sqlx::query(
+        "INSERT INTO client_companies (company_id, legal_name, status, database_name)
+         VALUES ($1, $2, 'ACTIVE', $3)
+         ON CONFLICT (company_id) DO UPDATE SET status = 'ACTIVE'",
+    )
+    .bind(mst)
+    .bind("SYNTHETIC SERVICE SALE CO")
+    .bind(&db_name)
+    .execute(&control_pool)
+    .await
+    .expect("seed client");
+
+    let admin_pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect("postgres://dev:123456@127.0.0.1:5432/postgres")
+        .await
+        .expect("connect admin db");
+    sqlx::query(&format!(
+        r#"DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)"#
+    ))
+    .execute(&admin_pool)
+    .await
+    .expect("drop db");
+    sqlx::query(&format!(r#"CREATE DATABASE "{db_name}" ENCODING 'UTF8'"#))
+        .execute(&admin_pool)
+        .await
+        .expect("create db");
+
+    let client_url = format!("postgres://dev:123456@127.0.0.1:5432/{db_name}");
+    let client_pool = PgPoolOptions::new()
+        .max_connections(4)
+        .connect(&client_url)
+        .await
+        .expect("connect client db");
+    sqlx::migrate!("./migrations/client")
+        .run(&client_pool)
+        .await
+        .expect("run migrations");
+
+    sqlx::query(
+        "INSERT INTO company_profile (company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency)
+         VALUES ($1, 'SYNTHETIC SERVICE SALE CO', 'TT99_2025', 1, 'VND')",
+    )
+    .bind(mst)
+    .execute(&client_pool)
+    .await
+    .unwrap();
+
+    // 1. Unauthenticated -> 401
+    let unauth_resp = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/service-sales")
+            .set_json(json!({}))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(unauth_resp.status(), StatusCode::UNAUTHORIZED);
+
+    let login_resp = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/auth/login")
+            .set_json(json!({ "username": "owner", "password": "admin123" }))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(login_resp.status(), StatusCode::OK);
+    let cookie = login_resp.response().cookies().next().unwrap().into_owned();
+
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri(&format!("/api/v1/firm/clients/{mst}/switch"))
+                .cookie(cookie.clone())
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/accounting/accounts/seed")
+                .cookie(cookie.clone())
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+
+    sqlx::query(
+        "INSERT INTO accounting_periods (company_id, period_code, start_date, end_date, is_closed)
+         VALUES ($1, '2026-12', '2026-12-01', '2026-12-31', FALSE)
+         ON CONFLICT (company_id, period_code) DO UPDATE SET is_closed = FALSE",
+    )
+    .bind(mst)
+    .execute(&client_pool)
+    .await
+    .unwrap();
+
+    let cust: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/treasury/customers")
+            .cookie(cookie.clone())
+            .set_json(json!({
+                "code": "KH-SVC-01",
+                "name": "Cty KH Tu Van VN",
+                "tax_code": "0109997777"
+            }))
+            .to_request(),
+    )
+    .await;
+    let customer_id = cust["id"].as_i64().unwrap();
+
+    // 2. Credit Service Sale -> 201 Created + ar_ap_ledger CUSTOMER INCREASE
+    let credit_payload = json!({
+        "customer_id": customer_id,
+        "posting_date": "2026-12-15",
+        "payment_mode": "CREDIT",
+        "due_date": "2026-12-31",
+        "description": "Cung cấp dịch vụ tư vấn T12",
+        "idempotency_key": "ss-credit-1",
+        "invoice_serial": "1C26TAA",
+        "invoice_no": "0000201",
+        "invoice_date": "2026-12-15",
+        "partner_tax_code": "0109997777",
+        "lines": [
+            {
+                "description": "Tư vấn ERP",
+                "credit_account_code": "5113",
+                "amount": "20000000",
+                "vat_rate": "10"
+            },
+            {
+                "description": "Bảo trì phần mềm",
+                "credit_account_code": "5113",
+                "amount": "5000000",
+                "vat_rate": "0"
+            }
+        ]
+    });
+    let res1 = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/service-sales")
+            .cookie(cookie.clone())
+            .set_json(&credit_payload)
+            .to_request(),
+    )
+    .await;
+    assert_eq!(res1.status(), StatusCode::CREATED);
+    let body1: Value = test::read_body_json(res1).await;
+    let credit_voucher_id = body1["voucher"]["id"].as_i64().unwrap();
+    assert_eq!(body1["replayed"], json!(false));
+    assert_eq!(body1["subtotal"], json!("25000000"));
+    assert_eq!(body1["vat_total"], json!("2000000"));
+    assert_eq!(body1["grand_total"], json!("27000000"));
+    assert_eq!(body1["ar_open_amount"], json!("27000000"));
+
+    // Verify open-invoices shows the unpaid AR service invoice
+    let open_ar: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri(&format!(
+                "/api/v1/treasury/ar-ap/open-invoices?partner_type=CUSTOMER&partner_id={customer_id}"
+            ))
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(open_ar.as_array().unwrap().len(), 1);
+    assert_eq!(open_ar[0]["voucher_id"], json!(credit_voucher_id));
+
+    // 3. Immediate BANK Service Sale -> 201 Created + 0 ar_ap_ledger rows
+    let bank_res = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/service-sales")
+            .cookie(cookie.clone())
+            .set_json(json!({
+                "customer_id": customer_id,
+                "posting_date": "2026-12-16",
+                "payment_mode": "BANK",
+                "description": "Thu ngay phí cài đặt",
+                "idempotency_key": "ss-bank-1",
+                "lines": [{
+                    "description": "Cài đặt hệ thống",
+                    "credit_account_code": "5113",
+                    "amount": "3000000",
+                    "vat_rate": "10"
+                }]
+            }))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(bank_res.status(), StatusCode::CREATED);
+    let bank_body: Value = test::read_body_json(bank_res).await;
+    assert_eq!(bank_body["ar_open_amount"], json!("0"));
+    let bank_voucher_id = bank_body["voucher"]["id"].as_i64().unwrap();
+    let bank_ar_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM ar_ap_ledger WHERE company_id = $1 AND voucher_id = $2",
+    )
+    .bind(mst)
+    .bind(bank_voucher_id)
+    .fetch_one(&client_pool)
+    .await
+    .unwrap();
+    assert_eq!(bank_ar_count, 0);
+
+    // 4. Voiding unallocated credit service sale reverses GL and ar_ap_ledger
+    let void_res = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri(&format!(
+                "/api/v1/accounting/vouchers/{credit_voucher_id}/void"
+            ))
+            .cookie(cookie.clone())
+            .set_json(json!({ "reason": "Hủy hóa đơn dịch vụ xuất sai" }))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(void_res.status(), StatusCode::OK);
+
+    // 5. Idempotency replay even after period close -> 200 OK, and new post -> 422 PERIOD_CLOSED
+    sqlx::query(
+        "UPDATE accounting_periods SET is_closed = TRUE WHERE company_id = $1 AND period_code = '2026-12'",
+    )
+    .bind(mst)
+    .execute(&client_pool)
+    .await
+    .unwrap();
+
+    let replay_res = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/service-sales")
+            .cookie(cookie.clone())
+            .set_json(&credit_payload)
+            .to_request(),
+    )
+    .await;
+    assert_eq!(replay_res.status(), StatusCode::OK);
+    let replay_body: Value = test::read_body_json(replay_res).await;
+    assert_eq!(replay_body["replayed"], json!(true));
+
+    let closed_res = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/service-sales")
+            .cookie(cookie.clone())
+            .set_json(json!({
+                "customer_id": customer_id,
+                "posting_date": "2026-12-20",
+                "payment_mode": "CREDIT",
+                "description": "Kỳ đã khóa",
+                "idempotency_key": "ss-closed-1",
+                "lines": [{
+                    "description": "DV",
+                    "credit_account_code": "5113",
+                    "amount": "100000",
+                    "vat_rate": "0"
+                }]
+            }))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(closed_res.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[actix_web::test]
+#[ignore = "requires local PostgreSQL on 127.0.0.1:5432 (dev/123456)"]
+async fn sale_invoice_multiline_credit_cash_idempotency_and_stock_guard() {
+    let cfg = AppConfig::from_env();
+    let control_pool = connect_control_pool(&cfg)
+        .await
+        .expect("connect accounting_control");
+    run_control_migrations(&control_pool)
+        .await
+        .expect("run control migrations");
+
+    let app = test::init_service(
+        App::new()
+            .app_data(web::Data::new(control_pool.clone()))
+            .app_data(web::Data::new(cfg.clone()))
+            .configure(configure_routes),
+    )
+    .await;
+
+    let pw_hash = hash_password("admin123").expect("hash password");
+    sqlx::query(
+        "INSERT INTO provider_users (username, password_hash, full_name)
+         VALUES ($1, $2, $3) ON CONFLICT (username) DO NOTHING",
+    )
+    .bind("owner")
+    .bind(&pw_hash)
+    .bind("Firm Owner")
+    .execute(&control_pool)
+    .await
+    .expect("seed owner");
+
+    let mst = "0300000129";
+    let db_name = format!("accounting_client_{mst}");
+    sqlx::query(
+        "INSERT INTO client_companies (company_id, legal_name, status, database_name)
+         VALUES ($1, $2, 'ACTIVE', $3)
+         ON CONFLICT (company_id) DO UPDATE SET status = 'ACTIVE'",
+    )
+    .bind(mst)
+    .bind("SYNTHETIC SALE INVOICE CO")
+    .bind(&db_name)
+    .execute(&control_pool)
+    .await
+    .expect("seed client");
+
+    let admin_pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect("postgres://dev:123456@127.0.0.1:5432/postgres")
+        .await
+        .expect("connect admin db");
+    sqlx::query(&format!(
+        r#"DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)"#
+    ))
+    .execute(&admin_pool)
+    .await
+    .expect("drop db");
+    sqlx::query(&format!(r#"CREATE DATABASE "{db_name}" ENCODING 'UTF8'"#))
+        .execute(&admin_pool)
+        .await
+        .expect("create db");
+
+    let client_url = format!("postgres://dev:123456@127.0.0.1:5432/{db_name}");
+    let client_pool = PgPoolOptions::new()
+        .max_connections(4)
+        .connect(&client_url)
+        .await
+        .expect("connect client db");
+    sqlx::migrate!("./migrations/client")
+        .run(&client_pool)
+        .await
+        .expect("run migrations");
+
+    sqlx::query(
+        "INSERT INTO company_profile (company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency)
+         VALUES ($1, 'SYNTHETIC SALE INVOICE CO', 'TT99_2025', 1, 'VND')",
+    )
+    .bind(mst)
+    .execute(&client_pool)
+    .await
+    .unwrap();
+
+    // 1. Unauthenticated -> 401
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/sale-invoices")
+                .set_json(json!({}))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    let login_resp = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/auth/login")
+            .set_json(json!({ "username": "owner", "password": "admin123" }))
+            .to_request(),
+    )
+    .await;
+    let cookie = login_resp.response().cookies().next().unwrap().into_owned();
+
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri(&format!("/api/v1/firm/clients/{mst}/switch"))
+                .cookie(cookie.clone())
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/accounting/accounts/seed")
+                .cookie(cookie.clone())
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+
+    sqlx::query(
+        "INSERT INTO accounting_periods (company_id, period_code, start_date, end_date, is_closed)
+         VALUES ($1, '2026-12', '2026-12-01', '2026-12-31', FALSE)
+         ON CONFLICT (company_id, period_code) DO UPDATE SET is_closed = FALSE",
+    )
+    .bind(mst)
+    .execute(&client_pool)
+    .await
+    .unwrap();
+
+    let sup: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/treasury/suppliers")
+            .cookie(cookie.clone())
+            .set_json(json!({ "code": "NCC-SI", "name": "NCC Seed" }))
+            .to_request(),
+    )
+    .await;
+    let sup_id = sup["id"].as_i64().unwrap();
+
+    let cust: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/treasury/customers")
+            .cookie(cookie.clone())
+            .set_json(json!({ "code": "KH-SI", "name": "Cty KH Multi", "tax_code": "0108887777" }))
+            .to_request(),
+    )
+    .await;
+    let cust_id = cust["id"].as_i64().unwrap();
+
+    let wh: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/warehouses")
+            .cookie(cookie.clone())
+            .set_json(json!({ "code": "K01", "name": "Kho Chinh" }))
+            .to_request(),
+    )
+    .await;
+    let wh_id = wh["id"].as_i64().unwrap();
+
+    let item1: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/items")
+            .cookie(cookie.clone())
+            .set_json(json!({ "sku": "LAPTOP", "name": "Laptop", "uom": "Cai" }))
+            .to_request(),
+    )
+    .await;
+    let item1_id = item1["id"].as_i64().unwrap();
+
+    let item2: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/items")
+            .cookie(cookie.clone())
+            .set_json(json!({ "sku": "MOUSE", "name": "Mouse", "uom": "Cai" }))
+            .to_request(),
+    )
+    .await;
+    let item2_id = item2["id"].as_i64().unwrap();
+
+    // Seed stock via purchase-invoices: 2 x item1 @ 10_000_000, 5 x item2 @ 200_000
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/purchase-invoices")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "supplier_id": sup_id,
+                    "warehouse_id": wh_id,
+                    "posting_date": "2026-12-05",
+                    "description": "Nhap kho dau thang",
+                    "idempotency_key": "si-seed-pinv-1",
+                    "lines": [
+                        { "item_id": item1_id, "qty": "2", "unit_cost": "10000000" },
+                        { "item_id": item2_id, "qty": "5", "unit_cost": "200000" }
+                    ]
+                }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::CREATED
+    );
+
+    // 2. Post multi-line CREDIT sale consuming all stock of item1 (qty 2) and 3 of item2
+    let sale_payload = json!({
+        "customer_id": cust_id,
+        "warehouse_id": wh_id,
+        "posting_date": "2026-12-15",
+        "payment_mode": "CREDIT",
+        "description": "Ban hang da dong T12",
+        "idempotency_key": "si-credit-1",
+        "invoice_serial": "1C26TAA",
+        "invoice_no": "0000301",
+        "invoice_date": "2026-12-15",
+        "partner_tax_code": "0108887777",
+        "lines": [
+            { "item_id": item1_id, "qty": "2", "unit_price": "15000000", "vat_rate": "10" },
+            { "item_id": item2_id, "qty": "3", "unit_price": "300000", "vat_rate": "8" }
+        ]
+    });
+    let res1 = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/sale-invoices")
+            .cookie(cookie.clone())
+            .set_json(&sale_payload)
+            .to_request(),
+    )
+    .await;
+    assert_eq!(res1.status(), StatusCode::CREATED);
+    let body1: Value = test::read_body_json(res1).await;
+    assert_eq!(body1["subtotal"], json!("30900000"));
+    assert_eq!(body1["vat_total"], json!("3072000"));
+    assert_eq!(body1["grand_total"], json!("33972000"));
+    assert_eq!(body1["total_cogs"], json!("20600000"));
+    assert_eq!(body1["ar_open_amount"], json!("33972000"));
+
+    // 3. Idempotent retry AFTER stock depletion -> 200 OK (must NOT fail INSUFFICIENT_STOCK)
+    let replay_res = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/sale-invoices")
+            .cookie(cookie.clone())
+            .set_json(&sale_payload)
+            .to_request(),
+    )
+    .await;
+    assert_eq!(replay_res.status(), StatusCode::OK);
+    let replay_body: Value = test::read_body_json(replay_res).await;
+    assert_eq!(replay_body["replayed"], json!(true));
+
+    // 4. CASH multi-line sale on remaining 2 x item2 -> 201 Created + 0 AR open amount
+    let cash_res = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/sale-invoices")
+            .cookie(cookie.clone())
+            .set_json(json!({
+                "customer_id": cust_id,
+                "warehouse_id": wh_id,
+                "posting_date": "2026-12-16",
+                "payment_mode": "CASH",
+                "description": "Ban le thu tien mat",
+                "idempotency_key": "si-cash-1",
+                "lines": [{ "item_id": item2_id, "qty": "2", "unit_price": "300000", "vat_rate": "10" }]
+            }))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(cash_res.status(), StatusCode::CREATED);
+    let cash_body: Value = test::read_body_json(cash_res).await;
+    assert_eq!(cash_body["ar_open_amount"], json!("0"));
+
+    // 5. Insufficient stock -> 422
+    let ins_res = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/sale-invoices")
+            .cookie(cookie.clone())
+            .set_json(json!({
+                "customer_id": cust_id,
+                "warehouse_id": wh_id,
+                "posting_date": "2026-12-17",
+                "payment_mode": "CREDIT",
+                "description": "Het ton kho",
+                "idempotency_key": "si-insuff-1",
+                "lines": [{ "item_id": item2_id, "qty": "1", "unit_price": "300000", "vat_rate": "10" }]
+            }))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(ins_res.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[actix_web::test]
+#[ignore = "requires local PostgreSQL on 127.0.0.1:5432 (dev/123456)"]
+async fn inventory_balances_and_multiline_voucher_roundtrip() {
+    let cfg = AppConfig::from_env();
+    let control_pool = connect_control_pool(&cfg)
+        .await
+        .expect("connect accounting_control");
+    run_control_migrations(&control_pool)
+        .await
+        .expect("run control migrations");
+
+    let app = test::init_service(
+        App::new()
+            .app_data(web::Data::new(control_pool.clone()))
+            .app_data(web::Data::new(cfg.clone()))
+            .configure(configure_routes),
+    )
+    .await;
+
+    let pw_hash = hash_password("admin123").expect("hash password");
+    sqlx::query(
+        "INSERT INTO provider_users (username, password_hash, full_name)
+         VALUES ($1, $2, $3) ON CONFLICT (username) DO NOTHING",
+    )
+    .bind("owner")
+    .bind(&pw_hash)
+    .bind("Firm Owner")
+    .execute(&control_pool)
+    .await
+    .expect("seed owner");
+
+    let mst = "0300000130";
+    let db_name = format!("accounting_client_{mst}");
+    sqlx::query(
+        "INSERT INTO client_companies (company_id, legal_name, status, database_name)
+         VALUES ($1, $2, 'ACTIVE', $3)
+         ON CONFLICT (company_id) DO UPDATE SET status = 'ACTIVE'",
+    )
+    .bind(mst)
+    .bind("SYNTHETIC INVENTORY UX CO")
+    .bind(&db_name)
+    .execute(&control_pool)
+    .await
+    .expect("seed client");
+
+    let admin_pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect("postgres://dev:123456@127.0.0.1:5432/postgres")
+        .await
+        .expect("connect admin db");
+    sqlx::query(&format!(
+        r#"DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)"#
+    ))
+    .execute(&admin_pool)
+    .await
+    .expect("drop db");
+    sqlx::query(&format!(r#"CREATE DATABASE "{db_name}" ENCODING 'UTF8'"#))
+        .execute(&admin_pool)
+        .await
+        .expect("create db");
+
+    let client_url = format!("postgres://dev:123456@127.0.0.1:5432/{db_name}");
+    let client_pool = PgPoolOptions::new()
+        .max_connections(4)
+        .connect(&client_url)
+        .await
+        .expect("connect client db");
+    sqlx::migrate!("./migrations/client")
+        .run(&client_pool)
+        .await
+        .expect("run migrations");
+
+    sqlx::query(
+        "INSERT INTO company_profile (company_id, legal_name, regime_code, fiscal_year_start_month, functional_currency)
+         VALUES ($1, 'SYNTHETIC INVENTORY UX CO', 'TT99_2025', 1, 'VND')",
+    )
+    .bind(mst)
+    .execute(&client_pool)
+    .await
+    .unwrap();
+
+    // 1. Unauthenticated -> 401
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::get()
+                .uri("/api/v1/trading/inventory-balances")
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    let login_resp = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/auth/login")
+            .set_json(json!({ "username": "owner", "password": "admin123" }))
+            .to_request(),
+    )
+    .await;
+    let cookie = login_resp.response().cookies().next().unwrap().into_owned();
+
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri(&format!("/api/v1/firm/clients/{mst}/switch"))
+                .cookie(cookie.clone())
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/accounting/accounts/seed")
+                .cookie(cookie.clone())
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+
+    sqlx::query(
+        "INSERT INTO accounting_periods (company_id, period_code, start_date, end_date, is_closed)
+         VALUES ($1, '2026-12', '2026-12-01', '2026-12-31', FALSE)
+         ON CONFLICT (company_id, period_code) DO UPDATE SET is_closed = FALSE",
+    )
+    .bind(mst)
+    .execute(&client_pool)
+    .await
+    .unwrap();
+
+    let wh1: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/warehouses")
+            .cookie(cookie.clone())
+            .set_json(json!({ "code": "K01", "name": "Kho Ha Noi" }))
+            .to_request(),
+    )
+    .await;
+    let wh1_id = wh1["id"].as_i64().unwrap();
+
+    let wh2: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/warehouses")
+            .cookie(cookie.clone())
+            .set_json(json!({ "code": "K02", "name": "Kho HCM" }))
+            .to_request(),
+    )
+    .await;
+    let wh2_id = wh2["id"].as_i64().unwrap();
+
+    let item1: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/items")
+            .cookie(cookie.clone())
+            .set_json(json!({ "sku": "VT01", "name": "Vat tu 1", "uom": "Cai" }))
+            .to_request(),
+    )
+    .await;
+    let item1_id = item1["id"].as_i64().unwrap();
+
+    let item2: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/items")
+            .cookie(cookie.clone())
+            .set_json(json!({ "sku": "VT02", "name": "Vat tu 2", "uom": "Cai" }))
+            .to_request(),
+    )
+    .await;
+    let item2_id = item2["id"].as_i64().unwrap();
+
+    // 2. Multi-line RECEIPT -> 201 Created
+    let rcpt_res = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/inventory-vouchers")
+            .cookie(cookie.clone())
+            .set_json(json!({
+                "movement_type": "RECEIPT",
+                "warehouse_id": wh1_id,
+                "counterpart_account_code": "1111",
+                "posting_date": "2026-12-10",
+                "description": "Nhap kho da dong T12",
+                "idempotency_key": "inv-rcpt-1",
+                "lines": [
+                    { "item_id": item1_id, "qty": "10", "unit_cost": "100000" },
+                    { "item_id": item2_id, "qty": "5", "unit_cost": "200000" }
+                ]
+            }))
+            .to_request(),
+    )
+    .await;
+    assert_eq!(rcpt_res.status(), StatusCode::CREATED);
+
+    // 3. Multi-line TRANSFER (K01 -> K02) -> 201 Created, gl_impact = false
+    let xfer_payload = json!({
+        "movement_type": "TRANSFER",
+        "warehouse_id": wh1_id,
+        "to_warehouse_id": wh2_id,
+        "posting_date": "2026-12-15",
+        "description": "Dieu chuyen K01 -> K02",
+        "idempotency_key": "inv-xfer-multi-1",
+        "lines": [
+            { "item_id": item1_id, "qty": "4" },
+            { "item_id": item2_id, "qty": "2" }
+        ]
+    });
+    let xfer_res = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/inventory-vouchers")
+            .cookie(cookie.clone())
+            .set_json(&xfer_payload)
+            .to_request(),
+    )
+    .await;
+    assert_eq!(xfer_res.status(), StatusCode::CREATED);
+    let xfer_body: Value = test::read_body_json(xfer_res).await;
+    assert_eq!(xfer_body["gl_impact"], json!(false));
+    assert_eq!(xfer_body["total_qty"], json!("6"));
+    assert_eq!(xfer_body["total_value"], json!("800000"));
+
+    // 4. Idempotent replay of transfer -> 200 OK
+    let replay_res = test::call_service(
+        &app,
+        test::TestRequest::post()
+            .uri("/api/v1/trading/inventory-vouchers")
+            .cookie(cookie.clone())
+            .set_json(&xfer_payload)
+            .to_request(),
+    )
+    .await;
+    assert_eq!(replay_res.status(), StatusCode::OK);
+    let replay_body: Value = test::read_body_json(replay_res).await;
+    assert_eq!(replay_body["replayed"], json!(true));
+
+    // 5. GET /api/v1/trading/inventory-balances -> 4 rows (2 items x 2 warehouses)
+    let bals: Value = test::call_and_read_body_json(
+        &app,
+        test::TestRequest::get()
+            .uri("/api/v1/trading/inventory-balances")
+            .cookie(cookie.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(bals.as_array().unwrap().len(), 4);
+
+    // 6. 422 guards: same warehouse TRANSFER and INSUFFICIENT_STOCK
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/inventory-vouchers")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "movement_type": "TRANSFER",
+                    "warehouse_id": wh1_id,
+                    "to_warehouse_id": wh1_id,
+                    "posting_date": "2026-12-16",
+                    "description": "Same WH",
+                    "idempotency_key": "inv-same-wh",
+                    "lines": [{ "item_id": item1_id, "qty": "1" }]
+                }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    assert_eq!(
+        test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/trading/inventory-vouchers")
+                .cookie(cookie.clone())
+                .set_json(json!({
+                    "movement_type": "ISSUE",
+                    "warehouse_id": wh1_id,
+                    "counterpart_account_code": "642",
+                    "posting_date": "2026-12-16",
+                    "description": "Overdraw",
+                    "idempotency_key": "inv-overdraw",
+                    "lines": [{ "item_id": item1_id, "qty": "999" }]
+                }))
+                .to_request(),
+        )
+        .await
+        .status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+}

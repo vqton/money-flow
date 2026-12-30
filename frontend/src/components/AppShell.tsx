@@ -78,9 +78,11 @@ export type RouteKey =
   | 'ACC-PUR-001'
   | 'ACC-PUR-002'
   | 'ACC-PUR-003'
+  | 'ACC-PUR-004'
   | 'ACC-SAL-001'
   | 'ACC-SAL-002'
   | 'ACC-SAL-003'
+  | 'ACC-SAL-004'
   | 'ACC-INV-001'
   | 'ACC-INV-002'
   | 'ACC-INV-004'
@@ -119,8 +121,10 @@ const SUB_ROUTE_PARENT: Partial<Record<RouteKey, RouteKey>> = {
   'ACC-CASH-002': 'ACC-CASH-001',
   'ACC-PUR-002': 'ACC-PUR-001',
   'ACC-PUR-003': 'ACC-PUR-001',
+  'ACC-PUR-004': 'ACC-PUR-004',
   'ACC-SAL-002': 'ACC-SAL-001',
   'ACC-SAL-003': 'ACC-SAL-001',
+  'ACC-SAL-004': 'ACC-SAL-004',
   'ACC-INV-002': 'ACC-INV-001',
   'FIRM-CLI-002': 'FIRM-CLI-001',
 };
@@ -268,7 +272,9 @@ export function AppShell({
               children: [
                 { key: 'ACC-CASH-001', icon: <BankOutlined />, label: 'Tiền mặt & Ngân hàng' },
                 { key: 'ACC-PUR-001', icon: <ShoppingCartOutlined />, label: 'Mua hàng' },
+                { key: 'ACC-PUR-004', icon: <FileTextOutlined />, label: 'Mua dịch vụ' },
                 { key: 'ACC-SAL-001', icon: <ShopOutlined />, label: 'Bán hàng' },
+                { key: 'ACC-SAL-004', icon: <FileTextOutlined />, label: 'Bán dịch vụ' },
                 { key: 'ACC-INV-001', icon: <InboxOutlined />, label: 'Kho: Nhập / Xuất / Chuyển' },
                 { key: 'ACC-INV-004', icon: <CalculatorOutlined />, label: 'Kho: Tính giá BQGQ' },
                 { key: 'ACC-ARAP-001', icon: <TeamOutlined />, label: 'Công nợ (131 / 331)' },
@@ -345,8 +351,10 @@ export function AppShell({
       { key: 'ACC-CASH-002', label: 'Lập Phiếu Thu / Chi công nợ', group: 'Lập nhanh' },
       { key: 'ACC-PUR-001', label: 'Mua hàng', group: 'Nghiệp vụ' },
       { key: 'ACC-PUR-002', label: 'Lập Hóa đơn Mua hàng', group: 'Lập nhanh' },
+      { key: 'ACC-PUR-004', label: 'Mua dịch vụ', group: 'Lập nhanh' },
       { key: 'ACC-SAL-001', label: 'Bán hàng', group: 'Nghiệp vụ' },
       { key: 'ACC-SAL-002', label: 'Lập Hóa đơn Bán hàng', group: 'Lập nhanh' },
+      { key: 'ACC-SAL-004', label: 'Bán dịch vụ', group: 'Lập nhanh' },
       { key: 'ACC-INV-001', label: 'Kho: Nhập / Xuất / Chuyển', group: 'Nghiệp vụ' },
       { key: 'ACC-INV-004', label: 'Kho: Tính giá BQGQ', group: 'Nghiệp vụ' },
       { key: 'ACC-ARAP-001', label: 'Công nợ (131 / 331)', group: 'Nghiệp vụ' },
@@ -390,7 +398,9 @@ export function AppShell({
     { key: 'ACC-GL-002', icon: <FileAddOutlined />, label: 'Chứng từ kế toán (PKT)' },
     { key: 'ACC-CASH-002', icon: <BankOutlined />, label: 'Phiếu Thu / Chi công nợ' },
     { key: 'ACC-PUR-002', icon: <ShoppingCartOutlined />, label: 'Hóa đơn Mua hàng' },
+    { key: 'ACC-PUR-004', icon: <FileTextOutlined />, label: 'Hóa đơn Mua dịch vụ' },
     { key: 'ACC-SAL-002', icon: <ShopOutlined />, label: 'Hóa đơn Bán hàng' },
+    { key: 'ACC-SAL-004', icon: <FileTextOutlined />, label: 'Hóa đơn Bán dịch vụ' },
     { key: 'ACC-INV-002', icon: <InboxOutlined />, label: 'Phiếu Nhập / Xuất / Chuyển kho' },
   ];
 

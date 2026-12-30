@@ -723,6 +723,116 @@ export interface PurchaseInvoiceResult {
   replayed: boolean;
 }
 
+export type ServicePaymentMode = 'CREDIT' | 'CASH' | 'BANK';
+
+export interface ServicePurchaseLinePayload {
+  description: string;
+  debit_account_code: string;
+  amount: string;
+  vat_rate?: string;
+  vat_amount?: string;
+  vat_account_code?: string;
+}
+
+export interface ServicePurchasePayload {
+  supplier_id: number;
+  posting_date: string;
+  payment_mode: ServicePaymentMode;
+  cash_account_code?: string;
+  credit_account_code?: string;
+  due_date?: string;
+  description: string;
+  idempotency_key: string;
+  lines: ServicePurchaseLinePayload[];
+  invoice_serial?: string;
+  invoice_no?: string;
+  invoice_date?: string;
+  partner_tax_code?: string;
+}
+
+export interface ServicePurchaseResult {
+  voucher: VoucherDto;
+  payment_mode: ServicePaymentMode;
+  subtotal: string;
+  vat_total: string;
+  grand_total: string;
+  ap_open_amount: string;
+  replayed: boolean;
+}
+
+export interface ServiceSaleLinePayload {
+  description: string;
+  credit_account_code: string;
+  amount: string;
+  vat_rate?: string;
+  vat_amount?: string;
+  vat_account_code?: string;
+}
+
+export interface ServiceSalePayload {
+  customer_id: number;
+  posting_date: string;
+  payment_mode: ServicePaymentMode;
+  cash_account_code?: string;
+  debit_account_code?: string;
+  due_date?: string;
+  description: string;
+  idempotency_key: string;
+  lines: ServiceSaleLinePayload[];
+  invoice_serial?: string;
+  invoice_no?: string;
+  invoice_date?: string;
+  partner_tax_code?: string;
+}
+
+export interface ServiceSaleResult {
+  voucher: VoucherDto;
+  payment_mode: ServicePaymentMode;
+  subtotal: string;
+  vat_total: string;
+  grand_total: string;
+  ar_open_amount: string;
+  replayed: boolean;
+}
+
+export interface SaleInvoiceLinePayload {
+  item_id: number;
+  qty: string;
+  unit_price: string;
+  revenue_account_code?: string;
+  vat_rate?: string;
+  vat_amount?: string;
+  vat_account_code?: string;
+}
+
+export interface SaleInvoicePayload {
+  customer_id: number;
+  warehouse_id: number;
+  posting_date: string;
+  payment_mode: ServicePaymentMode;
+  cash_account_code?: string;
+  debit_account_code?: string;
+  due_date?: string;
+  description: string;
+  idempotency_key: string;
+  lines: SaleInvoiceLinePayload[];
+  invoice_serial?: string;
+  invoice_no?: string;
+  invoice_date?: string;
+  partner_tax_code?: string;
+}
+
+export interface SaleInvoiceResult {
+  voucher: VoucherDto;
+  payment_mode: ServicePaymentMode;
+  subtotal: string;
+  vat_total: string;
+  grand_total: string;
+  total_cogs: string;
+  ar_open_amount: string;
+  replayed: boolean;
+}
+
 export interface SalesReturnPayload {
   customer_id: number;
   warehouse_id: number;
@@ -816,6 +926,21 @@ export const tradingApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  postServicePurchase: (payload: ServicePurchasePayload) =>
+    apiFetch<ServicePurchaseResult>('/api/v1/trading/service-purchases', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  postServiceSale: (payload: ServiceSalePayload) =>
+    apiFetch<ServiceSaleResult>('/api/v1/trading/service-sales', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  postSaleInvoice: (payload: SaleInvoicePayload) =>
+    apiFetch<SaleInvoiceResult>('/api/v1/trading/sale-invoices', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   createPurchaseReturn: (payload: PurchaseReturnPayload) =>
     apiFetch<PurchaseReturnResult>('/api/v1/trading/purchase-returns', {
       method: 'POST',
@@ -846,8 +971,60 @@ export const tradingApi = {
   reconciliation: () => apiFetch<TradingReconciliationDto>('/api/v1/trading/reconciliation'),
 };
 
+export interface InventoryBalanceDto {
+  warehouse_id: number;
+  warehouse_code: string;
+  warehouse_name: string;
+  item_id: number;
+  item_sku: string;
+  item_name: string;
+  uom: string;
+  qty_on_hand: string;
+  avg_unit_cost: string;
+  total_value: string;
+}
+
+export type InventoryVoucherType = 'RECEIPT' | 'ISSUE' | 'TRANSFER';
+
+export interface InventoryVoucherLinePayload {
+  item_id: number;
+  qty: string;
+  unit_cost?: string;
+}
+
+export interface InventoryVoucherPayload {
+  movement_type: InventoryVoucherType;
+  warehouse_id: number;
+  to_warehouse_id?: number;
+  counterpart_account_code?: string;
+  posting_date: string;
+  description: string;
+  idempotency_key: string;
+  lines: InventoryVoucherLinePayload[];
+}
+
+export interface InventoryVoucherResult {
+  movement_type: InventoryVoucherType;
+  voucher: VoucherDto | null;
+  total_qty: string;
+  total_value: string;
+  gl_impact: boolean;
+  replayed: boolean;
+}
+
 export const inventoryApi = {
   listMovements: () => apiFetch<InventoryMovementSummaryDto[]>('/api/v1/trading/movements'),
+  listBalances: (warehouseId?: number) =>
+    apiFetch<InventoryBalanceDto[]>(
+      warehouseId !== undefined
+        ? `/api/v1/trading/inventory-balances?warehouse_id=${warehouseId}`
+        : '/api/v1/trading/inventory-balances',
+    ),
+  postVoucher: (payload: InventoryVoucherPayload) =>
+    apiFetch<InventoryVoucherResult>('/api/v1/trading/inventory-vouchers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   createMovement: (payload: Record<string, unknown>) =>
     apiFetch<void>('/api/v1/accounting/inventory', { method: 'POST', body: JSON.stringify(payload) }),
   runValuation: (period: string) =>

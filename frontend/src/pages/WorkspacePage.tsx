@@ -33,9 +33,11 @@ import { CashBankListPage } from './cash/CashBankListPage';
 import { CashBankFormPage } from './cash/CashBankFormPage';
 import { PurchaseListPage } from './trading/PurchaseListPage';
 import { PurchaseFormPage } from './trading/PurchaseFormPage';
+import { ServicePurchaseFormPage } from './trading/ServicePurchaseFormPage';
 import { PurchaseReturnFormPage } from './trading/PurchaseReturnFormPage';
 import { SalesListPage } from './trading/SalesListPage';
 import { SalesFormPage } from './trading/SalesFormPage';
+import { ServiceSaleFormPage } from './trading/ServiceSaleFormPage';
 import { SalesReturnFormPage } from './trading/SalesReturnFormPage';
 import { InventoryListPage } from './inventory/InventoryListPage';
 import { InventoryFormPage } from './inventory/InventoryFormPage';
@@ -88,9 +90,11 @@ const BREADCRUMBS: Record<RouteKey, string[]> = {
   'ACC-PUR-001': ['Khách hàng', 'Nghiệp vụ hàng ngày', 'Mua hàng'],
   'ACC-PUR-002': ['Khách hàng', 'Nghiệp vụ hàng ngày', 'Lập Hóa đơn Mua'],
   'ACC-PUR-003': ['Khách hàng', 'Nghiệp vụ hàng ngày', 'Trả lại Hàng mua'],
+  'ACC-PUR-004': ['Khách hàng', 'Nghiệp vụ hàng ngày', 'Mua dịch vụ'],
   'ACC-SAL-001': ['Khách hàng', 'Nghiệp vụ hàng ngày', 'Bán hàng'],
   'ACC-SAL-002': ['Khách hàng', 'Nghiệp vụ hàng ngày', 'Lập Hóa đơn Bán'],
   'ACC-SAL-003': ['Khách hàng', 'Nghiệp vụ hàng ngày', 'Trả lại Hàng bán (521)'],
+  'ACC-SAL-004': ['Khách hàng', 'Nghiệp vụ hàng ngày', 'Bán dịch vụ'],
   'ACC-INV-001': ['Khách hàng', 'Nghiệp vụ hàng ngày', 'Kho: Nhập / Xuất / Chuyển'],
   'ACC-INV-002': ['Khách hàng', 'Nghiệp vụ hàng ngày', 'Lập Phiếu Kho'],
   'ACC-INV-004': ['Khách hàng', 'Nghiệp vụ hàng ngày', 'Kho: Tính giá BQGQ & Đối chiếu'],
@@ -138,9 +142,11 @@ export const ROUTE_PATHS: Record<RouteKey, string> = {
   'ACC-PUR-001': '/purchases',
   'ACC-PUR-002': '/purchases/new',
   'ACC-PUR-003': '/purchase-returns/new',
+  'ACC-PUR-004': '/service-purchases/new',
   'ACC-SAL-001': '/sales',
   'ACC-SAL-002': '/sales/new',
   'ACC-SAL-003': '/sales-returns/new',
+  'ACC-SAL-004': '/service-sales/new',
   'ACC-INV-001': '/inventory',
   'ACC-INV-002': '/inventory/new',
   'ACC-INV-004': '/inventory/valuation',
@@ -485,20 +491,36 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
         />
       )}
       {route === 'ACC-PUR-003' && <PurchaseReturnFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-PUR-001')} onSaved={() => setRoute('ACC-PUR-001')} />}
+      {route === 'ACC-PUR-004' && (
+        <ServicePurchaseFormPage
+          key={activeClient?.company_id ?? 'none'}
+          periods={remotePeriods}
+          onCancel={() => setRoute('ACC-GL-001')}
+          onSaved={() => setRoute('ACC-GL-001')}
+        />
+      )}
       {route === 'ACC-SAL-001' && (
         <SalesListPage
           onCreateNew={() => setRoute('ACC-SAL-002')}
           onSalesReturn={() => setRoute('ACC-SAL-003')}
         />
       )}
-      {route === 'ACC-SAL-002' && <SalesFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-SAL-001')} onSaved={() => setRoute('ACC-SAL-001')} />}
+      {route === 'ACC-SAL-002' && <SalesFormPage key={activeClient?.company_id ?? 'none'} periods={remotePeriods} onCancel={() => setRoute('ACC-SAL-001')} onSaved={() => setRoute('ACC-SAL-001')} />}
       {route === 'ACC-SAL-003' && <SalesReturnFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-SAL-001')} onSaved={() => setRoute('ACC-SAL-001')} />}
-      {route === 'ACC-INV-001' && <InventoryListPage onCreateNew={() => setRoute('ACC-INV-002')} />}
-      {route === 'ACC-INV-002' && <InventoryFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-INV-001')} onSaved={() => setRoute('ACC-INV-001')} />}
+      {route === 'ACC-SAL-004' && (
+        <ServiceSaleFormPage
+          key={activeClient?.company_id ?? 'none'}
+          periods={remotePeriods}
+          onCancel={() => setRoute('ACC-GL-001')}
+          onSaved={() => setRoute('ACC-GL-001')}
+        />
+      )}
+      {route === 'ACC-INV-001' && <InventoryListPage key={activeClient?.company_id ?? 'none'} onCreateNew={() => setRoute('ACC-INV-002')} />}
+      {route === 'ACC-INV-002' && <InventoryFormPage key={activeClient?.company_id ?? 'none'} periods={remotePeriods} onCancel={() => setRoute('ACC-INV-001')} onSaved={() => setRoute('ACC-INV-001')} />}
       {route === 'ACC-INV-004' && (
         <>
-          <TradingReconciliationCard />
-          <InventoryValuationPage />
+          <TradingReconciliationCard key={`rec-${activeClient?.company_id ?? 'none'}`} />
+          <InventoryValuationPage key={`val-${activeClient?.company_id ?? 'none'}`} />
         </>
       )}
       {route === 'ACC-ARAP-001' && <ArApSummaryPage />}

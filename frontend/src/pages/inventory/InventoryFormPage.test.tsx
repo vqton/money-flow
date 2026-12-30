@@ -34,6 +34,9 @@ describe('InventoryFormPage (Warehouse Transfer D-01.8)', () => {
       />,
     );
     expect(html).toContain('Zero GL impact');
+    expect(html).toContain('Nhập kho (RECEIPT)');
+    expect(html).toContain('Xuất kho (ISSUE)');
+    expect(html).toContain('Chuyển kho (TRANSFER)');
     expect(html).toContain('đã khóa');
     expect(html).toContain('INSUFFICIENT_STOCK');
     expect(html).toContain('disabled');

@@ -1,13 +1,21 @@
 //! Trading Operations: warehouses, items, periodic weighted-average costing, and inventory-to-GL reconciliation.
 
 pub mod einvoice_xml;
+pub mod inventory_ops;
 pub mod periodic_costing;
 pub mod purchase_invoice;
+pub mod sale_invoice;
 pub mod sales_return;
+pub mod service_purchases;
+pub mod service_sales;
 pub use einvoice_xml::*;
+pub use inventory_ops::*;
 pub use periodic_costing::*;
 pub use purchase_invoice::*;
+pub use sale_invoice::*;
 pub use sales_return::*;
+pub use service_purchases::*;
+pub use service_sales::*;
 
 use crate::{
     accounting_core::{
