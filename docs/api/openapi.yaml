@@ -1283,19 +1283,39 @@ paths:
                 type: object
   /accounting/opening-balances:
     get:
-      summary: Get posted opening balances
+      summary: Get posted opening balances (GL + AR/AP + Inventory subledgers)
       responses:
         '200':
-          description: Opening balances
+          description: Opening balances snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpeningBalancesSnapshot'
     post:
-      summary: Post balanced opening balances
+      summary: Post balanced opening balances with optional AR/AP and Inventory subledgers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpeningBalancesRequest'
       responses:
         '201':
           description: Opening balances posted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpeningBalancesPostResponse'
         '200':
-          description: Idempotent replay
+          description: Idempotent replay (matching idempotency_key and payload)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpeningBalancesPostResponse'
+        '409':
+          description: Idempotency key conflict with different payload
         '422':
-          description: Unbalanced or closed period
+          description: Unbalanced cutover, closed period, naked control account, or replacement blocked by downstream activity
   /accounting/general-ledger:
     get:
       summary: Get General Ledger / General Journal entries with opening and closing balances
@@ -2239,3 +2259,69 @@ components:
       properties:
         manifest: { $ref: '#/components/schemas/BackupManifest' }
         data: { type: object }
+    OpeningBalanceRow:
+      type: object
+      required: [code, debit, credit]
+      properties:
+        code: { type: string }
+        debit: { type: string }
+        credit: { type: string }
+    OpeningArApItemInput:
+      type: object
+      required: [partner_type, partner_id, account_code]
+      properties:
+        partner_type: { type: string, enum: [CUSTOMER, SUPPLIER] }
+        partner_id: { type: integer }
+        account_code: { type: string }
+        reference_no: { type: string }
+        currency_code: { type: string, default: "VND" }
+        exchange_rate: { type: string, default: "1" }
+        foreign_amount: { type: string, nullable: true }
+        debit: { type: string, default: "0" }
+        credit: { type: string, default: "0" }
+    OpeningInventoryItemInput:
+      type: object
+      required: [warehouse_id, item_id, account_code, qty_on_hand, total_value]
+      properties:
+        warehouse_id: { type: integer }
+        item_id: { type: integer }
+        account_code: { type: string }
+        qty_on_hand: { type: string }
+        total_value: { type: string }
+    OpeningBalancesRequest:
+      type: object
+      required: [rows]
+      properties:
+        posting_date: { type: string, format: date, nullable: true }
+        idempotency_key: { type: string, nullable: true }
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/OpeningBalanceRow' }
+        ar_ap_items:
+          type: array
+          items: { $ref: '#/components/schemas/OpeningArApItemInput' }
+        inventory_items:
+          type: array
+          items: { $ref: '#/components/schemas/OpeningInventoryItemInput' }
+    OpeningBalancesPostResponse:
+      type: object
+      required: [voucher_id, voucher_number, replayed]
+      properties:
+        voucher_id: { type: integer }
+        voucher_number: { type: string }
+        replayed: { type: boolean }
+    OpeningBalancesSnapshot:
+      type: object
+      required: [rows, ar_ap_items, inventory_items]
+      properties:
+        voucher_id: { type: integer, nullable: true }
+        posting_date: { type: string, format: date, nullable: true }
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/OpeningBalanceRow' }
+        ar_ap_items:
+          type: array
+          items: { $ref: '#/components/schemas/OpeningArApItemInput' }
+        inventory_items:
+          type: array
+          items: { $ref: '#/components/schemas/OpeningInventoryItemInput' }

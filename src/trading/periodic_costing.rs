@@ -608,16 +608,16 @@ pub(crate) async fn load_periodic_cost_inputs(
          SELECT i.id,
                 i.sku,
                 i.gl_inventory_account,
-                COALESCE(SUM(CASE WHEN vm.movement_date < $2 THEN
+                COALESCE(SUM(CASE WHEN vm.movement_date < $2 OR (vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'OPENING') THEN
                     CASE
-                        WHEN vm.movement_type IN ('RECEIPT', 'TRANSFER_IN', 'RETURN_IN') THEN vm.qty
+                        WHEN vm.movement_type IN ('OPENING', 'RECEIPT', 'TRANSFER_IN', 'RETURN_IN') THEN vm.qty
                         WHEN vm.movement_type IN ('ISSUE', 'RETURN_OUT', 'TRANSFER_OUT') THEN -vm.qty
                         ELSE 0
                     END
                 ELSE 0 END), 0) AS opening_qty,
-                COALESCE(SUM(CASE WHEN vm.movement_date < $2 THEN
+                COALESCE(SUM(CASE WHEN vm.movement_date < $2 OR (vm.movement_date BETWEEN $2 AND $3 AND vm.movement_type = 'OPENING') THEN
                     CASE
-                        WHEN vm.movement_type IN ('RECEIPT', 'RETURN_IN') THEN vm.total_cost
+                        WHEN vm.movement_type IN ('OPENING', 'RECEIPT', 'RETURN_IN') THEN vm.total_cost
                         WHEN vm.movement_type IN ('ISSUE', 'RETURN_OUT') THEN -vm.total_cost
                         ELSE 0
                     END

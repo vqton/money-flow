@@ -113,11 +113,11 @@ pub async fn financial_notes(
         "SELECT i.sku,
                 i.name,
                 COALESCE(SUM(CASE
-                    WHEN m.movement_type IN ('RECEIPT', 'RETURN_IN', 'TRANSFER_IN') THEN m.qty
+                    WHEN m.movement_type IN ('OPENING', 'RECEIPT', 'RETURN_IN', 'TRANSFER_IN') THEN m.qty
                     ELSE -m.qty
                 END), 0) AS qty_on_hand,
                 COALESCE(SUM(CASE
-                    WHEN m.movement_type IN ('RECEIPT', 'RETURN_IN') THEN m.total_cost
+                    WHEN m.movement_type IN ('OPENING', 'RECEIPT', 'RETURN_IN') THEN m.total_cost
                     WHEN m.movement_type IN ('ISSUE', 'RETURN_OUT') THEN -m.total_cost
                     ELSE 0
                 END), 0) AS total_value
@@ -129,11 +129,11 @@ pub async fn financial_notes(
            AND (m.voucher_id IS NULL OR v.status IN ('POSTED', 'REVERSED'))
          GROUP BY i.sku, i.name
          HAVING COALESCE(SUM(CASE
-                    WHEN m.movement_type IN ('RECEIPT', 'RETURN_IN', 'TRANSFER_IN') THEN m.qty
+                    WHEN m.movement_type IN ('OPENING', 'RECEIPT', 'RETURN_IN', 'TRANSFER_IN') THEN m.qty
                     ELSE -m.qty
                 END), 0) != 0
              OR COALESCE(SUM(CASE
-                    WHEN m.movement_type IN ('RECEIPT', 'RETURN_IN') THEN m.total_cost
+                    WHEN m.movement_type IN ('OPENING', 'RECEIPT', 'RETURN_IN') THEN m.total_cost
                     WHEN m.movement_type IN ('ISSUE', 'RETURN_OUT') THEN -m.total_cost
                     ELSE 0
                 END), 0) != 0

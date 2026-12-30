@@ -5,6 +5,7 @@ pub mod closing_entries;
 pub mod context;
 pub mod foundation;
 pub mod fx;
+pub mod opening_subledger;
 pub mod period_closing;
 pub mod vouchers;
 

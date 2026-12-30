@@ -252,10 +252,14 @@ pub async fn plan_fx_allocations_in_tx(
              JOIN vouchers sv ON sv.id = a.settlement_voucher_id AND sv.company_id = a.company_id
              WHERE a.company_id = $1
                AND a.invoice_voucher_id = $2
+               AND a.partner_type = $3
+               AND a.partner_id = $4
                AND sv.status = 'POSTED'",
         )
         .bind(company_id)
         .bind(item.invoice_voucher_id)
+        .bind(partner_type)
+        .bind(partner_id)
         .fetch_one(&mut *tx)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
@@ -460,7 +464,10 @@ pub async fn list_open_invoices(
          FROM ar_ap_ledger l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
          LEFT JOIN ar_ap_allocations a
-           ON a.company_id = l.company_id AND a.invoice_voucher_id = l.voucher_id
+           ON a.company_id = l.company_id
+          AND a.invoice_voucher_id = l.voucher_id
+          AND a.partner_type = l.partner_type
+          AND a.partner_id = l.partner_id
          LEFT JOIN vouchers sv
            ON sv.id = a.settlement_voucher_id
           AND sv.company_id = a.company_id
@@ -568,7 +575,10 @@ pub async fn ar_ap_aging(
          FROM ar_ap_ledger l
          JOIN vouchers v ON v.id = l.voucher_id AND v.company_id = l.company_id
          LEFT JOIN ar_ap_allocations a
-           ON a.company_id = l.company_id AND a.invoice_voucher_id = l.voucher_id
+           ON a.company_id = l.company_id
+          AND a.invoice_voucher_id = l.voucher_id
+          AND a.partner_type = l.partner_type
+          AND a.partner_id = l.partner_id
          LEFT JOIN vouchers sv
            ON sv.id = a.settlement_voucher_id AND sv.company_id = a.company_id
          WHERE l.company_id = $1

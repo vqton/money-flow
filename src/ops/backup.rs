@@ -203,6 +203,18 @@ const BACKUP_TABLES: &[BackupTableSpec] = &[
         explicit_columns: None,
     },
     BackupTableSpec {
+        name: "opening_ar_ap_items",
+        order_by: "id",
+        has_identity_id: true,
+        explicit_columns: None,
+    },
+    BackupTableSpec {
+        name: "opening_inventory_items",
+        order_by: "id",
+        has_identity_id: true,
+        explicit_columns: None,
+    },
+    BackupTableSpec {
         name: "ar_ap_ledger",
         order_by: "id",
         has_identity_id: true,
