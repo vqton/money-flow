@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Button, Card, Form, Input, InputNumber, Radio, Select, Space, Table, Typography, message } from 'antd';
+import { Alert, Button, Card, Form, Input, InputNumber, Radio, Select, Space, Table, Tag, Typography, message } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   mdmApi,
@@ -10,24 +10,34 @@ import {
   type TreasurySettlementResult,
 } from '../../api/client';
 import { formatScaledDecimal, parseDecimalScaled, resolvePostingPeriodStatus } from '../gl/VoucherFormPage';
+import { computeFifoAllocations, type ArReceiptDraft } from '../reporting/arHelpers';
 import { formatVnd } from '../reporting/format';
 
 export interface CashBankFormPageProps {
   periods?: PeriodDto[];
+  initialDraft?: ArReceiptDraft | null;
   onCancel: () => void;
   onSaved: () => void;
 }
 
-export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPageProps) {
+export function CashBankFormPage({ periods = [], initialDraft = null, onCancel }: CashBankFormPageProps) {
   const queryClient = useQueryClient();
-  const [mode, setMode] = useState<'AR_RECEIPT' | 'AP_PAYMENT'>('AR_RECEIPT');
+  const [mode, setMode] = useState<'AR_RECEIPT' | 'AP_PAYMENT'>(initialDraft?.mode ?? 'AR_RECEIPT');
   const [postingDate, setPostingDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [currencyCode, setCurrencyCode] = useState<'VND' | 'USD' | 'EUR' | 'JPY'>('VND');
+  const [currencyCode, setCurrencyCode] = useState<'VND' | 'USD' | 'EUR' | 'JPY'>(
+    initialDraft?.currencyCode ?? 'VND',
+  );
   const [exchangeRate, setExchangeRate] = useState('1');
-  const [amount, setAmount] = useState('0');
-  const [selectedPartnerId, setSelectedPartnerId] = useState<number | undefined>(undefined);
+  const [amount, setAmount] = useState(initialDraft?.amount ?? '0');
+  const [selectedPartnerId, setSelectedPartnerId] = useState<number | undefined>(
+    initialDraft?.partnerId,
+  );
   const [selectedBankAccountId, setSelectedBankAccountId] = useState<number | undefined>(undefined);
-  const [allocMap, setAllocMap] = useState<Record<number, string>>({});
+  const [allocMap, setAllocMap] = useState<Record<number, string>>(() =>
+    initialDraft?.invoiceId && initialDraft.amount
+      ? { [initialDraft.invoiceId]: initialDraft.amount }
+      : {},
+  );
   const [idempotencyKey, setIdempotencyKey] = useState(
     () => `tr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   );
@@ -64,8 +74,8 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
   const periodStatus = resolvePostingPeriodStatus(postingDate, periods);
   const partnerBalance =
     mode === 'AR_RECEIPT'
-      ? summary?.ar.find((c) => c.id === selectedPartnerId)?.balance
-      : summary?.ap.find((s) => s.id === selectedPartnerId)?.balance;
+      ? summary?.ar?.find((c) => c.id === selectedPartnerId)?.balance
+      : summary?.ap?.find((s) => s.id === selectedPartnerId)?.balance;
 
   const createMutation = useMutation({
     mutationFn: (values: { cash_account_code: string; description: string }) => {
@@ -88,7 +98,9 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
         const raw = (allocMap[inv.voucher_id] ?? '').trim();
         if (!raw || raw === '0') continue;
         const valScaled = parseDecimalScaled(raw);
-        const openScaled = parseDecimalScaled(inv.open_amount);
+        const rawOpen =
+          currencyCode === 'VND' ? inv.open_amount : (inv.open_foreign_amount ?? inv.open_amount);
+        const openScaled = parseDecimalScaled(rawOpen);
         if (valScaled === null || valScaled <= 0n) {
           return Promise.reject(new Error(`Số tiền phân bổ cho ${inv.voucher_number} không hợp lệ`));
         }
@@ -143,6 +155,8 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
       setIdempotencyKey(`tr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
       await queryClient.invalidateQueries({ queryKey: ['treasury', 'ar-ap-summary'] });
       await queryClient.invalidateQueries({ queryKey: ['treasury', 'open-invoices'] });
+      await queryClient.invalidateQueries({ queryKey: ['reporting', 'ar-ap', 'summary'] });
+      await queryClient.invalidateQueries({ queryKey: ['treasury', 'ar-ap', 'aging'] });
       void message.success(`Đã ghi sổ chứng từ ${res.voucher.voucher_number}`);
     },
     onError: (err: Error) => void message.error(err.message),
@@ -304,9 +318,23 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
         )}
         {selectedPartnerId !== undefined && openInvoices.length > 0 && (
           <div style={{ marginBottom: 16 }}>
-            <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
-              Đối trừ hóa đơn mở (đã phân bổ: {formatScaledDecimal(allocatedTotalScaled)} đ)
-            </Typography.Text>
+            <Space style={{ marginBottom: 8, width: '100%', justifyContent: 'space-between' }} wrap>
+              <Typography.Text strong>
+                Cấn trừ vào hóa đơn chưa thu (Đã cấn trừ: {formatScaledDecimal(allocatedTotalScaled)} {currencyCode})
+              </Typography.Text>
+              <Space size={8}>
+                <Button
+                  size="small"
+                  onClick={() => setAllocMap(computeFifoAllocations(amount, openInvoices, currencyCode))}
+                  disabled={!isAmountValid}
+                >
+                  Tự động cấn trừ FIFO
+                </Button>
+                <Button size="small" onClick={() => setAllocMap({})}>
+                  Xóa cấn trừ
+                </Button>
+              </Space>
+            </Space>
             <Table<OpenInvoiceDto>
               rowKey="voucher_id"
               size="small"
@@ -315,9 +343,17 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
               columns={[
                 { title: 'Số HĐ', dataIndex: 'voucher_number', width: 140 },
                 { title: 'Ngày', dataIndex: 'posting_date', width: 110 },
-                { title: 'Còn nợ (đ)', dataIndex: 'open_amount', align: 'right', render: (v: string) => formatVnd(v) },
                 {
-                  title: 'Phân bổ (đ)',
+                  title: `Còn nợ (${currencyCode})`,
+                  dataIndex: 'open_amount',
+                  align: 'right',
+                  render: (v: string, r) =>
+                    currencyCode === 'VND'
+                      ? formatVnd(v)
+                      : `${r.open_foreign_amount ?? v} ${currencyCode}`,
+                },
+                {
+                  title: `Cấn trừ (${currencyCode})`,
                   key: 'alloc',
                   width: 150,
                   render: (_v, r) => (
@@ -334,6 +370,12 @@ export function CashBankFormPage({ periods = [], onCancel }: CashBankFormPagePro
                 },
               ]}
             />
+            {parsedAmount !== null && parsedAmount > allocatedTotalScaled && (
+              <Tag color="blue" style={{ marginTop: 8 }}>
+                Tiền ứng trước chưa cấn trừ: {formatScaledDecimal(parsedAmount - allocatedTotalScaled)}{' '}
+                {currencyCode}
+              </Tag>
+            )}
           </div>
         )}
         <Form.Item label="Ngày chứng từ" required>

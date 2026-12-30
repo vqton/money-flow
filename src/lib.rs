@@ -84,6 +84,8 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(treasury::ar_ap_summary)
         .service(treasury::allocation::list_open_invoices)
         .service(treasury::allocation::ar_ap_aging)
+        .service(treasury::clearing::list_unapplied_credits)
+        .service(treasury::clearing::clear_debt)
         .service(treasury::record_customer_receipt)
         .service(treasury::record_supplier_payment)
         .service(treasury::list_cash_transactions)

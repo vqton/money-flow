@@ -10,11 +10,9 @@
 
 ---
 
-A Claude Code skill that compresses project memory files (`CLAUDE.md`, todos,
-preferences) into caveman format, reducing repeated input size.
+A skill that compresses project memory files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, todos, preferences) into caveman format, reducing repeated input size.
 
-Claude loads `CLAUDE.md` on every session start, so large files add repeated
-input tokens. Caveman shortens supported natural-language files.
+Agents load project memory files on every session start, so large files add repeated input tokens. Caveman shortens supported natural-language files.
 
 ## What It Do
 
@@ -62,7 +60,7 @@ preserved exactly.
 </td>
 <td width="50%">
 
-### <img src="../../docs/assets/dancing-rock.svg" width="20" height="20" alt="rock"/> Caveman (285 tokens)
+### Caveman (285 tokens)
 
 > "Prefer TypeScript strict mode always. No `any` unless unavoidable; comment why if used. Proper types catch bugs early."
 
@@ -79,26 +77,36 @@ result does not prove semantic equivalence on other files or models.
 patterns detected by static analysis. See [SECURITY.md](./SECURITY.md) for why
 these operations exist and how paths are constrained.
 
-## Install
+## Install & Auth
 
-Compress is built into the `caveman` plugin. Install `caveman` once, then use `/caveman-compress`.
-
-If you need local files, the compress skill lives at:
+In this repository, the skill lives at:
 
 ```bash
-skills/caveman-compress/
+.agents/skills/caveman-compress/
 ```
 
-Requires Python 3.10 or newer.
+Requires Python 3.10 or newer. Windows consoles are automatically reconfigured to UTF-8 for stdout/stderr so Unicode glyphs in CLI output do not fail on `cp1252`.
+
+Auth uses `ANTHROPIC_API_KEY` via the Anthropic Python SDK when set; otherwise it falls back to the `claude` CLI using existing local authentication.
 
 ## Usage
+
+Slash command:
 
 ```
 /caveman-compress <filepath>
 ```
 
+Direct CLI (run from `.agents/skills/caveman-compress/`):
+
+```bash
+python3 -m scripts <absolute_filepath>
+```
+
 Examples:
 ```
+/caveman-compress AGENTS.md
+/caveman-compress GEMINI.md
 /caveman-compress CLAUDE.md
 /caveman-compress docs/preferences.md
 /caveman-compress todos.md
@@ -108,9 +116,10 @@ Examples:
 
 | Type | Compress? |
 |------|-----------|
-| `.md`, `.mdc`, `.txt`, `.rst`, `.typ`, `.typst`, `.tex` | Yes |
-| Extensionless natural language | Yes |
-| `.py`, `.js`, `.ts`, `.json`, `.yaml` | ❌ Skip (code/config) |
+| `.md`, `.markdown`, `.mdc`, `.txt`, `.rst`, `.typ`, `.typst`, `.tex` | Yes |
+| Extensionless natural language (no shebang / JSON / YAML / code) | Yes |
+| `.py`, `.js`, `.ts`, `.tsx`, `.jsx`, `.rs`, `.go`, `.json`, `.yaml`, `.toml`, etc. | ❌ Skip (code/config) |
+| Build/config names (`Dockerfile`, `Makefile`, `CMakeLists.txt`, `Jenkinsfile`, ...) | ❌ Skip (known code filenames) |
 | `*.original.md` | ❌ Skip (backup files) |
 
 ## How It Work

@@ -44,6 +44,7 @@ import { InventoryFormPage } from './inventory/InventoryFormPage';
 import { InventoryValuationPage } from './inventory/InventoryValuationPage';
 import { TradingReconciliationCard } from './inventory/TradingReconciliationCard';
 import { ArApSummaryPage } from './reporting/ArApSummaryPage';
+import type { ArReceiptDraft } from './reporting/arHelpers';
 import { VatDeclarationPage } from './reporting/VatDeclarationPage';
 import { FinancialStatementsPage } from './reporting/FinancialStatementsPage';
 import { ProfilePage } from './ProfilePage';
@@ -186,6 +187,7 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
   }, []);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [selectedVoucher, setSelectedVoucher] = useState<VoucherSummary | undefined>(undefined);
+  const [arReceiptDraft, setArReceiptDraft] = useState<ArReceiptDraft | null>(null);
   const [activePeriod, setActivePeriod] = useState('2026-12');
   const [enableConstruction] = useState(true);
   const [enableServices] = useState(true);
@@ -255,6 +257,7 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       queryClient.clear();
       setActiveCompanyId(res.active_company_id);
       setSelectedVoucher(undefined);
+      setArReceiptDraft(null);
       setSelectedClientId(null);
       setActivePeriod('');
       setExpectedClientContext(res.active_company_id);
@@ -271,6 +274,8 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
     try {
       await authApi.logout();
     } finally {
+      setSelectedVoucher(undefined);
+      setArReceiptDraft(null);
       setExpectedClientContext(null);
       await queryClient.cancelQueries();
       queryClient.clear();
@@ -474,8 +479,29 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
           }}
         />
       )}
-      {route === 'ACC-CASH-001' && <CashBankListPage onCreateNew={() => setRoute('ACC-CASH-002')} />}
-      {route === 'ACC-CASH-002' && <CashBankFormPage periods={remotePeriods} onCancel={() => setRoute('ACC-CASH-001')} onSaved={() => setRoute('ACC-CASH-001')} />}
+      {route === 'ACC-CASH-001' && (
+        <CashBankListPage
+          onCreateNew={() => {
+            setArReceiptDraft(null);
+            setRoute('ACC-CASH-002');
+          }}
+        />
+      )}
+      {route === 'ACC-CASH-002' && (
+        <CashBankFormPage
+          key={`${activeClient?.company_id ?? 'none'}-${arReceiptDraft?.partnerId ?? 'new'}-${arReceiptDraft?.invoiceId ?? '0'}`}
+          periods={remotePeriods}
+          initialDraft={arReceiptDraft}
+          onCancel={() => {
+            setArReceiptDraft(null);
+            setRoute('ACC-CASH-001');
+          }}
+          onSaved={() => {
+            setArReceiptDraft(null);
+            setRoute('ACC-CASH-001');
+          }}
+        />
+      )}
       {route === 'ACC-PUR-001' && (
         <PurchaseListPage
           onCreateNew={() => setRoute('ACC-PUR-002')}
@@ -523,7 +549,16 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
           <InventoryValuationPage key={`val-${activeClient?.company_id ?? 'none'}`} />
         </>
       )}
-      {route === 'ACC-ARAP-001' && <ArApSummaryPage />}
+      {route === 'ACC-ARAP-001' && (
+        <ArApSummaryPage
+          key={activeClient?.company_id ?? 'none'}
+          periods={remotePeriods}
+          onCollectPayment={(draft) => {
+            setArReceiptDraft(draft);
+            setRoute('ACC-CASH-002');
+          }}
+        />
+      )}
       {route === 'ACC-TAX-001' && <VatDeclarationPage activePeriod={activePeriod} />}
       {route === 'ACC-REP-001' && (
         <FinancialStatementsPage

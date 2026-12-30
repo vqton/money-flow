@@ -531,6 +531,48 @@ export interface OpenInvoiceDto {
   open_amount: string;
   currency_code?: string | null;
   exchange_rate?: string;
+  open_foreign_amount?: string | null;
+}
+
+export interface UnappliedCreditDto {
+  voucher_id: number;
+  voucher_number: string;
+  posting_date: string;
+  partner_id: number;
+  original_amount: string;
+  allocated_amount: string;
+  unapplied_amount: string;
+  currency_code: string;
+  exchange_rate: string;
+  unapplied_foreign_amount?: string | null;
+}
+
+export interface ClearDebtItemDto {
+  settlement_voucher_id: number;
+  invoice_voucher_id: number;
+  amount: string;
+  foreign_amount?: string;
+}
+
+export interface ClearDebtPayload {
+  partner_type: 'CUSTOMER' | 'SUPPLIER';
+  partner_id: number;
+  clearing_date: string;
+  currency_code?: string;
+  idempotency_key: string;
+  items: ClearDebtItemDto[];
+}
+
+export interface ClearDebtResponse {
+  clearing_run_id: number;
+  partner_type: 'CUSTOMER' | 'SUPPLIER';
+  partner_id: number;
+  total_cleared_vnd: string;
+  fx_gain_515: string;
+  fx_loss_635: string;
+  fx_voucher_id?: number | null;
+  cleared_count: number;
+  replayed: boolean;
 }
 
 export interface PartnerAgingRowDto {
@@ -610,6 +652,20 @@ export const treasuryApi = {
     apiFetch<ArApAgingResponseDto>(
       `/api/v1/treasury/ar-ap/aging?partner_type=${encodeURIComponent(partnerType)}&as_of=${encodeURIComponent(asOf)}`,
     ),
+  listUnappliedCredits: (partnerType: 'CUSTOMER' | 'SUPPLIER', partnerId?: number) => {
+    const params = new URLSearchParams({ partner_type: partnerType });
+    if (partnerId !== undefined) {
+      params.set('partner_id', String(partnerId));
+    }
+    return apiFetch<UnappliedCreditDto[]>(
+      `/api/v1/treasury/ar-ap/unapplied-credits?${params.toString()}`,
+    );
+  },
+  clearDebt: (payload: ClearDebtPayload) =>
+    apiFetch<ClearDebtResponse>('/api/v1/treasury/ar-ap/clear', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
 
 export interface TradingPurchaseListItem {

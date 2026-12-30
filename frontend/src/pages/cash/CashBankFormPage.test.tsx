@@ -71,4 +71,104 @@ describe('CashBankFormPage AR/AP settlements', () => {
     expect(html).toContain('đã khóa');
     expect(html).toContain('disabled');
   });
+
+  it('pre-fills initialDraft and renders Cấn trừ vào hóa đơn chưa thu + FIFO button', () => {
+    mockedUseQuery.mockImplementation((opts: { queryKey: readonly unknown[] }) => {
+      const key = opts.queryKey.join(':');
+      if (key.startsWith('treasury:open-invoices')) {
+        return {
+          data: [
+            {
+              voucher_id: 55,
+              voucher_number: 'BH0055',
+              partner_id: 1,
+              posting_date: '2026-12-01',
+              original_amount: '100000000',
+              allocated_amount: '0',
+              open_amount: '100000000',
+              currency_code: 'VND',
+            },
+          ],
+          isLoading: false,
+        } as unknown as ReturnType<typeof useQuery>;
+      }
+      if (key === 'treasury:ar-ap-summary') {
+        return { data: { ar: [], ap: [] }, isLoading: false } as unknown as ReturnType<typeof useQuery>;
+      }
+      return { data: [], isLoading: false } as unknown as ReturnType<typeof useQuery>;
+    });
+    mockedUseMutation.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+      isError: false,
+      error: null,
+    } as unknown as ReturnType<typeof useMutation>);
+
+    const html = renderToStaticMarkup(
+      <CashBankFormPage
+        initialDraft={{
+          mode: 'AR_RECEIPT',
+          partnerId: 1,
+          invoiceId: 55,
+          currencyCode: 'VND',
+          amount: '100000000',
+        }}
+        onCancel={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    expect(html).toContain('Cấn trừ vào hóa đơn chưa thu');
+    expect(html).toContain('Tự động cấn trừ FIFO');
+    expect(html).toContain('Xóa cấn trừ');
+    expect(html).toContain('BH0055');
+  });
+
+  it('pre-fills AP_PAYMENT initialDraft for unpaid supplier bill', () => {
+    mockedUseQuery.mockImplementation((opts: { queryKey: readonly unknown[] }) => {
+      const key = opts.queryKey.join(':');
+      if (key === 'treasury:ar-ap-summary') {
+        return { data: { ar: [], ap: [] }, isLoading: false } as unknown as ReturnType<typeof useQuery>;
+      }
+      if (key.startsWith('treasury:open-invoices')) {
+        return {
+          data: [
+            {
+              voucher_id: 88,
+              voucher_number: 'HD0088',
+              partner_id: 2,
+              posting_date: '2026-12-15',
+              original_amount: '200000000',
+              allocated_amount: '0',
+              open_amount: '200000000',
+              currency_code: 'VND',
+            },
+          ],
+          isLoading: false,
+        } as unknown as ReturnType<typeof useQuery>;
+      }
+      return { data: [], isLoading: false } as unknown as ReturnType<typeof useQuery>;
+    });
+    mockedUseMutation.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+      isError: false,
+      error: null,
+    } as unknown as ReturnType<typeof useMutation>);
+
+    const html = renderToStaticMarkup(
+      <CashBankFormPage
+        initialDraft={{
+          mode: 'AP_PAYMENT',
+          partnerId: 2,
+          invoiceId: 88,
+          currencyCode: 'VND',
+          amount: '200000000',
+        }}
+        onCancel={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    expect(html).toContain('HD0088');
+    expect(html).toContain('Ghi sổ chi trả (331)');
+  });
 });
