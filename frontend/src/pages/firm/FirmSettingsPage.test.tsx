@@ -47,6 +47,6 @@ describe('FirmSettingsPage', () => {
     const html = renderToStaticMarkup(<FirmSettingsPage />);
     expect(html).toContain('Thông tin Văn phòng');
     expect(html).toContain('Nhân sự &amp; Phân quyền');
-    expect(html).toContain('Tham số Pháp lý');
+    expect(html).toContain('Chính sách Thuế &amp; Tham số Pháp định');
   });
 });

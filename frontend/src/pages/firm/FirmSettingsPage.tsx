@@ -3,12 +3,16 @@ import {
   Alert,
   Button,
   Card,
+  Col,
   DatePicker,
   Form,
   Input,
   Modal,
+  Row,
   Select,
+  Space,
   Spin,
+  Statistic,
   Switch,
   Table,
   Tabs,
@@ -41,6 +45,7 @@ export function FirmSettingsPage() {
   const [policyForm] = Form.useForm();
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [policyModalOpen, setPolicyModalOpen] = useState(false);
+  const [policyAsOf, setPolicyAsOf] = useState('');
 
   const settingsQuery = useQuery({
     queryKey: ['firm', 'settings'],
@@ -53,8 +58,8 @@ export function FirmSettingsPage() {
   });
 
   const policyQuery = useQuery({
-    queryKey: ['firm', 'policy-params'],
-    queryFn: () => policyParamsApi.list(),
+    queryKey: ['firm', 'policy-params', policyAsOf || 'ALL'],
+    queryFn: () => policyParamsApi.list(policyAsOf || undefined),
   });
 
   useEffect(() => {
@@ -216,42 +221,121 @@ export function FirmSettingsPage() {
           },
           {
             key: 'policy',
-            label: 'Tham số Pháp lý',
-            children: (
-              <>
-                <Button type="primary" style={{ marginBottom: 16 }} onClick={() => setPolicyModalOpen(true)}>
-                  Thêm tham số mới
-                </Button>
-                {policyQuery.isError && (
-                  <Alert type="error" showIcon style={{ marginBottom: 16 }} message={getErrorMessage(policyQuery.error)} />
-                )}
-                <Table<StatutoryPolicyParamDto>
-                  rowKey="id"
-                  size="small"
-                  loading={policyQuery.isLoading}
-                  dataSource={policyQuery.data ?? []}
-                  columns={[
-                    { title: 'Mã tham số', dataIndex: 'param_key', width: 210 },
-                    {
-                      title: 'Giá trị',
-                      dataIndex: 'param_value',
-                      align: 'right',
-                      width: 140,
-                      render: (v: string) => formatVnd(v),
-                    },
-                    { title: 'Hiệu lực từ', dataIndex: 'effective_from', width: 115 },
-                    {
-                      title: 'Đến ngày',
-                      dataIndex: 'effective_to',
-                      width: 115,
-                      render: (v: string | null) => v ?? 'Không giới hạn',
-                    },
-                    { title: 'Căn cứ pháp lý', dataIndex: 'legal_basis', width: 190 },
-                    { title: 'Mô tả', dataIndex: 'description' },
-                  ]}
-                />
-              </>
-            ),
+            label: 'Chính sách Thuế & Tham số Pháp định',
+            children: (() => {
+              const policyList = Array.isArray(policyQuery.data) ? policyQuery.data : [];
+              const refDate = policyAsOf || new Date().toLocaleDateString('en-CA');
+              const findActiveParam = (key: string) =>
+                policyList.find(
+                  (p) =>
+                    p.param_key === key &&
+                    p.effective_from <= refDate &&
+                    (!p.effective_to || refDate <= p.effective_to),
+                );
+              const vatReduced = findActiveParam('VAT_REDUCED_RATE');
+              const pitPersonal = findActiveParam('PIT_PERSONAL_DEDUCTION');
+              const citStandard = findActiveParam('CIT_STANDARD_RATE');
+
+              return (
+                <Space direction="vertical" size={16} style={{ width: '100%' }}>
+                  <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}>
+                    <Space wrap>
+                      <Typography.Text>Xem hiệu lực tại ngày:</Typography.Text>
+                      <Input
+                        type="date"
+                        aria-label="Xem hiệu lực tại ngày"
+                        value={policyAsOf}
+                        onChange={(e) => setPolicyAsOf(e.target.value)}
+                        style={{ width: 155 }}
+                      />
+                      {policyAsOf && (
+                        <Button onClick={() => setPolicyAsOf('')}>Hiện tất cả lịch sử</Button>
+                      )}
+                    </Space>
+                    <Button type="primary" onClick={() => setPolicyModalOpen(true)}>
+                      Thêm tham số mới
+                    </Button>
+                  </Space>
+
+                  <Row gutter={[16, 12]}>
+                    <Col xs={24} sm={8}>
+                      <Card size="small">
+                        <Statistic
+                          title="Thuế GTGT giảm (VAT_REDUCED_RATE)"
+                          value={vatReduced ? `${vatReduced.param_value}%` : 'Chưa cấu hình'}
+                          formatter={(v) => String(v)}
+                        />
+                      </Card>
+                    </Col>
+                    <Col xs={24} sm={8}>
+                      <Card size="small">
+                        <Statistic
+                          title="Giảm trừ bản thân TNCN"
+                          value={pitPersonal ? `${formatVnd(pitPersonal.param_value)} đ` : '—'}
+                          formatter={(v) => String(v)}
+                        />
+                      </Card>
+                    </Col>
+                    <Col xs={24} sm={8}>
+                      <Card size="small">
+                        <Statistic
+                          title="Thuế suất TNDN chuẩn"
+                          value={citStandard ? `${citStandard.param_value}%` : '20% (mặc định)'}
+                          formatter={(v) => String(v)}
+                        />
+                      </Card>
+                    </Col>
+                  </Row>
+
+                  {policyQuery.isError && (
+                    <Alert
+                      type="error"
+                      showIcon
+                      message={getErrorMessage(policyQuery.error)}
+                    />
+                  )}
+                  <Table<StatutoryPolicyParamDto>
+                    rowKey="id"
+                    size="small"
+                    loading={policyQuery.isLoading}
+                    dataSource={policyList}
+                    columns={[
+                      { title: 'Mã tham số', dataIndex: 'param_key', width: 210 },
+                      {
+                        title: 'Giá trị',
+                        dataIndex: 'param_value',
+                        align: 'right',
+                        width: 130,
+                        render: (v: string) => formatVnd(v),
+                      },
+                      { title: 'Hiệu lực từ', dataIndex: 'effective_from', width: 110 },
+                      {
+                        title: 'Đến ngày',
+                        dataIndex: 'effective_to',
+                        width: 120,
+                        render: (v: string | null) => v ?? 'Không giới hạn',
+                      },
+                      {
+                        title: 'Trạng thái',
+                        key: 'status',
+                        width: 125,
+                        render: (_, row) => {
+                          if (row.effective_from > refDate) {
+                            return <Tag color="blue">Sắp áp dụng</Tag>;
+                          }
+                          if (row.effective_to && row.effective_to < refDate) {
+                            return <Tag>Hết hiệu lực</Tag>;
+                          }
+                          return <Tag color="green">Đang hiệu lực</Tag>;
+                        },
+                      },
+                      { title: 'Căn cứ pháp lý', dataIndex: 'legal_basis', width: 170 },
+                      { title: 'Mô tả', dataIndex: 'description' },
+                    ]}
+                  />
+                </Space>
+              );
+            })(),
           },
         ]}
       />
@@ -259,6 +343,7 @@ export function FirmSettingsPage() {
       <Modal
         title="Thêm Tài khoản Nhân viên"
         open={userModalOpen}
+        destroyOnHidden
         onCancel={() => setUserModalOpen(false)}
         onOk={() => userForm.submit()}
         confirmLoading={createUserMutation.isPending}
@@ -293,6 +378,7 @@ export function FirmSettingsPage() {
       <Modal
         title="Thêm Tham số Pháp lý"
         open={policyModalOpen}
+        destroyOnHidden
         onCancel={() => setPolicyModalOpen(false)}
         onOk={() => policyForm.submit()}
         confirmLoading={createPolicyMutation.isPending}

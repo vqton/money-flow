@@ -418,10 +418,48 @@ export const mdmApi = {
   listWarehouses: () => apiFetch<WarehouseDto[]>('/api/v1/trading/warehouses'),
   createWarehouse: (payload: CreateWarehouseRequest) =>
     apiFetch<WarehouseDto>('/api/v1/trading/warehouses', { method: 'POST', body: JSON.stringify(payload) }),
-  listUoms: () =>
-    apiFetch<Array<{ code: string; name: string; is_active: boolean }>>('/api/v1/accounting/uoms'),
+  listUoms: () => apiFetch<UomDto[]>('/api/v1/accounting/uoms'),
+  createUom: (payload: { code: string; name: string }) =>
+    apiFetch<UomDto>('/api/v1/accounting/uoms', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateUom: (id: number, payload: { name?: string; is_active?: boolean }) =>
+    apiFetch<UomDto>(`/api/v1/accounting/uoms/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  listExchangeRates: (currencyCode?: string) => {
+    const qs = currencyCode ? `?currency_code=${encodeURIComponent(currencyCode)}` : '';
+    return apiFetch<ExchangeRateDto[]>(`/api/v1/accounting/exchange-rates${qs}`);
+  },
+  upsertExchangeRate: (payload: UpsertExchangeRateRequest) =>
+    apiFetch<ExchangeRateDto>('/api/v1/accounting/exchange-rates', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   listBankAccounts: () => apiFetch<BankAccountDto[]>('/api/v1/treasury/bank-accounts'),
 };
+
+export interface UomDto {
+  id: number;
+  code: string;
+  name: string;
+  is_active: boolean;
+}
+
+export interface ExchangeRateDto {
+  id: number;
+  currency_code: string;
+  rate_date: string;
+  rate: string;
+}
+
+export interface UpsertExchangeRateRequest {
+  currency_code: 'USD' | 'EUR' | 'JPY';
+  rate_date: string;
+  rate: string;
+}
 
 export interface BankAccountDto {
   id: number;

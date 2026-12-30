@@ -424,7 +424,9 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
         <PartnersPage key={activeClient?.company_id ?? 'none'} />
       )}
       {route === 'ACC-MDM-002' && <ItemsPage />}
-      {route === 'ACC-MDM-003' && <WarehousesPage />}
+      {route === 'ACC-MDM-003' && (
+        <WarehousesPage key={activeClient?.company_id ?? 'none'} />
+      )}
       {route === 'ACC-GL-001' && (
         <VoucherListPage
           key={activeClient?.company_id ?? 'none'}

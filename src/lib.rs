@@ -93,6 +93,7 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(treasury::list_cash_transactions)
         .service(treasury::list_uoms)
         .service(treasury::create_uom)
+        .service(treasury::update_uom)
         .service(treasury::list_departments)
         .service(treasury::create_department)
         .service(treasury::list_employees)

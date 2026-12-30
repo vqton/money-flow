@@ -1,32 +1,26 @@
 # Session Handoff — `money-flow`
 
 **Date:** 2026-12-30  
-**Base Pushed Commit:** `8d87963` (`origin/main`)  
-**Uncommitted Local Changes:** Features `027`, `028`, `029`, `030`, root launcher (`start.ps1`, `start.bat`), and `GEMINI.md` updates (all verified, ready to commit & push).
+**Branch:** `main` (`origin/main` synced)
 
 ## Completed in This Session
-1. **`027-service-purchase-voucher` (Mua dịch vụ):**
-   - Backend: `POST /api/v1/trading/service-purchases` in `src/trading/service_purchases.rs` (`CREDIT` -> `331*` + `ar_ap_ledger` `SUPPLIER` `INCREASE`; `CASH` -> `111*`; `BANK` -> `112*`; `0` `inventory_movements`; `EInvoiceMeta`; `void_voucher` compatible).
-   - Frontend: `ServicePurchaseFormPage.tsx` (`/service-purchases/new`, `ACC-PUR-004`) with 3 tabs, `INPUT` XML HĐĐT import, `BigInt` banker's-rounding VAT parity, `OPEN`/`CLOSED`/`UNMATCHED` period lock.
-2. **`028-service-sale-voucher` (Bán dịch vụ):**
-   - Backend: `POST /api/v1/trading/service-sales` in `src/trading/service_sales.rs` (`CREDIT` -> `131*` + `ar_ap_ledger` `CUSTOMER` `INCREASE`; `CASH` -> `111*`; `BANK` -> `112*`; `0` `inventory_movements`).
-   - Frontend: `ServiceSaleFormPage.tsx` (`/service-sales/new`, `ACC-SAL-004`) with 3 tabs, `OUTPUT` XML HĐĐT import, dynamic `5113`/`3331` resolution.
-3. **`029-sale-invoice-misa-fast-ux` (Nâng cấp Bán hàng):**
-   - Backend: `POST /api/v1/trading/sale-invoices` in `src/trading/sale_invoice.rs` (multi-line goods sale, `CREDIT`/`CASH`/`BANK`, idempotency before `ensure_open_period` & stock lock, ascending `item_id` `FOR UPDATE`, `632/156` COGS).
-   - Frontend: Upgraded `SalesFormPage.tsx` to 3-tab multi-line UX with `OUTPUT` XML HĐĐT import and `key={activeClient?.company_id ?? 'none'}`.
-4. **`030-inventory-misa-fast-ux` (Nâng cấp Phân hệ Kho):**
-   - Backend: `GET /api/v1/trading/inventory-balances` & `POST /api/v1/trading/inventory-vouchers` in `src/trading/inventory_ops.rs` (multi-line `RECEIPT`/`ISSUE`/`TRANSFER`, `idempotency_key` `1..=48`, item-scoped `TRANSFER` `source_ref` `"{idem_key}:{item_id}"` + `split_part` replay).
-   - Frontend: Upgraded `InventoryListPage.tsx` (4 KPI cards, filters, 2 tabs: Movement Log + Stock On Hand) and `InventoryFormPage.tsx` (multi-line `RECEIPT`/`ISSUE`/`TRANSFER`, live `Tồn tại kho`, Zero-GL notice).
-5. **1-Click Launcher & Rules:**
-   - Added root `start.ps1` and `start.bat` (auto-clears stale `accounting.exe`, checks PG `:5432`, starts Actix + Vite).
-   - Updated `GEMINI.md` via `/learn` (root launcher, regime-aware default accounts, multi-line `TRANSFER` `source_ref` idempotency, `BigInt` scaled percentage & banker's rounding).
+1. **`034-uom-currency-tax-setup` (Đơn vị tính, Loại tiền & Tỷ giá, Biểu thuế & Chính sách Thuế):**
+   - **Backend (`src/treasury/master_data/` + `src/lib.rs`):**
+     - Split `src/treasury/master_data.rs` into `src/treasury/master_data/{mod.rs,uoms.rs}` (<500 lines/file).
+     - Added `PatchUomRequest`, `validate_patch_uom` (with unit tests), and `PATCH /api/v1/accounting/uoms/{id}` with atomic `audit_logs` (`UPDATE_UOM`).
+     - Reused existing `exchange_rates` schema (`migrations/client/0015_master_data_and_einvoice.sql` with `rate_date`) and `GET/POST /api/v1/accounting/exchange-rates` (`src/accounting_core/fx.rs`, `201 Created` on upsert).
+   - **Frontend (`frontend/src/`):**
+     - `api/client.ts`: Added `UomDto`, `ExchangeRateDto`, `UpsertExchangeRateRequest`, and `mdmApi.{createUom,updateUom,listExchangeRates,upsertExchangeRate}`.
+     - `pages/mdm/UomTab.tsx` + `WarehousesPage.tsx` + `WorkspacePage.tsx`: Added `Đơn vị tính (ĐVT)` tab (search, Create/Edit modal with `destroyOnHidden`, per-row `Ngừng sử dụng` / `Kích hoạt lại` toggle, `key={activeClient?.company_id ?? 'none'}` on `<WarehousesPage>`).
+     - `pages/setup/CurrenciesTab.tsx`, `TaxReferenceTab.tsx`, `CompanySetupPage.tsx`: Upgraded Company Setup to 3 tabs (`Thông tin & Chế độ`, `Loại tiền & Tỷ giá` with `BigInt` rate validation, and read-only `Biểu thuế GTGT & TNCN` statutory reference).
+     - `pages/firm/FirmSettingsPage.tsx`: Added `as_of` date filter (local `en-CA`), 3 active summary cards (`VAT_REDUCED_RATE`, `PIT_PERSONAL_DEDUCTION`, `CIT_STANDARD_RATE`), status tags (`Đang hiệu lực`, `Sắp áp dụng`, `Hết hiệu lực`), and `destroyOnHidden` modals.
 
 ## Verified Gates
-- **Rust:** `cargo fmt --all --check` (pass), `cargo clippy --all-targets -- -D warnings` (0 warnings), `cargo test` (`97/97` unit tests pass), live PG integration tests (`service_purchase_credit_cash_idempotency_and_void_roundtrip`, `service_sale_credit_cash_idempotency_and_void_roundtrip`, `sale_invoice_multiline_credit_cash_idempotency_and_stock_guard`, `inventory_balances_and_multiline_voucher_roundtrip`) all passed (`1/1` each).
-- **Frontend:** `cd frontend && npm test` (`35/35` files, `124/124` tests pass), `npm run build` (`tsc -b && vite build` pass).
-- **Live Browser E2E:** Verified `/service-purchases/new`, `/service-sales/new`, `/sales/new`, `/inventory`, and `/inventory/new` with screenshots and zero runtime page errors.
-- **Processes & Index:** Zero orphan `accounting`/dev processes running; `codegraph sync` up to date.
+- **Rust:** `cargo fmt --all --check` (pass), `cargo clippy --all-targets -- -D warnings` (0 warnings), `cargo test` (`102/102` unit tests pass), `cargo test --test master_setup_integration -- --ignored --nocapture` (`1/1` pass: `401`, UOM `POST`/`PATCH`/`422`/`404` + `audit_logs`, FX rate `422` & `201` upsert).
+- **Frontend:** `cd frontend && npm test` (`43/43` files, `147/147` tests pass), `npm run build` (`tsc -b && vite build` pass).
+- **Live Browser E2E:** Verified `/mdm/warehouses` (`Đơn vị tính (ĐVT)` create/edit/deactivate/reactivate) and `/setup/company` (`Loại tiền & Tỷ giá` + `Biểu thuế GTGT & TNCN`) with zero API errors; `/firm/settings` gated behind `ADMIN` role as expected (verified by Vitest + `FirmSettingsPage.test.tsx`, live browser session was `CHIEF_ACCOUNTANT`).
+- **Code Review & Index:** `/requesting-code-review` completed (0 Critical; all 3 Important + 3 Minor findings fixed and re-verified); `codegraph sync` up to date; zero orphan processes.
 
 ## Next Steps
-1. Commit & push local changes (suggested message generated via `/caveman-commit`).
+1. Optional live browser check of `/firm/settings` when signed in as `ADMIN`.
 2. Start app anytime from repo root via `.\start.ps1 -Open` (or double-click `start.bat`).

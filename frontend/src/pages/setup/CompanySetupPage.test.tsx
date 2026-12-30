@@ -35,6 +35,9 @@ describe('CompanySetupPage behavioral states', () => {
     expect(html).toContain('0312345678');
     expect(html).toContain('Thông tư 99/2025/TT-BTC');
     expect(html).toContain('VND');
+    expect(html).toContain('Thông tin &amp; Chế độ');
+    expect(html).toContain('Loại tiền &amp; Tỷ giá');
+    expect(html).toContain('Biểu thuế GTGT &amp; TNCN');
   });
 
   it('renders error alert when company profile fails to load', () => {

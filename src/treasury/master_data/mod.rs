@@ -1,5 +1,8 @@
 //! Master Data (UOMs, Departments, Employees) & Direct Cash/Bank Voucher Posting (Chặn 2A).
 
+pub mod uoms;
+pub use uoms::*;
+
 use crate::{
     accounting_core::{
         VoucherLineInput,
@@ -15,84 +18,6 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
-
-/// Unit of Measure (Đơn vị tính) DTO.
-#[derive(Debug, Serialize, sqlx::FromRow)]
-pub struct UomDto {
-    /// Internal ID.
-    pub id: i64,
-    /// Short UOM code (e.g. `CAI`, `KG`, `HOP`).
-    pub code: String,
-    /// Vietnamese display name.
-    pub name: String,
-    /// Active flag.
-    pub is_active: bool,
-}
-
-/// Request payload to create a Unit of Measure.
-#[derive(Debug, Deserialize)]
-pub struct CreateUomRequest {
-    /// Unique code within the client.
-    pub code: String,
-    /// Display name.
-    pub name: String,
-}
-
-/// Lists all UOMs for the active client.
-#[get("/api/v1/accounting/uoms")]
-pub async fn list_uoms(
-    control_pool: web::Data<PgPool>,
-    cfg: web::Data<AppConfig>,
-    user: AuthenticatedUser,
-) -> Result<HttpResponse, ApiError> {
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-    let rows = sqlx::query_as::<_, UomDto>(
-        "SELECT id, code, name, is_active FROM uoms WHERE company_id = $1 ORDER BY code ASC",
-    )
-    .bind(&client.company_id)
-    .fetch_all(&client.pool)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    Ok(HttpResponse::Ok().json(rows))
-}
-
-/// Creates a Unit of Measure for the active client.
-#[post("/api/v1/accounting/uoms")]
-pub async fn create_uom(
-    control_pool: web::Data<PgPool>,
-    cfg: web::Data<AppConfig>,
-    user: AuthenticatedUser,
-    body: web::Json<CreateUomRequest>,
-) -> Result<HttpResponse, ApiError> {
-    let code = body.code.trim().to_uppercase();
-    let name = body.name.trim();
-    if code.is_empty() || name.is_empty() {
-        return Err(ApiError::UnprocessableEntity(
-            "uom code and name must not be empty".to_string(),
-        ));
-    }
-
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-    let row = sqlx::query_as::<_, UomDto>(
-        "INSERT INTO uoms (company_id, code, name)
-         VALUES ($1, $2, $3)
-         RETURNING id, code, name, is_active",
-    )
-    .bind(&client.company_id)
-    .bind(&code)
-    .bind(name)
-    .fetch_one(&client.pool)
-    .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.code().as_deref() == Some("23505") => {
-            ApiError::UnprocessableEntity(format!("uom code '{code}' already exists"))
-        }
-        _ => ApiError::Internal(e.to_string()),
-    })?;
-
-    Ok(HttpResponse::Created().json(row))
-}
 
 /// Department (Phòng ban / Bộ phận) DTO.
 #[derive(Debug, Serialize, sqlx::FromRow)]
