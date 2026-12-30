@@ -2,6 +2,8 @@
 
 pub mod books;
 pub mod closing_entries;
+pub mod coa;
+pub mod coa_seed;
 pub mod context;
 pub mod foundation;
 pub mod fx;

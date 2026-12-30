@@ -1,0 +1,57 @@
+//! Common Class 3–9 (Liabilities, Equity, Revenue, Expenses) COA entries shared by `TT99_2025` and `TT133_2016`.
+
+use super::RawSeedRow;
+
+#[rustfmt::skip]
+pub(super) const COMMON_LIAB_EQ_REV_EXP_ACCOUNTS: &[RawSeedRow] = &[
+    // Class 3: Liabilities
+    ("331", "Phải trả cho người bán", "Trade payables", "BOTH", None, 1, true, false),
+    ("333", "Thuế và các khoản phải nộp Nhà nước", "Taxes and statutory obligations", "BOTH", None, 1, false, false),
+    ("3331", "Thuế GTGT phải nộp", "Output VAT payable", "CREDIT", Some("333"), 2, false, false),
+    ("3332", "Thuế tiêu thụ đặc biệt", "Special consumption tax", "CREDIT", Some("333"), 2, false, false),
+    ("3333", "Thuế xuất, nhập khẩu", "Import and export duties", "CREDIT", Some("333"), 2, false, false),
+    ("3334", "Thuế thu nhập doanh nghiệp", "Corporate income tax", "BOTH", Some("333"), 2, false, false),
+    ("3335", "Thuế thu nhập cá nhân", "Personal income tax", "BOTH", Some("333"), 2, false, false),
+    ("3337", "Thuế nhà đất, tiền thuê đất", "Land and property taxes", "CREDIT", Some("333"), 2, false, false),
+    ("3338", "Thuế bảo vệ môi trường và các loại thuế khác", "Environmental and other taxes", "CREDIT", Some("333"), 2, false, false),
+    ("334", "Phải trả người lao động", "Payables to employees", "CREDIT", None, 1, false, false),
+    ("335", "Chi phí phải trả", "Accrued expenses", "CREDIT", None, 1, false, false),
+    ("336", "Phải trả nội bộ", "Intra-company payables", "BOTH", None, 1, true, false),
+    ("338", "Phải trả, phải nộp khác", "Other payables", "BOTH", None, 1, false, false),
+    ("3381", "Tài sản thừa chờ giải quyết", "Surplus assets awaiting resolution", "CREDIT", Some("338"), 2, false, false),
+    ("3382", "Kinh phí công đoàn", "Trade union fees", "CREDIT", Some("338"), 2, false, false),
+    ("3383", "Bảo hiểm xã hội", "Social insurance", "CREDIT", Some("338"), 2, false, false),
+    ("3384", "Bảo hiểm y tế", "Health insurance", "CREDIT", Some("338"), 2, false, false),
+    ("3386", "Bảo hiểm thất nghiệp", "Unemployment insurance", "CREDIT", Some("338"), 2, false, false),
+    ("3387", "Doanh thu chưa thực hiện", "Unearned revenue", "CREDIT", Some("338"), 2, false, false),
+    ("3388", "Phải trả, phải nộp khác", "Other payables", "BOTH", Some("338"), 2, false, false),
+    ("341", "Vay và nợ thuê tài chính", "Borrowings and finance lease liabilities", "CREDIT", None, 1, false, false),
+    ("352", "Dự phòng phải trả", "Provisions for payables", "CREDIT", None, 1, false, false),
+    ("353", "Quỹ khen thưởng, phúc lợi", "Bonus and welfare fund", "CREDIT", None, 1, false, false),
+    ("356", "Quỹ phát triển khoa học và công nghệ", "Science and technology development fund", "CREDIT", None, 1, false, false),
+    // Class 4: Equity
+    ("411", "Vốn đầu tư của chủ sở hữu", "Owner's contributed capital", "CREDIT", None, 1, false, false),
+    ("4111", "Vốn góp của chủ sở hữu", "Contributed charter capital", "CREDIT", Some("411"), 2, false, false),
+    ("4112", "Thặng dư vốn cổ phần", "Share premium", "BOTH", Some("411"), 2, false, false),
+    ("4118", "Vốn khác", "Other capital", "CREDIT", Some("411"), 2, false, false),
+    ("413", "Chênh lệch tỷ giá hối đoái", "Foreign exchange differences", "BOTH", None, 1, false, false),
+    ("418", "Các quỹ khác thuộc vốn chủ sở hữu", "Other equity funds", "CREDIT", None, 1, false, false),
+    ("421", "Lợi nhuận sau thuế chưa phân phối", "Retained earnings", "BOTH", None, 1, false, false),
+    ("4211", "Lợi nhuận sau thuế chưa phân phối năm trước", "Prior-year retained earnings", "BOTH", Some("421"), 2, false, false),
+    ("4212", "Lợi nhuận sau thuế chưa phân phối năm nay", "Current-year retained earnings", "BOTH", Some("421"), 2, false, false),
+    // Class 5–9: Revenue, Expenses & Closing
+    ("511", "Doanh thu bán hàng và cung cấp dịch vụ", "Revenue from sales and services", "CREDIT", None, 1, false, false),
+    ("5111", "Doanh thu bán hàng hóa", "Revenue from merchandise sales", "CREDIT", Some("511"), 2, false, false),
+    ("5112", "Doanh thu bán các thành phẩm", "Revenue from finished goods sales", "CREDIT", Some("511"), 2, false, false),
+    ("5113", "Doanh thu cung cấp dịch vụ", "Revenue from rendering of services", "CREDIT", Some("511"), 2, false, false),
+    ("5118", "Doanh thu khác", "Other operating revenue", "CREDIT", Some("511"), 2, false, false),
+    ("515", "Doanh thu hoạt động tài chính", "Financial income", "CREDIT", None, 1, false, false),
+    ("632", "Giá vốn hàng bán", "Cost of goods sold", "DEBIT", None, 1, false, false),
+    ("635", "Chi phí tài chính", "Financial expenses", "DEBIT", None, 1, false, false),
+    ("642", "Chi phí quản lý doanh nghiệp", "General and administrative expenses", "DEBIT", None, 1, false, false),
+    ("711", "Thu nhập khác", "Other income", "CREDIT", None, 1, false, false),
+    ("811", "Chi phí khác", "Other expenses", "DEBIT", None, 1, false, false),
+    ("821", "Chi phí thuế thu nhập doanh nghiệp", "Corporate income tax expense", "DEBIT", None, 1, false, false),
+    ("8211", "Chi phí thuế TNDN hiện hành", "Current CIT expense", "DEBIT", Some("821"), 2, false, false),
+    ("911", "Xác định kết quả kinh doanh", "Income summary", "BOTH", None, 1, false, false),
+];

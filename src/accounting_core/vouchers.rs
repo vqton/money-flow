@@ -378,21 +378,30 @@ async fn post_voucher_core_in_tx(
     let period_code = ensure_open_period(tx, company_id, posting_date).await?;
 
     for line in lines {
-        let exists = sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM chart_of_accounts
+        let is_detail = sqlx::query_scalar::<_, bool>(
+            "SELECT is_detail FROM chart_of_accounts
              WHERE company_id = $1 AND account_code = $2 AND is_active = TRUE",
         )
         .bind(company_id)
         .bind(&line.account_code)
-        .fetch_one(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
-        if exists == 0 {
-            return Err(ApiError::UnprocessableEntity(format!(
-                "inactive or missing account_code: {}",
-                line.account_code
-            )));
+        match is_detail {
+            None => {
+                return Err(ApiError::UnprocessableEntity(format!(
+                    "inactive or missing account_code: {}",
+                    line.account_code
+                )));
+            }
+            Some(false) => {
+                return Err(ApiError::UnprocessableEntity(format!(
+                    "DETAIL_ACCOUNT_REQUIRED: summary account {} cannot be posted directly",
+                    line.account_code
+                )));
+            }
+            Some(true) => {}
         }
     }
 
@@ -1118,20 +1127,29 @@ pub async fn adjust_voucher(
     let period_code = ensure_open_period(&mut tx, &client.company_id, body.posting_date).await?;
 
     for line in &domain_lines {
-        let exists = sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM chart_of_accounts
+        let is_detail = sqlx::query_scalar::<_, bool>(
+            "SELECT is_detail FROM chart_of_accounts
              WHERE company_id = $1 AND account_code = $2 AND is_active = TRUE",
         )
         .bind(&client.company_id)
         .bind(&line.account_code)
-        .fetch_one(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
-        if exists == 0 {
-            return Err(ApiError::UnprocessableEntity(format!(
-                "inactive or missing account_code: {}",
-                line.account_code
-            )));
+        match is_detail {
+            None => {
+                return Err(ApiError::UnprocessableEntity(format!(
+                    "inactive or missing account_code: {}",
+                    line.account_code
+                )));
+            }
+            Some(false) => {
+                return Err(ApiError::UnprocessableEntity(format!(
+                    "DETAIL_ACCOUNT_REQUIRED: summary account {} cannot be posted directly",
+                    line.account_code
+                )));
+            }
+            Some(true) => {}
         }
     }
 

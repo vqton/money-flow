@@ -11,12 +11,12 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
-/// Validates `normal_balance` (`DEBIT` or `CREDIT`).
+/// Validates `normal_balance` (`DEBIT`, `CREDIT`, or `BOTH`).
 pub fn validate_normal_balance(val: &str) -> Result<&str, ApiError> {
     match val {
-        "DEBIT" | "CREDIT" => Ok(val),
+        "DEBIT" | "CREDIT" | "BOTH" => Ok(val),
         _ => Err(ApiError::UnprocessableEntity(
-            "normal_balance must be DEBIT or CREDIT".to_string(),
+            "normal_balance must be DEBIT, CREDIT, or BOTH".to_string(),
         )),
     }
 }
@@ -32,101 +32,20 @@ pub fn validate_period_dates(start: NaiveDate, end: NaiveDate) -> Result<(), Api
     }
 }
 
-/// Core statutory accounts seeded idempotently for `TT99_2025` / `TT133_2016`.
-pub fn default_coa_seed() -> &'static [(&'static str, &'static str, &'static str)] {
-    &[
-        ("1111", "Tiền Việt Nam", "DEBIT"),
-        ("1112", "Ngoại tệ (Tiền mặt)", "DEBIT"),
-        ("1121", "Tiền gửi ngân hàng không kỳ hạn (VND)", "DEBIT"),
-        (
-            "1122",
-            "Tiền gửi ngân hàng không kỳ hạn (Ngoại tệ)",
-            "DEBIT",
-        ),
-        ("131", "Phải thu của khách hàng", "DEBIT"),
-        (
-            "1331",
-            "Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
-            "DEBIT",
-        ),
-        ("1332", "Thuế GTGT được khấu trừ của TSCĐ", "DEBIT"),
-        ("1388", "Phải thu khác", "DEBIT"),
-        ("141", "Tạm ứng", "DEBIT"),
-        ("152", "Nguyên liệu, vật liệu", "DEBIT"),
-        ("153", "Công cụ, dụng cụ", "DEBIT"),
-        ("154", "Chi phí sản xuất, kinh doanh dở dang", "DEBIT"),
-        ("155", "Thành phẩm", "DEBIT"),
-        ("156", "Hàng hóa", "DEBIT"),
-        ("157", "Hàng gửi đi bán", "DEBIT"),
-        ("211", "Tài sản cố định hữu hình", "DEBIT"),
-        ("214", "Hao mòn tài sản cố định", "CREDIT"),
-        ("242", "Chi phí trả trước", "DEBIT"),
-        ("331", "Phải trả cho người bán", "CREDIT"),
-        ("3331", "Thuế GTGT phải nộp", "CREDIT"),
-        ("3334", "Thuế thu nhập doanh nghiệp", "CREDIT"),
-        ("3335", "Thuế thu nhập cá nhân", "CREDIT"),
-        (
-            "3338",
-            "Thuế bảo vệ môi trường và các loại thuế khác",
-            "CREDIT",
-        ),
-        ("334", "Phải trả người lao động", "CREDIT"),
-        ("3382", "Kinh phí công đoàn", "CREDIT"),
-        ("3383", "Bảo hiểm xã hội", "CREDIT"),
-        ("3384", "Bảo hiểm y tế", "CREDIT"),
-        ("3386", "Bảo hiểm thất nghiệp", "CREDIT"),
-        ("3388", "Phải trả, phải nộp khác", "CREDIT"),
-        ("341", "Vay và nợ thuê tài chính", "CREDIT"),
-        ("411", "Vốn đầu tư của chủ sở hữu", "CREDIT"),
-        ("4111", "Vốn góp của chủ sở hữu", "CREDIT"),
-        ("413", "Chênh lệch tỷ giá hối đoái", "CREDIT"),
-        (
-            "4211",
-            "Lợi nhuận sau thuế chưa phân phối năm trước",
-            "CREDIT",
-        ),
-        (
-            "4212",
-            "Lợi nhuận sau thuế chưa phân phối năm nay",
-            "CREDIT",
-        ),
-        ("5111", "Doanh thu bán hàng hóa", "CREDIT"),
-        ("515", "Doanh thu hoạt động tài chính", "CREDIT"),
-        ("521", "Các khoản giảm trừ doanh thu", "DEBIT"),
-        ("621", "Chi phí nguyên liệu, vật liệu trực tiếp", "DEBIT"),
-        ("622", "Chi phí nhân công trực tiếp", "DEBIT"),
-        ("623", "Chi phí sử dụng máy thi công", "DEBIT"),
-        ("627", "Chi phí sản xuất chung", "DEBIT"),
-        ("632", "Giá vốn hàng bán", "DEBIT"),
-        ("635", "Chi phí tài chính", "DEBIT"),
-        ("641", "Chi phí bán hàng", "DEBIT"),
-        ("642", "Chi phí quản lý doanh nghiệp", "DEBIT"),
-        ("711", "Thu nhập khác", "CREDIT"),
-        ("811", "Chi phí khác", "DEBIT"),
-        ("821", "Chi phí thuế thu nhập doanh nghiệp", "DEBIT"),
-        ("8211", "Chi phí thuế TNDN hiện hành", "DEBIT"),
-        ("911", "Xác định kết quả kinh doanh", "CREDIT"),
-    ]
+/// Returns core statutory accounts for `TT99_2025` (delegates to `coa_seed`).
+pub fn default_coa_seed() -> Vec<(&'static str, &'static str, &'static str)> {
+    default_coa_seed_for_regime("TT99_2025")
 }
 
 /// Returns the statutory Chart of Accounts filtered for the company's accounting regime
-/// (`TT99_2025` vs `TT133_2016`).
+/// (`TT99_2025` vs `TT133_2016`), delegating to `coa_seed::full_coa_seed_for_regime`.
 pub fn default_coa_seed_for_regime(
     regime_code: &str,
 ) -> Vec<(&'static str, &'static str, &'static str)> {
-    let base = default_coa_seed();
-    if regime_code.eq_ignore_ascii_case("TT133_2016") {
-        let mut out: Vec<(&'static str, &'static str, &'static str)> = base
-            .iter()
-            .copied()
-            .filter(|(code, _, _)| !matches!(*code, "521" | "621" | "622" | "623" | "627" | "641"))
-            .collect();
-        out.push(("6421", "Chi phí bán hàng", "DEBIT"));
-        out.push(("6422", "Chi phí quản lý kinh doanh", "DEBIT"));
-        out
-    } else {
-        base.to_vec()
-    }
+    crate::accounting_core::coa_seed::full_coa_seed_for_regime(regime_code)
+        .into_iter()
+        .map(|e| (e.account_code, e.name_vi, e.normal_balance))
+        .collect()
 }
 
 /// Company profile DTO.
@@ -182,148 +101,10 @@ pub async fn get_company_profile(
     }))
 }
 
-/// Chart of Accounts item DTO.
-#[derive(Debug, Serialize, Deserialize)]
-pub struct AccountDto {
-    /// Account code (e.g. `1111`).
-    pub account_code: String,
-    /// Vietnamese account name.
-    pub name_vi: String,
-    /// Normal balance (`DEBIT` | `CREDIT`).
-    pub normal_balance: String,
-    /// Whether the account is active.
-    pub is_active: bool,
-}
-
-/// Lists all accounts in the active client's Chart of Accounts.
-#[get("/api/v1/accounting/accounts")]
-pub async fn list_accounts(
-    control_pool: web::Data<PgPool>,
-    cfg: web::Data<AppConfig>,
-    user: AuthenticatedUser,
-) -> Result<HttpResponse, ApiError> {
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-    let rows = sqlx::query_as::<_, (String, String, String, bool)>(
-        "SELECT account_code, name_vi, normal_balance, is_active
-         FROM chart_of_accounts WHERE company_id = $1 ORDER BY account_code",
-    )
-    .bind(&client.company_id)
-    .fetch_all(&client.pool)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    let accounts: Vec<AccountDto> = rows
-        .into_iter()
-        .map(
-            |(account_code, name_vi, normal_balance, is_active)| AccountDto {
-                account_code,
-                name_vi,
-                normal_balance,
-                is_active,
-            },
-        )
-        .collect();
-
-    Ok(HttpResponse::Ok().json(accounts))
-}
-
-/// Request payload to create/upsert an account.
-#[derive(Debug, Deserialize)]
-pub struct UpsertAccountRequest {
-    /// Account code.
-    pub account_code: String,
-    /// Vietnamese account name.
-    pub name_vi: String,
-    /// `DEBIT` or `CREDIT`.
-    pub normal_balance: String,
-}
-
-/// Creates or updates an account in the active client's Chart of Accounts.
-#[post("/api/v1/accounting/accounts")]
-pub async fn upsert_account(
-    control_pool: web::Data<PgPool>,
-    cfg: web::Data<AppConfig>,
-    user: AuthenticatedUser,
-    body: web::Json<UpsertAccountRequest>,
-) -> Result<HttpResponse, ApiError> {
-    let code = body.account_code.trim();
-    let name = body.name_vi.trim();
-    if code.is_empty() || name.is_empty() {
-        return Err(ApiError::UnprocessableEntity(
-            "account_code and name_vi must not be empty".to_string(),
-        ));
-    }
-    let normal_balance = validate_normal_balance(&body.normal_balance)?;
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-
-    sqlx::query(
-        "INSERT INTO chart_of_accounts (account_code, company_id, name_vi, normal_balance, is_active)
-         VALUES ($1, $2, $3, $4, TRUE)
-         ON CONFLICT (account_code) DO UPDATE SET name_vi = EXCLUDED.name_vi, normal_balance = EXCLUDED.normal_balance",
-    )
-    .bind(code)
-    .bind(&client.company_id)
-    .bind(name)
-    .bind(normal_balance)
-    .execute(&client.pool)
-    .await
-    .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    Ok(HttpResponse::Ok().json(AccountDto {
-        account_code: code.to_string(),
-        name_vi: name.to_string(),
-        normal_balance: normal_balance.to_string(),
-        is_active: true,
-    }))
-}
-
-/// Idempotently seeds core statutory accounts for the active client.
-#[post("/api/v1/accounting/accounts/seed")]
-pub async fn seed_accounts(
-    control_pool: web::Data<PgPool>,
-    cfg: web::Data<AppConfig>,
-    user: AuthenticatedUser,
-) -> Result<HttpResponse, ApiError> {
-    let client = ActiveClient::resolve(control_pool.get_ref(), cfg.get_ref(), &user).await?;
-    let mut tx = client
-        .pool
-        .begin()
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    let regime_code: String =
-        sqlx::query_scalar("SELECT regime_code FROM company_profile WHERE company_id = $1")
-            .bind(&client.company_id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(|e| ApiError::Internal(e.to_string()))?
-            .unwrap_or_else(|| "TT99_2025".to_string());
-
-    let mut seeded_count: u64 = 0;
-    for (code, name_vi, normal_balance) in default_coa_seed_for_regime(&regime_code) {
-        let res = sqlx::query(
-            "INSERT INTO chart_of_accounts (account_code, company_id, name_vi, normal_balance, is_active)
-             VALUES ($1, $2, $3, $4, TRUE)
-             ON CONFLICT (account_code) DO NOTHING",
-        )
-        .bind(code)
-        .bind(&client.company_id)
-        .bind(name_vi)
-        .bind(normal_balance)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-        seeded_count += res.rows_affected();
-    }
-
-    tx.commit()
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-
-    Ok(HttpResponse::Ok().json(serde_json::json!({
-        "seeded": seeded_count
-    })))
-}
+pub use crate::accounting_core::coa::{
+    AccountDto, UpsertAccountRequest, delete_account, list_accounts, patch_account, seed_accounts,
+    upsert_account,
+};
 
 /// Accounting period DTO.
 #[derive(Debug, Serialize)]
@@ -762,6 +543,7 @@ mod tests {
     fn normal_balance_validation() {
         assert_eq!(validate_normal_balance("DEBIT").unwrap(), "DEBIT");
         assert_eq!(validate_normal_balance("CREDIT").unwrap(), "CREDIT");
+        assert_eq!(validate_normal_balance("BOTH").unwrap(), "BOTH");
         assert!(validate_normal_balance("OTHER").is_err());
     }
 

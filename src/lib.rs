@@ -51,6 +51,8 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(accounting_core::foundation::get_company_profile)
         .service(accounting_core::foundation::list_accounts)
         .service(accounting_core::foundation::upsert_account)
+        .service(accounting_core::foundation::patch_account)
+        .service(accounting_core::foundation::delete_account)
         .service(accounting_core::foundation::seed_accounts)
         .service(accounting_core::books::post_opening_balances)
         .service(accounting_core::books::get_opening_balances)

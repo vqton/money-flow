@@ -251,6 +251,68 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Account'
+    post:
+      summary: Create or upsert an account in chart of accounts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertAccountRequest'
+      responses:
+        '200':
+          description: Upserted account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '422':
+          description: Invalid parent_code or validation error
+  /accounting/accounts/{account_code}:
+    patch:
+      summary: Update account metadata or active state
+      parameters:
+        - name: account_code
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchAccountRequest'
+      responses:
+        '200':
+          description: Updated account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '404':
+          description: Account not found
+        '422':
+          description: Blank name_vi
+    delete:
+      summary: Delete unused custom leaf account
+      parameters:
+        - name: account_code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Deleted
+        '404':
+          description: Account not found
+        '422':
+          description: System, parent, or posted account cannot be deleted
+  /accounting/accounts/seed:
+    post:
+      summary: Idempotently seed full statutory COA for active regime (TT99_2025 or TT133_2016)
+      responses:
+        '200':
+          description: Seeded count and regime
   /treasury/customers:
     get:
       summary: List customers (TK 131)
@@ -1714,11 +1776,37 @@ components:
         closed_by: { type: [integer, 'null'] }
     Account:
       type: object
-      required: [account_code, name_vi, normal_balance, is_active]
+      required: [account_code, name_vi, name_en, normal_balance, account_level, is_detail, is_debt_account, is_fx_tracked, is_system, is_active]
       properties:
         account_code: { type: string }
         name_vi: { type: string }
-        normal_balance: { type: string, enum: [DEBIT, CREDIT] }
+        name_en: { type: string }
+        normal_balance: { type: string, enum: [DEBIT, CREDIT, BOTH] }
+        parent_code: { type: [string, 'null'] }
+        account_level: { type: integer }
+        is_detail: { type: boolean }
+        is_debt_account: { type: boolean }
+        is_fx_tracked: { type: boolean }
+        is_system: { type: boolean }
+        is_active: { type: boolean }
+    UpsertAccountRequest:
+      type: object
+      required: [account_code, name_vi, normal_balance]
+      properties:
+        account_code: { type: string }
+        name_vi: { type: string }
+        name_en: { type: string }
+        normal_balance: { type: string, enum: [DEBIT, CREDIT, BOTH] }
+        parent_code: { type: [string, 'null'] }
+        is_debt_account: { type: boolean }
+        is_fx_tracked: { type: boolean }
+    PatchAccountRequest:
+      type: object
+      properties:
+        name_vi: { type: string }
+        name_en: { type: string }
+        is_debt_account: { type: boolean }
+        is_fx_tracked: { type: boolean }
         is_active: { type: boolean }
     Partner:
       type: object
