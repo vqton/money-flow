@@ -30,9 +30,26 @@ pub async fn health() -> impl Responder {
     })
 }
 
+/// Intentionally public/unauthenticated static HTML landing page on `/` (exposes no DB or session data)
+/// so visiting the API port directly shows a helpful UI link instead of 404.
+#[get("/")]
+pub async fn root_landing() -> impl Responder {
+    HttpResponse::Ok()
+        .content_type("text/html; charset=utf-8")
+        .body(
+            "<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\"><title>MoneyFlow API</title></head>\
+             <body style=\"font-family:system-ui,sans-serif;padding:2rem;line-height:1.6\">\
+             <h2>MoneyFlow Accounting API (<code>accounting</code>)</h2>\
+             <p>Backend đang hoạt động. Vui lòng mở giao diện web tại: \
+             <a href=\"http://localhost:5173/\">http://localhost:5173/</a></p>\
+             </body></html>",
+        )
+}
+
 /// Configures all Firm Control Plane HTTP routes.
 pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.service(health)
+    cfg.service(root_landing)
+        .service(health)
         .service(firm::auth::login)
         .service(firm::auth::logout)
         .service(firm::auth::me)
@@ -68,6 +85,7 @@ pub fn configure_routes(cfg: &mut actix_web::web::ServiceConfig) {
         .service(accounting_core::fx::list_exchange_rates)
         .service(accounting_core::fx::upsert_exchange_rate)
         .service(accounting_core::fx::revalue_period_fx)
+        .service(accounting_core::vcb_fx::fetch_vcb_exchange_rates)
         .service(accounting_core::vouchers::post_voucher)
         .service(accounting_core::vouchers::void_voucher)
         .service(accounting_core::vouchers::adjust_voucher)
@@ -180,5 +198,16 @@ mod tests {
         let req = test::TestRequest::get().uri("/health").to_request();
         let resp = test::call_service(&app, req).await;
         assert!(resp.status().is_success());
+    }
+
+    #[actix_web::test]
+    async fn root_landing_returns_ok_with_ui_link() {
+        let app = test::init_service(App::new().service(root_landing)).await;
+        let req = test::TestRequest::get().uri("/").to_request();
+        let resp = test::call_service(&app, req).await;
+        assert!(resp.status().is_success());
+        let body = test::read_body(resp).await;
+        let html = String::from_utf8_lossy(&body);
+        assert!(html.contains("http://localhost:5173/"));
     }
 }

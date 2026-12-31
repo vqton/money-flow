@@ -71,19 +71,21 @@ Get-Process -Name 'accounting' -ErrorAction SilentlyContinue | Stop-Process -For
 Write-Host '[MoneyFlow] Starting Actix backend (127.0.0.1:8080) & Vite frontend (http://localhost:5173)...' -ForegroundColor Cyan
 $be = Start-Process -FilePath 'cargo' -ArgumentList 'run' -WorkingDirectory $RootDir -PassThru -NoNewWindow
 
+$openJob = $null
 if ($Open) {
-    Start-Job -ScriptBlock {
-        for ($i = 0; $i -lt 30; $i++) {
+    $openJob = Start-Job -ScriptBlock {
+        for ($i = 0; $i -lt 120; $i++) {
             Start-Sleep -Milliseconds 500
             try {
-                $r = Invoke-WebRequest -Uri 'http://localhost:5173' -UseBasicParsing -TimeoutSec 1
-                if ($r.StatusCode -eq 200) {
+                $beReady = (Invoke-WebRequest -Uri 'http://127.0.0.1:8080/health' -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200
+                $feReady = (Invoke-WebRequest -Uri 'http://127.0.0.1:5173' -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200
+                if ($beReady -and $feReady) {
                     Start-Process 'http://localhost:5173'
                     break
                 }
             } catch {}
         }
-    } | Out-Null
+    }
 }
 
 Push-Location (Join-Path $RootDir 'frontend')
@@ -91,6 +93,10 @@ try {
     npx vite
 } finally {
     Pop-Location
+    if ($openJob) {
+        Stop-Job -Job $openJob -ErrorAction SilentlyContinue
+        Remove-Job -Job $openJob -Force -ErrorAction SilentlyContinue
+    }
     if ($be -and -not $be.HasExited) {
         taskkill /F /T /PID $be.Id 2>$null | Out-Null
     }

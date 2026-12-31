@@ -31,6 +31,10 @@ pub enum ApiError {
     #[error("{0}")]
     TooManyRequests(String),
 
+    /// Upstream external service unreachable or returned an error.
+    #[error("{0}")]
+    BadGateway(String),
+
     /// Unexpected internal failure.
     #[error("internal server error")]
     Internal(String),
@@ -51,6 +55,7 @@ impl ResponseError for ApiError {
             Self::Unauthorized(_) => StatusCode::UNAUTHORIZED,
             Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
+            Self::BadGateway(_) => StatusCode::BAD_GATEWAY,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -63,6 +68,7 @@ impl ResponseError for ApiError {
             Self::Unauthorized(_) => "UNAUTHORIZED",
             Self::Forbidden(_) => "FORBIDDEN",
             Self::TooManyRequests(_) => "TOO_MANY_REQUESTS",
+            Self::BadGateway(_) => "UPSTREAM_UNAVAILABLE",
             Self::Internal(detail) => {
                 tracing::error!(error = %detail, "internal server error");
                 "INTERNAL_ERROR"

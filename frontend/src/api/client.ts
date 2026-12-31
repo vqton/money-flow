@@ -395,6 +395,21 @@ export const setupApi = {
     }),
 };
 
+export interface VcbRateQuoteDto {
+  currency_code: string;
+  currency_name: string;
+  buy_cash: string | null;
+  buy_transfer: string | null;
+  sell: string | null;
+  average_rate: string | null;
+}
+
+export interface VcbExchangeRatesResponseDto {
+  date: string;
+  source: string;
+  rates: VcbRateQuoteDto[];
+}
+
 export const mdmApi = {
   listCustomers: () => apiFetch<PartnerDto[]>('/api/v1/treasury/customers'),
   createCustomer: (payload: CreatePartnerRequest) =>
@@ -438,6 +453,10 @@ export const mdmApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  fetchVcbRates: (date?: string) => {
+    const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+    return apiFetch<VcbExchangeRatesResponseDto>(`/api/v1/accounting/exchange-rates/vcb${qs}`);
+  },
   listBankAccounts: () => apiFetch<BankAccountDto[]>('/api/v1/treasury/bank-accounts'),
 };
 
@@ -456,7 +475,7 @@ export interface ExchangeRateDto {
 }
 
 export interface UpsertExchangeRateRequest {
-  currency_code: 'USD' | 'EUR' | 'JPY';
+  currency_code: string;
   rate_date: string;
   rate: string;
 }

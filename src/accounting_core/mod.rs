@@ -9,6 +9,7 @@ pub mod foundation;
 pub mod fx;
 pub mod opening_subledger;
 pub mod period_closing;
+pub mod vcb_fx;
 pub mod voucher_detail;
 pub mod vouchers;
 
