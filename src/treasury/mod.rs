@@ -1,6 +1,7 @@
 //! Treasury & Subledgers: Customers, Suppliers, Bank Accounts, and AR/AP reconciliation.
 
 pub mod allocation;
+pub mod cash_hub;
 pub mod clearing;
 pub mod master_data;
 pub mod partners;

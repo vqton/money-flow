@@ -385,7 +385,7 @@ export function CashBankFormPage({ periods = [], initialDraft = null, onCancel }
           <InputNumber stringMode value={amount} onChange={(v) => setAmount(v ?? '')} style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item name="description" label="Diễn giải" rules={[{ required: true }]}>
-          <Input />
+          <Input.TextArea rows={3} maxLength={500} showCount />
         </Form.Item>
         <Form.Item name="idempotency_key" label="Mã chống trùng (Idempotency Key)" rules={[{ required: true }]}>
           <Input readOnly />

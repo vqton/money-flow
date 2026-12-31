@@ -727,6 +727,92 @@ export interface TreasurySettlementResult {
   replayed: boolean;
 }
 
+export interface CashOverviewRowDto {
+  voucher_id: number;
+  voucher_number: string;
+  posting_date: string;
+  description: string;
+  status: string;
+  receipt: string;
+  payment: string;
+  is_transfer: boolean;
+}
+
+export interface CashOverviewDto {
+  cash_balance: string;
+  bank_balance: string;
+  total_receipts: string;
+  total_payments: string;
+  rows: CashOverviewRowDto[];
+}
+
+export interface CashBookRowDto {
+  voucher_id: number;
+  voucher_number: string;
+  posting_date: string;
+  description: string;
+  receipt: string;
+  payment: string;
+  balance: string;
+}
+
+export interface CashBookDto {
+  account: string;
+  period_code: string;
+  opening: string;
+  rows: CashBookRowDto[];
+  closing: string;
+}
+
+export interface CashTransferPayload {
+  from_account: string;
+  to_account: string;
+  amount: string;
+  posting_date: string;
+  description: string;
+  idempotency_key: string;
+}
+
+export interface DirectCashPayload {
+  tx_type: 'CASH_IN' | 'CASH_OUT' | 'BANK_IN' | 'BANK_OUT';
+  cash_account_code?: string;
+  counterpart_account: string;
+  amount: string;
+  vat_amount?: string;
+  posting_date: string;
+  description: string;
+  invoice_serial?: string;
+  invoice_no?: string;
+  invoice_date?: string;
+  partner_tax_code?: string;
+  idempotency_key: string;
+}
+
+export const cashHubApi = {
+  overview: (params: { from?: string; to?: string; account_type?: string }) => {
+    const qs = new URLSearchParams();
+    if (params.from) qs.set('from', params.from);
+    if (params.to) qs.set('to', params.to);
+    if (params.account_type && params.account_type !== 'ALL') qs.set('account_type', params.account_type);
+    const q = qs.toString();
+    return apiFetch<CashOverviewDto>(`/api/v1/treasury/cash/overview${q ? `?${q}` : ''}`);
+  },
+  book: (account: string, periodCode: string) =>
+    apiFetch<CashBookDto>(
+      `/api/v1/treasury/cash/book?account=${encodeURIComponent(account)}&period_code=${encodeURIComponent(periodCode)}`,
+    ),
+  postTransfer: (payload: CashTransferPayload) =>
+    apiFetch<{ replayed: boolean }>('/api/v1/treasury/cash/transfers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  postDirect: (payload: DirectCashPayload) =>
+    apiFetch<{ replayed: boolean }>('/api/v1/treasury/cash/transactions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
+
 export const treasuryApi = {
   recordArReceipt: (payload: CustomerReceiptPayload) =>
     apiFetch<TreasurySettlementResult>('/api/v1/treasury/ar/receipts', {

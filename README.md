@@ -35,6 +35,11 @@ Audit-grade double-entry accounting engine for Vietnamese statutory accounting s
   - **015 (`B 01-DN` / `B01a-DNN`):** 5-column Statement of Financial Position (`Chỉ tiêu`, `Mã số`, `Thuyết minh`, `Số cuối năm`, `Số đầu năm`), `Tham số` modal, zero-row filter, `Nạp lại`, Print & Export dropdown, `Thuyết minh` jump, and Drill-Down Drawer
   - **016 (`B 02-DN` / `B02-DNN`):** 16-line comparative Income Statement (`01`–`60`, `Kỳ này` vs `Kỳ trước`) with `BigInt` exact decimal arithmetic
   - **017 (`B 03-DN` / `B03-DNN` & `B 09-DN` / `B09-DNN`):** Structured Cash Flow (`I. HĐKD`, `II. HĐĐT`, `III. HĐTC`, reconciliation banner) and collapsible multi-section Financial Notes (`I & II`, `V.01`, `V.04` Inventory, `V.08`, `V.17`, `V.25`, `VI` P&L)
+- **Features `035`–`038` (FA Hub, Dev Boot, VCB FX Sync & Cash/Bank Hub):**
+  - **035 (`FA Hub`):** Append-only `asset_depreciation_lines` (`0027`), opening accumulated depreciation, `GET/PATCH /api/v1/assets/fixed-assets/{id}` (`Thẻ TSCĐ` Drawer), `GET /api/v1/assets/depreciation-schedule`, 4 KPI cards, and `Mẫu S21-DN` Register
+  - **036 (`Dev Boot & Stability`):** Root `<ErrorBoundary>`, `GET /` landing page on `:8080`, `start.ps1` dual `:8080/health` + `:5173/src/main.tsx` readiness gate, and Vite `Cache-Control: no-store` + `optimizeDeps.include`
+  - **037 (`VCB Exchange Rate Sync`):** `GET /api/v1/accounting/exchange-rates/vcb` (`reqwest` + exact `Decimal`, holiday `Data: null` guard) + `VcbSyncContent` modal in `CurrenciesTab` (`Mua CK` / `Bán ra` / `Bình quân CK/Bán`)
+  - **038 (`Cash & Bank Hub`):** `POST /api/v1/treasury/cash/transfers`, `GET /api/v1/treasury/cash/overview`, `GET /api/v1/treasury/cash/book` (`S07-DN` / `S08-DN`), 4 KPI cards, `CashDirectModal`, `CashTransferModal`, and `CashBookTab`
 - **Frontend & Screen Design:** React 19 + TypeScript + Vite 6 + Ant Design 5 (`frontend/`, OpenAPI/TS contract `docs/api/`), complete 48-screen design & audit (`docs/design/D01`–`D14`, `docs/audit/`)
 
 ## Verification

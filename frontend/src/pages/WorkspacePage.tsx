@@ -483,6 +483,8 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
       )}
       {route === 'ACC-CASH-001' && (
         <CashBankListPage
+          key={activeClient?.company_id ?? 'none'}
+          activePeriod={activePeriod}
           onCreateNew={() => {
             setArReceiptDraft(null);
             setRoute('ACC-CASH-002');
