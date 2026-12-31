@@ -32,15 +32,17 @@ if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
 
 # Fast TCP check for PostgreSQL on 127.0.0.1:5432
 $pgOk = $false
+$tcp = $null
 try {
     $tcp = New-Object System.Net.Sockets.TcpClient
     $iar = $tcp.BeginConnect('127.0.0.1', 5432, $null, $null)
     if ($iar.AsyncWaitHandle.WaitOne(500, $false) -and $tcp.Connected) {
         $pgOk = $true
     }
-    $tcp.Close()
 } catch {
     $pgOk = $false
+} finally {
+    if ($tcp) { $tcp.Dispose() }
 }
 
 if (-not $pgOk) {
@@ -68,7 +70,7 @@ if ($CheckOnly) {
 # Clear any locked accounting.exe from a previous interrupted run
 Get-Process -Name 'accounting' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
-Write-Host '[MoneyFlow] Starting Actix backend (127.0.0.1:8080) & Vite frontend (http://localhost:5173)...' -ForegroundColor Cyan
+Write-Host '[MoneyFlow] Starting Actix backend (127.0.0.1:8080) & Vite frontend (http://127.0.0.1:5173)...' -ForegroundColor Cyan
 $be = Start-Process -FilePath 'cargo' -ArgumentList 'run' -WorkingDirectory $RootDir -PassThru -NoNewWindow
 
 $openJob = $null
@@ -78,9 +80,9 @@ if ($Open) {
             Start-Sleep -Milliseconds 500
             try {
                 $beReady = (Invoke-WebRequest -Uri 'http://127.0.0.1:8080/health' -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200
-                $feReady = (Invoke-WebRequest -Uri 'http://127.0.0.1:5173' -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200
+                $feReady = (Invoke-WebRequest -Uri 'http://127.0.0.1:5173/src/main.tsx' -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200
                 if ($beReady -and $feReady) {
-                    Start-Process 'http://localhost:5173'
+                    Start-Process 'http://127.0.0.1:5173/'
                     break
                 }
             } catch {}
@@ -92,6 +94,7 @@ Push-Location (Join-Path $RootDir 'frontend')
 try {
     npx vite
 } finally {
+    $ErrorActionPreference = 'Continue'
     Pop-Location
     if ($openJob) {
         Stop-Job -Job $openJob -ErrorAction SilentlyContinue
