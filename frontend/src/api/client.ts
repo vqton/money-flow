@@ -1372,8 +1372,38 @@ export interface CreateFixedAssetPayload {
   accum_account?: string;
   expense_account?: string;
   original_cost: string;
+  opening_accumulated_depreciation?: string;
   useful_life_months: number;
   start_date: string;
+}
+
+export interface PatchFixedAssetRequest {
+  name?: string;
+  expense_account?: string;
+  is_active?: boolean;
+}
+
+export interface DepreciationScheduleLineDto {
+  id: number;
+  run_id: number;
+  asset_id: number;
+  asset_code: string;
+  asset_name: string;
+  original_cost: string;
+  period_code: string;
+  expense_account: string;
+  opening_accumulated: string;
+  depreciation_amount: string;
+  closing_accumulated: string;
+  remaining_nbv: string;
+  voucher_id: number | null;
+  voucher_number: string | null;
+}
+
+export interface FixedAssetDetailDto {
+  asset: FixedAssetDto;
+  depreciation_history: DepreciationScheduleLineDto[];
+  disposal: FixedAssetDisposalDto | null;
 }
 
 export interface PrepaidExpenseDto {
@@ -1437,11 +1467,24 @@ export interface FixedAssetDisposalDto {
 
 export const assetsApi = {
   listFixedAssets: () => apiFetch<FixedAssetDto[]>('/api/v1/assets/fixed-assets'),
+  getFixedAssetDetail: (assetId: number) =>
+    apiFetch<FixedAssetDetailDto>(`/api/v1/assets/fixed-assets/${assetId}`),
   createFixedAsset: (payload: CreateFixedAssetPayload) =>
     apiFetch<FixedAssetDto>('/api/v1/assets/fixed-assets', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  updateFixedAsset: (assetId: number, payload: PatchFixedAssetRequest) =>
+    apiFetch<FixedAssetDto>(`/api/v1/assets/fixed-assets/${assetId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  getDepreciationSchedule: (periodCode?: string) =>
+    apiFetch<DepreciationScheduleLineDto[]>(
+      periodCode
+        ? `/api/v1/assets/depreciation-schedule?period_code=${encodeURIComponent(periodCode)}`
+        : '/api/v1/assets/depreciation-schedule',
+    ),
   disposeAsset: (assetId: number, payload: DisposeAssetPayload) =>
     apiFetch<FixedAssetDisposalDto>(`/api/v1/assets/${assetId}/dispose`, {
       method: 'POST',

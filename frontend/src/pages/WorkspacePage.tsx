@@ -596,7 +596,12 @@ export function WorkspacePage({ me, onLogout }: WorkspacePageProps) {
         ))}
       {route === 'ACC-CON-001' && <ConstructionProjectsPage />}
       {route === 'ACC-SVC-001' && <ServiceContractsPage />}
-      {route === 'ACC-AST-001' && <AssetsPrepaidPage activePeriod={activePeriod} />}
+      {route === 'ACC-AST-001' && (
+        <AssetsPrepaidPage
+          key={activeClient?.company_id ?? 'none'}
+          activePeriod={activePeriod}
+        />
+      )}
       {route === 'ACC-PAY-001' && <PayrollPage activePeriod={activePeriod} />}
       {route === 'ACC-GL-007' && <FxRevaluationPage activePeriod={activePeriod} />}
     </AppShell>

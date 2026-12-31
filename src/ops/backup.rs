@@ -263,6 +263,12 @@ const BACKUP_TABLES: &[BackupTableSpec] = &[
         explicit_columns: None,
     },
     BackupTableSpec {
+        name: "asset_depreciation_lines",
+        order_by: "id",
+        has_identity_id: true,
+        explicit_columns: None,
+    },
+    BackupTableSpec {
         name: "fixed_asset_disposals",
         order_by: "id",
         has_identity_id: true,

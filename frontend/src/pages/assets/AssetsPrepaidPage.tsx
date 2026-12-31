@@ -1,15 +1,18 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Alert,
   Button,
   Card,
+  Col,
   DatePicker,
   Form,
   Input,
   InputNumber,
   Modal,
+  Row,
   Select,
   Space,
+  Statistic,
   Table,
   Tabs,
   Tag,
@@ -30,13 +33,21 @@ import {
   type PrepaidExpenseDto,
 } from '../../api/client';
 import {
+  addDecimalStrings,
   formatVnd,
   getErrorMessage,
   isNonNegativeDecimal,
   isPositiveDecimal,
+  isZeroDecimal,
   makeIdempotencyKey,
+  subDecimalStrings,
   toPeriodCode,
 } from '../reporting/format';
+import { AssetCardDrawer } from './AssetCardDrawer';
+import { AssetRegisterS21Tab } from './AssetRegisterS21Tab';
+import { DepreciationScheduleTab } from './DepreciationScheduleTab';
+
+type AssetStatusFilter = 'ALL' | 'ACTIVE' | 'FULLY_DEPRECIATED' | 'DISPOSED';
 
 export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
   const periodCode = toPeriodCode(activePeriod);
@@ -44,6 +55,9 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
   const [assetModalOpen, setAssetModalOpen] = useState(false);
   const [prepaidModalOpen, setPrepaidModalOpen] = useState(false);
   const [disposeTarget, setDisposeTarget] = useState<FixedAssetDto | null>(null);
+  const [selectedAssetId, setSelectedAssetId] = useState<number | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<AssetStatusFilter>('ALL');
   const [depKey, setDepKey] = useState<string>(makeIdempotencyKey);
   const [amortKey, setAmortKey] = useState<string>(makeIdempotencyKey);
   const [disposeKey, setDisposeKey] = useState<string>(makeIdempotencyKey);
@@ -117,6 +131,7 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
       setDepKey(makeIdempotencyKey());
       void message.success(`Đã chạy khấu hao kỳ ${res.period_code}`);
       void queryClient.invalidateQueries({ queryKey: ['fixed-assets'] });
+      void queryClient.invalidateQueries({ queryKey: ['assets', 'depreciation-schedule'] });
     },
     onError: (err) => void message.error(getErrorMessage(err)),
   });
@@ -155,6 +170,57 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
   const isDisposalPeriodClosed = Boolean(disposalMatchedPeriod?.is_closed);
   const hasPositiveProceeds = isPositiveDecimal(proceedsWatch || '0');
 
+  const assetsList = useMemo(
+    () => (Array.isArray(assetsQuery.data) ? assetsQuery.data : []),
+    [assetsQuery.data],
+  );
+  const disposalsList = useMemo(
+    () => (Array.isArray(disposalsQuery.data) ? disposalsQuery.data : []),
+    [disposalsQuery.data],
+  );
+  const disposedAssetIds = useMemo(
+    () => new Set(disposalsList.map((d) => d.asset_id)),
+    [disposalsList],
+  );
+
+  const kpis = useMemo(() => {
+    let totalOriginal = '0';
+    let totalAccum = '0';
+    let totalNbv = '0';
+    let activeCount = 0;
+
+    for (const asset of assetsList) {
+      totalOriginal = addDecimalStrings(totalOriginal, asset.original_cost);
+      totalAccum = addDecimalStrings(totalAccum, asset.accumulated_depreciation);
+      totalNbv = addDecimalStrings(totalNbv, asset.remaining_nbv);
+      if (asset.is_active && !disposedAssetIds.has(asset.id) && !isZeroDecimal(asset.remaining_nbv)) {
+        activeCount += 1;
+      }
+    }
+
+    return {
+      totalOriginal,
+      totalAccum,
+      totalNbv,
+      activeCount,
+    };
+  }, [assetsList, disposedAssetIds]);
+
+  const filteredAssets = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return assetsList.filter((asset) => {
+      if (q && !asset.code.toLowerCase().includes(q) && !asset.name.toLowerCase().includes(q)) {
+        return false;
+      }
+      const isDisposed = disposedAssetIds.has(asset.id);
+      const isFullyDep = isZeroDecimal(asset.remaining_nbv);
+      if (statusFilter === 'DISPOSED') return isDisposed;
+      if (statusFilter === 'FULLY_DEPRECIATED') return !isDisposed && isFullyDep;
+      if (statusFilter === 'ACTIVE') return !isDisposed && asset.is_active && !isFullyDep;
+      return true;
+    });
+  }, [assetsList, disposedAssetIds, search, statusFilter]);
+
   return (
     <Card
       title={
@@ -184,6 +250,45 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
         />
       )}
 
+      <Row gutter={[16, 12]} style={{ marginBottom: 16 }}>
+        <Col xs={12} sm={6}>
+          <Card size="small" style={{ height: '100%' }}>
+            <Statistic
+              title="Tổng Nguyên giá"
+              value={formatVnd(kpis.totalOriginal)}
+              formatter={(v) => String(v)}
+            />
+          </Card>
+        </Col>
+        <Col xs={12} sm={6}>
+          <Card size="small" style={{ height: '100%' }}>
+            <Statistic
+              title="Đã khấu hao lũy kế"
+              value={formatVnd(kpis.totalAccum)}
+              formatter={(v) => String(v)}
+            />
+          </Card>
+        </Col>
+        <Col xs={12} sm={6}>
+          <Card size="small" style={{ height: '100%' }}>
+            <Statistic
+              title="Giá trị còn lại"
+              value={formatVnd(kpis.totalNbv)}
+              formatter={(v) => String(v)}
+            />
+          </Card>
+        </Col>
+        <Col xs={12} sm={6}>
+          <Card size="small" style={{ height: '100%' }}>
+            <Statistic
+              title="Đang khấu hao"
+              value={kpis.activeCount}
+              formatter={(v) => String(v)}
+            />
+          </Card>
+        </Col>
+      </Row>
+
       <Tabs
         items={[
           {
@@ -191,17 +296,39 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
             label: 'Tài sản cố định (211/214)',
             children: (
               <Space direction="vertical" style={{ width: '100%' }} size="middle">
-                <Space>
-                  <Button type="primary" onClick={() => setAssetModalOpen(true)}>
-                    Ghi tăng TSCĐ
-                  </Button>
-                  <Button
-                    disabled={!periodCode}
-                    loading={depreciateMutation.isPending}
-                    onClick={() => depreciateMutation.mutate()}
-                  >
-                    Chạy khấu hao kỳ {periodCode || '...'}
-                  </Button>
+                <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}>
+                  <Space wrap>
+                    <Input.Search
+                      allowClear
+                      placeholder="Tìm mã hoặc tên TSCĐ..."
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      style={{ width: 240 }}
+                    />
+                    <Select<AssetStatusFilter>
+                      value={statusFilter}
+                      onChange={setStatusFilter}
+                      style={{ width: 185 }}
+                      options={[
+                        { value: 'ALL', label: 'Tất cả trạng thái' },
+                        { value: 'ACTIVE', label: 'Đang khấu hao' },
+                        { value: 'FULLY_DEPRECIATED', label: 'Đã khấu hao hết' },
+                        { value: 'DISPOSED', label: 'Đã ghi giảm / Thanh lý' },
+                      ]}
+                    />
+                  </Space>
+                  <Space>
+                    <Button type="primary" onClick={() => setAssetModalOpen(true)}>
+                      Ghi tăng TSCĐ
+                    </Button>
+                    <Button
+                      disabled={!periodCode}
+                      loading={depreciateMutation.isPending}
+                      onClick={() => depreciateMutation.mutate()}
+                    >
+                      Chạy khấu hao kỳ {periodCode || '...'}
+                    </Button>
+                  </Space>
                 </Space>
 
                 {assetsQuery.isError && (
@@ -211,14 +338,29 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
                 <Table<FixedAssetDto>
                   rowKey="id"
                   size="small"
+                  scroll={{ x: 'max-content' }}
                   loading={assetsQuery.isLoading}
-                  dataSource={assetsQuery.data ?? []}
+                  dataSource={filteredAssets}
                   columns={[
-                    { title: 'Mã TS', dataIndex: 'code', width: 110 },
+                    {
+                      title: 'Mã TS',
+                      dataIndex: 'code',
+                      width: 110,
+                      render: (code: string, record) => (
+                        <Button
+                          type="link"
+                          size="small"
+                          style={{ padding: 0 }}
+                          onClick={() => setSelectedAssetId(record.id)}
+                        >
+                          {code}
+                        </Button>
+                      ),
+                    },
                     { title: 'Tên tài sản', dataIndex: 'name' },
-                    { title: 'TK TS', dataIndex: 'asset_account', width: 80 },
-                    { title: 'TK KH', dataIndex: 'accum_account', width: 80 },
-                    { title: 'TK CP', dataIndex: 'expense_account', width: 80 },
+                    { title: 'TK TS', dataIndex: 'asset_account', width: 70 },
+                    { title: 'TK KH', dataIndex: 'accum_account', width: 70 },
+                    { title: 'TK CP', dataIndex: 'expense_account', width: 70 },
                     {
                       title: 'Nguyên giá',
                       dataIndex: 'original_cost',
@@ -237,51 +379,80 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
                       align: 'right',
                       render: (v: string) => formatVnd(v),
                     },
-                    { title: 'Số tháng', dataIndex: 'useful_life_months', width: 90, align: 'right' },
-                    { title: 'Ngày bắt đầu', dataIndex: 'start_date', width: 115 },
+                    { title: 'Số tháng', dataIndex: 'useful_life_months', width: 85, align: 'right' },
+                    { title: 'Ngày bắt đầu', dataIndex: 'start_date', width: 110 },
                     {
                       title: 'Trạng thái',
                       dataIndex: 'is_active',
-                      width: 100,
-                      render: (v: boolean) => (v ? <Tag color="green">Đang dùng</Tag> : <Tag>Đã ngừng</Tag>),
+                      width: 120,
+                      render: (v: boolean, record) => {
+                        if (disposedAssetIds.has(record.id)) {
+                          return <Tag color="red">Đã ghi giảm</Tag>;
+                        }
+                        return v ? <Tag color="green">Đang dùng</Tag> : <Tag>Đã ngừng</Tag>;
+                      },
                     },
                     {
                       title: 'Thao tác',
-                      width: 110,
+                      width: 165,
                       render: (_, record) => (
-                        <Button
-                          size="small"
-                          danger
-                          disabled={!record.is_active}
-                          onClick={() => {
-                            setDisposeKey(makeIdempotencyKey());
-                            disposeForm.resetFields();
-                            disposeForm.setFieldsValue({
-                              proceeds_amount: '0',
-                              vat_rate: '0.10',
-                              settlement_account: '1121',
-                            });
-                            setDisposeTarget(record);
-                          }}
-                        >
-                          Thanh lý
-                        </Button>
+                        <Space size={6}>
+                          <Button size="small" onClick={() => setSelectedAssetId(record.id)}>
+                            Thẻ TS
+                          </Button>
+                          <Button
+                            size="small"
+                            danger
+                            disabled={!record.is_active || disposedAssetIds.has(record.id)}
+                            onClick={() => {
+                              setDisposeKey(makeIdempotencyKey());
+                              disposeForm.resetFields();
+                              disposeForm.setFieldsValue({
+                                proceeds_amount: '0',
+                                vat_rate: '0.10',
+                                settlement_account: '1121',
+                              });
+                              setDisposeTarget(record);
+                            }}
+                          >
+                            Thanh lý
+                          </Button>
+                        </Space>
                       ),
                     },
                   ]}
                 />
-
-                <Typography.Title level={5} style={{ marginTop: 8, marginBottom: 0 }}>
-                  Lịch sử thanh lý TSCĐ
-                </Typography.Title>
+              </Space>
+            ),
+          },
+          {
+            key: 'depreciation',
+            label: 'Bảng tính khấu hao',
+            children: (
+              <DepreciationScheduleTab
+                defaultPeriod={periodCode}
+                periods={Array.isArray(periodsQuery.data) ? periodsQuery.data : []}
+                periodsError={periodsQuery.isError ? periodsQuery.error : null}
+                onRunDepreciation={() => depreciateMutation.mutate()}
+                isRunning={depreciateMutation.isPending}
+              />
+            ),
+          },
+          {
+            key: 'disposals',
+            label: 'Lịch sử thanh lý',
+            children: (
+              <Space direction="vertical" style={{ width: '100%' }} size="middle">
                 {disposalsQuery.isError && (
                   <Alert type="error" showIcon message={getErrorMessage(disposalsQuery.error)} />
                 )}
                 <Table<FixedAssetDisposalDto>
                   rowKey="id"
                   size="small"
+                  scroll={{ x: 'max-content' }}
                   loading={disposalsQuery.isLoading}
-                  dataSource={disposalsQuery.data ?? []}
+                  dataSource={disposalsList}
+                  locale={{ emptyText: 'Chưa có chứng từ ghi giảm / thanh lý TSCĐ.' }}
                   columns={[
                     { title: 'Ngày thanh lý', dataIndex: 'disposal_date', width: 115 },
                     { title: 'Kỳ', dataIndex: 'period_code', width: 90 },
@@ -326,6 +497,11 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
                 />
               </Space>
             ),
+          },
+          {
+            key: 's21',
+            label: 'Sổ TSCĐ (S21-DN)',
+            children: <AssetRegisterS21Tab assets={assetsList} disposals={disposalsList} />,
           },
           {
             key: 'prepaid',
@@ -390,6 +566,7 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
       <Modal
         title="Ghi tăng Tài sản cố định"
         open={assetModalOpen}
+        destroyOnHidden
         onCancel={() => setAssetModalOpen(false)}
         onOk={() => assetForm.submit()}
         confirmLoading={createAssetMutation.isPending}
@@ -397,7 +574,12 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
         <Form
           form={assetForm}
           layout="vertical"
-          initialValues={{ asset_account: '211', accum_account: '214', expense_account: '642' }}
+          initialValues={{
+            asset_account: '211',
+            accum_account: '214',
+            expense_account: '642',
+            opening_accumulated_depreciation: '0',
+          }}
           onFinish={(vals: {
             code: string;
             name: string;
@@ -405,9 +587,11 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
             accum_account: string;
             expense_account: string;
             original_cost: string;
+            opening_accumulated_depreciation?: string;
             useful_life_months: number;
             start_date: { format: (f: string) => string };
           }) => {
+            const openingAccum = (vals.opening_accumulated_depreciation ?? '0').trim() || '0';
             createAssetMutation.mutate({
               code: vals.code.trim(),
               name: vals.name.trim(),
@@ -415,6 +599,7 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
               accum_account: vals.accum_account.trim(),
               expense_account: vals.expense_account.trim(),
               original_cost: vals.original_cost.trim(),
+              opening_accumulated_depreciation: openingAccum,
               useful_life_months: vals.useful_life_months,
               start_date: vals.start_date.format('YYYY-MM-DD'),
             });
@@ -452,6 +637,30 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
           >
             <Input placeholder="36000000" />
           </Form.Item>
+          <Form.Item
+            name="opening_accumulated_depreciation"
+            label="Đã khấu hao lũy kế đầu kỳ (VND)"
+            dependencies={['original_cost']}
+            rules={[
+              {
+                validator: (_, v: string) => {
+                  if (!v) return Promise.resolve();
+                  if (!isNonNegativeDecimal(v)) {
+                    return Promise.reject(new Error('Số tiền phải >= 0'));
+                  }
+                  const costRaw = (assetForm.getFieldValue('original_cost') as string | undefined) ?? '';
+                  if (costRaw && isPositiveDecimal(costRaw)) {
+                    if (subDecimalStrings(costRaw, v).startsWith('-')) {
+                      return Promise.reject(new Error('Không được lớn hơn Nguyên giá'));
+                    }
+                  }
+                  return Promise.resolve();
+                },
+              },
+            ]}
+          >
+            <Input placeholder="0" />
+          </Form.Item>
           <Form.Item name="useful_life_months" label="Thời gian khấu hao (tháng)" rules={[{ required: true }]}>
             <InputNumber min={1} max={600} style={{ width: '100%' }} />
           </Form.Item>
@@ -464,6 +673,7 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
       <Modal
         title="Thêm Chi phí trả trước (242)"
         open={prepaidModalOpen}
+        destroyOnHidden
         onCancel={() => setPrepaidModalOpen(false)}
         onOk={() => prepaidForm.submit()}
         confirmLoading={createPrepaidMutation.isPending}
@@ -533,6 +743,7 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
       <Modal
         title={`Thanh lý / Nhượng bán TSCĐ: ${disposeTarget ? `${disposeTarget.code} — ${disposeTarget.name}` : ''}`}
         open={Boolean(disposeTarget)}
+        destroyOnHidden
         onCancel={() => setDisposeTarget(null)}
         onOk={() => disposeForm.submit()}
         okButtonProps={{ danger: true, disabled: isDisposalPeriodClosed }}
@@ -637,6 +848,8 @@ export function AssetsPrepaidPage({ activePeriod }: { activePeriod: string }) {
           )}
         </Form>
       </Modal>
+
+      <AssetCardDrawer assetId={selectedAssetId} onClose={() => setSelectedAssetId(null)} />
     </Card>
   );
 }
